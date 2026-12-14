@@ -1,0 +1,517 @@
+{
+  "egui": {
+    "binary_mb": 33.1,
+    "startup_ms": 272,
+    "rss_mb": 183.5,
+    "pss_mb": 169.7,
+    "vram_mib": 213.0,
+    "cpu_idle_pct": 1.38,
+    "processes": 1,
+    "rss_peak_mb": 185.2,
+    "vram_peak_mib": 213.0,
+    "cpu_scroll_pct": 4.4,
+    "scroll_runs_ok": 3,
+    "scroll_duration_ms": 9996.77,
+    "scroll_fps": 56.22,
+    "scroll_frames": 563,
+    "scroll_max_ms": 53.42,
+    "scroll_over_25_ms": 30,
+    "scroll_over_50_ms": 1,
+    "scroll_p50_ms": 17.47,
+    "scroll_p95_ms": 26.46,
+    "scroll_p99_ms": 31.52,
+    "raw": {
+      "idle": [
+        {
+          "startup_ms": 316,
+          "rss_mb": 183.5,
+          "pss_mb": 169.7,
+          "vram_mib": 213.0,
+          "cpu_idle_pct": 1.38,
+          "processes": 1
+        },
+        {
+          "startup_ms": 263,
+          "rss_mb": 184.9,
+          "pss_mb": 170.9,
+          "vram_mib": 213.0,
+          "cpu_idle_pct": 2.37,
+          "processes": 1
+        },
+        {
+          "startup_ms": 272,
+          "rss_mb": 182.4,
+          "pss_mb": 168.5,
+          "vram_mib": 213.0,
+          "cpu_idle_pct": 0.1,
+          "processes": 1
+        }
+      ],
+      "scroll": [
+        {
+          "scroll_report": {
+            "duration_ms": 9992.187542000012,
+            "fps": 56.2439403421677,
+            "frames": 563,
+            "max_ms": 48.045424000000004,
+            "over_25_ms": 30,
+            "over_50_ms": 0,
+            "p50_ms": 17.469343,
+            "p95_ms": 26.045557,
+            "p99_ms": 32.346758
+          },
+          "timed_out": false,
+          "rss_peak_mb": 185.2,
+          "vram_peak_mib": 213.0,
+          "cpu_scroll_pct": 4.4
+        },
+        {
+          "scroll_report": {
+            "duration_ms": 9997.248736999996,
+            "fps": 56.21546635326057,
+            "frames": 563,
+            "max_ms": 53.424341,
+            "over_25_ms": 29,
+            "over_50_ms": 1,
+            "p50_ms": 17.460288000000002,
+            "p95_ms": 26.464343,
+            "p99_ms": 31.521186
+          },
+          "timed_out": false,
+          "rss_peak_mb": 185.3,
+          "vram_peak_mib": 213.0,
+          "cpu_scroll_pct": 4.4
+        },
+        {
+          "scroll_report": {
+            "duration_ms": 9996.77392900001,
+            "fps": 56.118104098820766,
+            "frames": 562,
+            "max_ms": 59.349495000000005,
+            "over_25_ms": 31,
+            "over_50_ms": 1,
+            "p50_ms": 17.48833,
+            "p95_ms": 26.812012,
+            "p99_ms": 31.428815
+          },
+          "timed_out": false,
+          "rss_peak_mb": 185.0,
+          "vram_peak_mib": 213.0,
+          "cpu_scroll_pct": 4.5
+        }
+      ]
+    }
+  },
+  "gpui (GPU por defecto)": {
+    "binary_mb": 39.4,
+    "startup_ms": 190,
+    "rss_mb": 156.4,
+    "pss_mb": 144.0,
+    "vram_mib": 86.7,
+    "cpu_idle_pct": 0.0,
+    "processes": 1,
+    "rss_peak_mb": 156.5,
+    "vram_peak_mib": 86.7,
+    "cpu_scroll_pct": 6.2,
+    "scroll_runs_ok": 3,
+    "scroll_frames": 504,
+    "scroll_duration_ms": 9964.25,
+    "scroll_fps": 50.44,
+    "scroll_p50_ms": 16.79,
+    "scroll_p95_ms": 37.59,
+    "scroll_p99_ms": 45.68,
+    "scroll_max_ms": 59.31,
+    "scroll_over_25_ms": 79,
+    "scroll_over_50_ms": 2,
+    "raw": {
+      "idle": [
+        {
+          "startup_ms": 1463,
+          "rss_mb": 156.5,
+          "pss_mb": 144.2,
+          "vram_mib": 86.7,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        },
+        {
+          "startup_ms": 190,
+          "rss_mb": 156.4,
+          "pss_mb": 144.0,
+          "vram_mib": 86.7,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        },
+        {
+          "startup_ms": 177,
+          "rss_mb": 156.3,
+          "pss_mb": 144.0,
+          "vram_mib": 86.7,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        }
+      ],
+      "scroll": [
+        {
+          "scroll_report": {
+            "frames": 297,
+            "duration_ms": 9940.440629,
+            "fps": 29.777352035729358,
+            "p50_ms": 35.605795,
+            "p95_ms": 47.117011,
+            "p99_ms": 48.431508,
+            "max_ms": 59.308248,
+            "over_25_ms": 235,
+            "over_50_ms": 2
+          },
+          "timed_out": false,
+          "rss_peak_mb": 156.4,
+          "vram_peak_mib": 86.7,
+          "cpu_scroll_pct": 6.1
+        },
+        {
+          "scroll_report": {
+            "frames": 568,
+            "duration_ms": 9964.248972000009,
+            "fps": 56.90343563205774,
+            "p50_ms": 16.775927,
+            "p95_ms": 24.812601,
+            "p99_ms": 34.457308,
+            "max_ms": 43.154651,
+            "over_25_ms": 28,
+            "over_50_ms": 0
+          },
+          "timed_out": false,
+          "rss_peak_mb": 156.5,
+          "vram_peak_mib": 86.6,
+          "cpu_scroll_pct": 6.4
+        },
+        {
+          "scroll_report": {
+            "frames": 504,
+            "duration_ms": 9972.531282000005,
+            "fps": 50.43854822575424,
+            "p50_ms": 16.789243,
+            "p95_ms": 37.586122,
+            "p99_ms": 45.682964,
+            "max_ms": 61.576041,
+            "over_25_ms": 79,
+            "over_50_ms": 2
+          },
+          "timed_out": false,
+          "rss_peak_mb": 156.5,
+          "vram_peak_mib": 86.7,
+          "cpu_scroll_pct": 6.2
+        }
+      ]
+    }
+  },
+  "gpui (forzado a NVIDIA)": {
+    "binary_mb": 39.4,
+    "startup_ms": 279,
+    "rss_mb": 172.1,
+    "pss_mb": 159.9,
+    "vram_mib": 57.0,
+    "cpu_idle_pct": 0.0,
+    "processes": 1,
+    "rss_peak_mb": 175.1,
+    "vram_peak_mib": 57.0,
+    "cpu_scroll_pct": 6.4,
+    "scroll_runs_ok": 3,
+    "scroll_frames": 546,
+    "scroll_duration_ms": 9944.51,
+    "scroll_fps": 54.99,
+    "scroll_p50_ms": 16.94,
+    "scroll_p95_ms": 35.55,
+    "scroll_p99_ms": 45.44,
+    "scroll_max_ms": 59.05,
+    "scroll_over_25_ms": 41,
+    "scroll_over_50_ms": 1,
+    "raw": {
+      "idle": [
+        {
+          "startup_ms": 281,
+          "rss_mb": 172.1,
+          "pss_mb": 159.9,
+          "vram_mib": 57.0,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        },
+        {
+          "startup_ms": 248,
+          "rss_mb": 172.1,
+          "pss_mb": 159.9,
+          "vram_mib": 57.0,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        },
+        {
+          "startup_ms": 279,
+          "rss_mb": 172.4,
+          "pss_mb": 159.3,
+          "vram_mib": 57.0,
+          "cpu_idle_pct": 0.1,
+          "processes": 1
+        }
+      ],
+      "scroll": [
+        {
+          "scroll_report": {
+            "frames": 594,
+            "duration_ms": 9944.513498000008,
+            "fps": 59.63087084343154,
+            "p50_ms": 16.935078,
+            "p95_ms": 20.529044,
+            "p99_ms": 23.812707,
+            "max_ms": 59.048561,
+            "over_25_ms": 3,
+            "over_50_ms": 1
+          },
+          "timed_out": false,
+          "rss_peak_mb": 174.8,
+          "vram_peak_mib": 57.0,
+          "cpu_scroll_pct": 6.4
+        },
+        {
+          "scroll_report": {
+            "frames": 546,
+            "duration_ms": 9911.087831999996,
+            "fps": 54.988918395047904,
+            "p50_ms": 16.665305,
+            "p95_ms": 35.551448,
+            "p99_ms": 45.441704,
+            "max_ms": 56.44556,
+            "over_25_ms": 41,
+            "over_50_ms": 1
+          },
+          "timed_out": false,
+          "rss_peak_mb": 175.1,
+          "vram_peak_mib": 57.0,
+          "cpu_scroll_pct": 6.4
+        },
+        {
+          "scroll_report": {
+            "frames": 259,
+            "duration_ms": 9946.86173899999,
+            "fps": 25.937829113319722,
+            "p50_ms": 37.688934,
+            "p95_ms": 47.026264,
+            "p99_ms": 48.74397200000001,
+            "max_ms": 96.98111399999999,
+            "over_25_ms": 257,
+            "over_50_ms": 2
+          },
+          "timed_out": false,
+          "rss_peak_mb": 175.3,
+          "vram_peak_mib": 57.0,
+          "cpu_scroll_pct": 7.4
+        }
+      ]
+    }
+  },
+  "dioxus-desktop": {
+    "binary_mb": 9.9,
+    "startup_ms": 289,
+    "rss_mb": 649.2,
+    "pss_mb": 492.3,
+    "vram_mib": 4.8,
+    "cpu_idle_pct": 1.28,
+    "processes": 6,
+    "rss_peak_mb": 665.3,
+    "vram_peak_mib": 4.8,
+    "cpu_scroll_pct": 42.9,
+    "scroll_runs_ok": 3,
+    "scroll_duration_ms": 9994.0,
+    "scroll_fps": 48.72,
+    "scroll_frames": 488,
+    "scroll_max_ms": 76.0,
+    "scroll_over_25_ms": 71,
+    "scroll_over_50_ms": 3,
+    "scroll_p50_ms": 19.0,
+    "scroll_p95_ms": 32.0,
+    "scroll_p99_ms": 45.0,
+    "raw": {
+      "idle": [
+        {
+          "startup_ms": 530,
+          "rss_mb": 647.7,
+          "pss_mb": 492.3,
+          "vram_mib": 4.8,
+          "cpu_idle_pct": 1.28,
+          "processes": 6
+        },
+        {
+          "startup_ms": 281,
+          "rss_mb": 650.1,
+          "pss_mb": 492.0,
+          "vram_mib": 4.8,
+          "cpu_idle_pct": 22.2,
+          "processes": 6
+        },
+        {
+          "startup_ms": 289,
+          "rss_mb": 649.2,
+          "pss_mb": 494.0,
+          "vram_mib": 4.8,
+          "cpu_idle_pct": 1.18,
+          "processes": 6
+        }
+      ],
+      "scroll": [
+        {
+          "scroll_report": {
+            "duration_ms": 9992.0,
+            "fps": 55.244195356285026,
+            "frames": 553,
+            "max_ms": 58.0,
+            "over_25_ms": 26,
+            "over_50_ms": 2,
+            "p50_ms": 18.0,
+            "p95_ms": 25.0,
+            "p99_ms": 34.0
+          },
+          "timed_out": false,
+          "rss_peak_mb": 680.9,
+          "vram_peak_mib": 4.8,
+          "cpu_scroll_pct": 44.5
+        },
+        {
+          "scroll_report": {
+            "duration_ms": 9994.0,
+            "fps": 43.02581548929358,
+            "frames": 431,
+            "max_ms": 259.0,
+            "over_25_ms": 94,
+            "over_50_ms": 11,
+            "p50_ms": 19.0,
+            "p95_ms": 46.0,
+            "p99_ms": 68.0
+          },
+          "timed_out": false,
+          "rss_peak_mb": 665.3,
+          "vram_peak_mib": 4.8,
+          "cpu_scroll_pct": 34.7
+        },
+        {
+          "scroll_report": {
+            "duration_ms": 9995.0,
+            "fps": 48.72436218109055,
+            "frames": 488,
+            "max_ms": 76.0,
+            "over_25_ms": 71,
+            "over_50_ms": 3,
+            "p50_ms": 19.0,
+            "p95_ms": 32.0,
+            "p99_ms": 45.0
+          },
+          "timed_out": false,
+          "rss_peak_mb": 653.0,
+          "vram_peak_mib": 4.8,
+          "cpu_scroll_pct": 42.9
+        }
+      ]
+    }
+  },
+  "dioxus-native": {
+    "binary_mb": 38.4,
+    "startup_ms": 1153,
+    "rss_mb": 443.2,
+    "pss_mb": 426.1,
+    "vram_mib": 245.8,
+    "cpu_idle_pct": 0.0,
+    "processes": 1,
+    "rss_peak_mb": 440.1,
+    "vram_peak_mib": 237.1,
+    "cpu_scroll_pct": 99.1,
+    "scroll_runs_ok": 3,
+    "scroll_duration_ms": 9912.78,
+    "scroll_fps": 3.53,
+    "scroll_frames": 36,
+    "scroll_max_ms": 290.71,
+    "scroll_over_25_ms": 35,
+    "scroll_over_50_ms": 35,
+    "scroll_p50_ms": 283.88,
+    "scroll_p95_ms": 290.59,
+    "scroll_p99_ms": 290.71,
+    "raw": {
+      "idle": [
+        {
+          "startup_ms": 1237,
+          "rss_mb": 443.2,
+          "pss_mb": 426.1,
+          "vram_mib": 245.8,
+          "cpu_idle_pct": 8.97,
+          "processes": 1
+        },
+        {
+          "startup_ms": 1153,
+          "rss_mb": 443.3,
+          "pss_mb": 427.1,
+          "vram_mib": 245.8,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        },
+        {
+          "startup_ms": 1140,
+          "rss_mb": 440.1,
+          "pss_mb": 425.2,
+          "vram_mib": 245.8,
+          "cpu_idle_pct": 0.0,
+          "processes": 1
+        }
+      ],
+      "scroll": [
+        {
+          "scroll_report": {
+            "duration_ms": 9927.070149999998,
+            "fps": 3.4249783154801228,
+            "frames": 35,
+            "max_ms": 304.796285,
+            "over_25_ms": 34,
+            "over_50_ms": 34,
+            "p50_ms": 292.033317,
+            "p95_ms": 302.232722,
+            "p99_ms": 304.796285
+          },
+          "timed_out": false,
+          "rss_peak_mb": 444.3,
+          "vram_peak_mib": 245.8,
+          "cpu_scroll_pct": 99.1
+        },
+        {
+          "scroll_report": {
+            "duration_ms": 9912.778476999998,
+            "fps": 3.5307961416880564,
+            "frames": 36,
+            "max_ms": 290.708727,
+            "over_25_ms": 35,
+            "over_50_ms": 35,
+            "p50_ms": 283.881485,
+            "p95_ms": 290.586914,
+            "p99_ms": 290.708727
+          },
+          "timed_out": false,
+          "rss_peak_mb": 437.4,
+          "vram_peak_mib": 237.1,
+          "cpu_scroll_pct": 99.3
+        },
+        {
+          "scroll_report": {
+            "duration_ms": 9890.352656999998,
+            "fps": 3.639910653187946,
+            "frames": 37,
+            "max_ms": 288.030309,
+            "over_25_ms": 36,
+            "over_50_ms": 36,
+            "p50_ms": 274.51862700000004,
+            "p95_ms": 286.268916,
+            "p99_ms": 288.030309
+          },
+          "timed_out": false,
+          "rss_peak_mb": 440.1,
+          "vram_peak_mib": 237.1,
+          "cpu_scroll_pct": 99.1
+        }
+      ]
+    }
+  }
+}
