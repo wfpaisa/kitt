@@ -134,6 +134,7 @@ pub fn run_kitt(
     shared: crate::kitt::settings::Shared,
     tray: tokio::sync::mpsc::Sender<crate::kitt::tray::Action>,
     hud: tokio::sync::mpsc::Sender<crate::hud::HudAction>,
+    runtime: tokio::runtime::Handle,
 ) {
     use crate::kitt::bridge::UiEvent;
     gpui_platform::application()
@@ -143,8 +144,8 @@ pub fn run_kitt(
             cx.set_global(shared);
             init(cx);
             desktop::init(tray, cx);
+            crate::hud::window::init(hud, runtime, cx);
             cx.spawn(async move |cx| {
-                let _hud_actions = hud;
                 while let Ok(event) = events.recv().await {
                     if matches!(event, UiEvent::Quit) {
                         break;

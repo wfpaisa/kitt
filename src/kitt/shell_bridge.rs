@@ -32,6 +32,7 @@ pub async fn wait_for_service() -> anyhow::Result<()> {
     default_path = "/com/wfelipe/ShellBridge"
 )]
 trait Raw {
+    fn place_mine(&self, filter: &str, options: &str, timeout_ms: u32) -> zbus::Result<u64>;
     fn register_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
     fn update_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
     fn remove_indicator(&self, id: &str) -> zbus::Result<()>;
@@ -334,6 +335,27 @@ impl Drop for Bridge {
     fn drop(&mut self) {
         self.worker.abort();
     }
+}
+
+pub const HUD_TITLE: &str = "kitt-hud";
+
+pub async fn hud_connection() -> anyhow::Result<zbus::Connection> {
+    let conn = zbus::Connection::session().await?;
+    let bus = zbus::fdo::DBusProxy::new(&conn).await?;
+    anyhow::ensure!(
+        bus.name_has_owner(SERVICE.try_into()?).await?,
+        "Shell Bridge no está activo"
+    );
+    Ok(conn)
+}
+pub async fn place_hud(conn: zbus::Connection, bottom: bool) -> anyhow::Result<()> {
+    let filter = serde_json::json!({"title":HUD_TITLE});
+    let options = serde_json::json!({"anchor":if bottom{"bottom"}else{"top"},"margin":24,"above":true,"sticky":true,"skipSwitcher":true,"focus":false});
+    RawProxy::new(&conn)
+        .await?
+        .place_mine(&filter.to_string(), &options.to_string(), 2000)
+        .await?;
+    Ok(())
 }
 
 #[cfg(test)]

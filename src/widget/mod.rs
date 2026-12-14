@@ -87,7 +87,11 @@ pub fn toggle(cx: &mut App) {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
         window_min_size: Some(size),
         window_decorations: Some(WindowDecorations::Client),
-        titlebar: None,
+        // La extensión ubica el widget bajo el ícono buscándolo por título al aparecer.
+        titlebar: Some(TitlebarOptions {
+            title: Some("kitt-popup".into()),
+            ..Default::default()
+        }),
         is_resizable: false,
         app_id: Some(crate::identity::APP_ID.into()),
         window_background: if cx.global::<Theme>().blur {

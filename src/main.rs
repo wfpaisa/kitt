@@ -242,10 +242,12 @@ fn desktop(paths: paths::Paths, settings: settings::Settings) -> Result<()> {
     hud.configure(&settings);
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let service_stop = stop.clone();
+    let rt = runtime()?;
+    let runtime_handle = rt.handle().clone();
     let service = std::thread::Builder::new()
         .name("servicio-kitt".into())
         .spawn(move || {
-            let result = runtime().and_then(|rt| {
+            let result = {
                 rt.block_on(service::app(
                     &paths,
                     shared,
@@ -255,14 +257,14 @@ fn desktop(paths: paths::Paths, settings: settings::Settings) -> Result<()> {
                     hud_rx,
                     (tray_tx, tray_rx),
                 ))
-            });
+            };
             hud.send(hud::HudEvent::Reset);
             handle.send(UiEvent::Quit);
             result
         })
         .context("No se pudo iniciar el hilo del servicio")?;
     let started = std::time::Instant::now();
-    app::run_kitt(ui_rx, ui_shared, ui_tray, hud_tx);
+    app::run_kitt(ui_rx, ui_shared, ui_tray, hud_tx, runtime_handle);
     if started.elapsed() > std::time::Duration::from_secs(5) && !service.is_finished() {
         tracing::info!("Terminó la sesión gráfica; Kitt se cierra");
     }

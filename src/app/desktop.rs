@@ -15,8 +15,6 @@ struct Controls {
     tray: tokio::sync::mpsc::Sender<Action>,
     status: u8,
     sample: Option<String>,
-    model: crate::hud::model::IndicatorModel,
-    preview: Option<Task<()>>,
 }
 impl Global for Controls {}
 pub fn playing(cx: &App) -> bool {
@@ -51,47 +49,12 @@ pub(super) fn sync_language(cx: &mut App) {
         save(cx, |s| s.language = lang);
     }
 }
-// La prueba se interrumpe si empieza una lectura. La etapa 5 dibujará el modelo.
-fn handle_hud(event: crate::hud::HudEvent, cx: &mut App) {
-    use crate::hud::HudEvent;
-    if event == HudEvent::Preview {
-        if playing(cx)
-            || cx.global::<Shared>().get().indicator_position
-                == crate::kitt::settings::IndicatorPosition::Hidden
-        {
-            return;
-        }
-        let timer = cx
-            .background_executor()
-            .timer(std::time::Duration::from_secs(6));
-        let task = cx.spawn(async move |cx| {
-            timer.await;
-            cx.update(|cx| {
-                cx.global_mut::<Controls>()
-                    .model
-                    .handle(HudEvent::Ended, false)
-            });
-        });
-        let controls = cx.global_mut::<Controls>();
-        controls.preview = Some(task);
-        controls.model.handle(HudEvent::Started, false);
-    } else {
-        let controls = cx.global_mut::<Controls>();
-        if matches!(event, HudEvent::Started | HudEvent::Ended | HudEvent::Reset) {
-            controls.preview = None;
-        }
-        controls.model.handle(event, false);
-    }
-}
-
 pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
     crate::widget::init(tray.clone(), cx);
     cx.set_global(Controls {
         tray,
         status: 0,
         sample: None,
-        preview: None,
-        model: Default::default(),
     });
     sync_language(cx);
 }
@@ -123,9 +86,9 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             clear_sample(cx);
             cx.refresh_windows();
         }
-        UiEvent::Hud(event) => handle_hud(event, cx),
-        UiEvent::ConfigureHud(_, _, _, crate::kitt::settings::IndicatorPosition::Hidden) => {
-            handle_hud(crate::hud::HudEvent::Reset, cx);
+        UiEvent::Hud(event) => crate::hud::window::receive(event, cx),
+        UiEvent::ConfigureHud(style, color, size, position) => {
+            crate::hud::window::configure(style, color, size, position, cx)
         }
         UiEvent::ShortcutError(detail) => toast::push(cx, Tone::Error, "app.shortcutError", detail),
         UiEvent::SaveError(detail) => toast::push(cx, Tone::Error, "app.saveError", detail),

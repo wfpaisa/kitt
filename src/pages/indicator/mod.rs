@@ -43,6 +43,8 @@ const STYLES: &[(&str, bool)] = &[
     ("app.mirror", true),
 ];
 pub struct IndicatorPage {
+    animation: crate::hud::window::Animation,
+    demo: crate::hud::window::Animation,
     form: Form,
     style: Entity<Select>,
     help: bool,
@@ -62,6 +64,8 @@ impl IndicatorPage {
         })
         .detach();
         Self {
+            animation: Default::default(),
+            demo: Default::default(),
             form: Form::new(ITEMS),
             style,
             help: false,
@@ -81,12 +85,24 @@ impl IndicatorPage {
         }
         cx.notify();
     }
-    fn help(&self, position: IndicatorPosition, w: &Window, cx: &Context<Self>) -> Deferred {
-        let footer = div().child(
-            Button::new("ok", "app.ok")
-                .primary()
-                .on_click(cx.listener(|page, _, w, cx| page.close(w, cx))),
-        );
+    fn help(
+        &mut self,
+        settings: &crate::kitt::settings::Settings,
+        w: &Window,
+        cx: &Context<Self>,
+    ) -> Deferred {
+        let position = settings.indicator_position;
+        let footer = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .items_end()
+            .child(self.demo.preview(settings, true, w, cx))
+            .child(
+                Button::new("ok", "app.ok")
+                    .primary()
+                    .on_click(cx.listener(|page, _, w, cx| page.close(w, cx))),
+            );
         let close = cx.processor(|page, (), w, cx| page.close(w, cx));
         let (summary, body) = match position {
             IndicatorPosition::Hidden => ("app.hiddenNotice", "app.unhide"),
@@ -207,14 +223,7 @@ impl Render for IndicatorPage {
                 div()
                     .rounded(u(RADIUS_MD))
                     .bg(tokens.bg)
-                    .h(u(s.indicator_style.dimensions().1
-                        * s.indicator_size.scale()
-                        + 32.))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(tokens.text_dim)
-                    .child(t("app.preview")),
+                    .child(self.animation.preview(&s, false, w, cx)),
             )
             .child(
                 div()
@@ -256,8 +265,8 @@ impl Render for IndicatorPage {
             ],
             cx,
         );
-        self.form.content([section]).when(self.help, |d| {
-            d.child(self.help(s.indicator_position, w, cx))
-        })
+        self.form
+            .content([section])
+            .when(self.help, |d| d.child(self.help(&s, w, cx)))
     }
 }
