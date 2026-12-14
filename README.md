@@ -6,6 +6,22 @@ La primera vez se abre **Componentes**, una galería interactiva de controles,
 formularios, diálogos y avisos. En esa página, `Ctrl+K` enfoca el buscador de
 pedidos. En **Ajustes** puedes personalizar la ventana e instalar el lanzador.
 
+## Usarlo como base de otra app
+
+Las apps nuevas salen de este repo con su historia, y así reciben sus mejoras
+con un merge:
+
+```bash
+just new-project ../text-to-speech text-to-speech "Text to speech"
+```
+
+En el proyecto nuevo, `just base-update` trae lo último del base. En el base,
+`just pick ../text-to-speech <sha>` copia una mejora que nació en el derivado.
+El nombre de la app está en `Cargo.toml` (`name`) y en `src/identity.rs`, y sus
+textos propios van en `src/i18n/app.rs`. Detalles y reparto de archivos en
+[docs/BASE.md](docs/BASE.md); los cambios de cada versión, en
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Compilar y ejecutar
 
 El proyecto fija Rust 1.100.1 en `rust-toolchain.toml`. Con las dependencias
@@ -115,6 +131,7 @@ assets/
 └── icons/               SVG monocromos de HugeIcons
 src/
 ├── main.rs              entrada de la aplicación
+├── identity.rs          id y nombre visible de la app
 ├── app/
 │   ├── mod.rs           arranque, atajos y ventana principal
 │   ├── assets.rs        recursos embebidos
@@ -130,6 +147,7 @@ src/
 ├── ui/                  controles reutilizables, íconos y texto copiable
 │   ├── input.rs         campo de texto y atajos en el contexto TextInput
 │   └── input/           composición, selección y dibujo de la línea
+├── i18n/                textos del base por idioma; app.rs, los de la app
 ├── theme/               tema global, paleta y medidas
 ├── input/               tableta en Wayland
 └── window/              marco y barra de título
