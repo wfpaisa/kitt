@@ -98,6 +98,84 @@ pub fn row(item: &Item, control: impl IntoElement, cx: &App) -> (Anchor, Div) {
     )
 }
 
+use crate::{
+    app,
+    kitt::voices::VoiceAction,
+    ui::{button::Button, dialog::dialog},
+};
+pub fn bar() -> Div {
+    div().flex().items_center().gap(u(8.)).min_h(u(FIELD))
+}
+pub fn playback(cx: &App) -> Div {
+    let status = app::status(cx);
+    let button = |id, key, action: VoiceAction| {
+        let b = Button::new(id, key)
+            .secondary()
+            .on_click(move |_, _, cx| app::action(cx, action.clone()));
+        if status == 0 { b.disabled() } else { b }
+    };
+    bar()
+        .when(status == 1, |d| {
+            d.child(
+                div()
+                    .text_color(cx.theme().tokens.ok)
+                    .child(t("app.playing")),
+            )
+        })
+        .child(button(
+            "pause",
+            if status == 2 {
+                "app.resume"
+            } else {
+                "app.pauseNow"
+            },
+            VoiceAction::Pausa,
+        ))
+        .child(button("stop", "app.stop", VoiceAction::Parar))
+}
+
+pub fn confirm(
+    title: &'static str,
+    focus: &FocusHandle,
+    answer: impl Fn(bool, &mut Window, &mut App) + 'static,
+    w: &Window,
+    cx: &App,
+) -> Deferred {
+    let answer = std::rc::Rc::new(answer);
+    let cancel = answer.clone();
+    let yes = answer.clone();
+    let footer = bar()
+        .child(
+            Button::new("cancel", "app.cancel")
+                .secondary()
+                .on_click(move |_, w, cx| cancel(false, w, cx)),
+        )
+        .child(
+            Button::new("delete", "app.deleteNow")
+                .danger()
+                .on_click(move |_, w, cx| yes(true, w, cx)),
+        );
+    dialog(
+        title,
+        "app.undoWarning",
+        "app.deleteDetail",
+        footer,
+        focus,
+        move |w, cx| answer(false, w, cx),
+        w,
+        cx,
+    )
+}
+
+pub fn tool(
+    id: impl Into<SharedString>,
+    icon: crate::ui::Icon,
+    key: &'static str,
+    cx: &App,
+) -> Stateful<Div> {
+    crate::ui::button::icon_button(id, icon, cx)
+        .tooltip(move |_, cx| cx.new(|_| crate::ui::tooltip::Tooltip(key)).into())
+}
 #[cfg(test)]
 mod tests {
     use crate::kitt::settings::{IndicatorPosition, Settings, Shared};

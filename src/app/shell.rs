@@ -19,10 +19,10 @@ pub struct Shell {
     // kitt: páginas del servicio.
     general: Entity<pages::GeneralPage>,
     indicator: Entity<pages::IndicatorPage>,
-    voices: Entity<pages::Placeholder>,
-    phonon: Entity<pages::Placeholder>,
-    reading: Entity<pages::Placeholder>,
-    history: Entity<pages::Placeholder>,
+    voices: Entity<pages::VoicesPage>,
+    phonon: Entity<pages::PhononPage>,
+    reading: Entity<pages::ReadingPage>,
+    history: Entity<pages::HistoryPage>,
     components: Entity<ComponentsPage>,
     settings: Entity<SettingsPage>,
     pub(super) prefs: Prefs,
@@ -123,10 +123,10 @@ impl Shell {
             // kitt: conservar el estado al cambiar de página.
             general: cx.new(|cx| pages::GeneralPage::new(window, cx)),
             indicator: cx.new(pages::IndicatorPage::new),
-            voices: cx.new(|_| pages::Placeholder(Page::Voices)),
-            phonon: cx.new(|_| pages::Placeholder(Page::Phonon)),
-            reading: cx.new(|_| pages::Placeholder(Page::Reading)),
-            history: cx.new(|_| pages::Placeholder(Page::History)),
+            voices: cx.new(pages::VoicesPage::new),
+            phonon: cx.new(pages::PhononPage::new),
+            reading: cx.new(pages::ReadingPage::new),
+            history: cx.new(pages::HistoryPage::new),
             components: cx.new(|cx| ComponentsPage::new(window, cx)),
             prefs,
             drag: DragState::default(),
@@ -199,6 +199,18 @@ impl Shell {
                 // kitt: revelar filas desde el buscador.
                 pages::Anchor::General(anchor) => self
                     .general
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::Voices(anchor) => self
+                    .voices
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::Reading(anchor) => self
+                    .reading
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::History(anchor) => self
+                    .history
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::Phonon(anchor) => self
+                    .phonon
                     .update(cx, |page, cx| page.reveal(anchor, window, cx)),
                 pages::Anchor::Indicator(anchor) => self
                     .indicator

@@ -176,6 +176,9 @@ pub struct Settings {
     pub speed: f32,
     #[serde(default = "gain")]
     pub playback_rate: f32,
+    // Automático sigue la velocidad predeterminada, incluso si cambia en otra versión.
+    #[serde(default)]
+    pub playback_auto: bool,
     #[serde(default = "popup_style")]
     pub popup_style: String,
     #[serde(default = "variation")]
@@ -268,6 +271,7 @@ impl Default for Settings {
             threads: 0,
             speed: 0.0,
             playback_rate: 1.0,
+            playback_auto: false,
             popup_style: popup_style(),
             variation: variation(),
             gain: gain(),
@@ -295,7 +299,8 @@ impl Settings {
     }
     pub fn phonon_modified(&self) -> bool {
         let defaults = Self::default();
-        self.playback_rate != defaults.playback_rate
+        self.playback_auto != defaults.playback_auto
+            || self.playback_rate != defaults.playback_rate
             || self.speed != defaults.speed
             || self.variation != defaults.variation
             || self.quant != defaults.quant
@@ -304,6 +309,7 @@ impl Settings {
     pub fn reset_phonon(&mut self) {
         let defaults = Self::default();
         self.playback_rate = defaults.playback_rate;
+        self.playback_auto = defaults.playback_auto;
         self.speed = defaults.speed;
         self.variation = defaults.variation;
         self.quant = defaults.quant;
@@ -407,7 +413,11 @@ impl Settings {
         if !crate::kitt::translate::valid_target(&settings.translate_to) {
             settings.translate_to = translate_to();
         }
-        settings.playback_rate = playback_rate(settings.playback_rate);
+        settings.playback_rate = if settings.playback_auto {
+            Self::default().playback_rate
+        } else {
+            playback_rate(settings.playback_rate)
+        };
         if !matches!(settings.popup_style.as_str(), "lector" | "c" | "d") {
             settings.popup_style = popup_style();
         }
@@ -655,8 +665,17 @@ pub struct PortalState {
     pub error: Option<String>,
 }
 
+#[derive(Default)]
+pub struct Preview {
+    pub input: String,
+    pub target: String,
+    pub output: String,
+    pub changed: bool,
+}
+
 #[derive(Clone)]
 pub struct Shared {
+    pub preview: std::sync::Arc<std::sync::Mutex<Preview>>,
     pub translator: std::sync::Arc<crate::kitt::translate::Translator>,
     pub indicator_preview: std::sync::Arc<std::sync::atomic::AtomicBool>,
     pub history: std::sync::Arc<std::sync::Mutex<crate::kitt::history::Catalog>>,
@@ -716,6 +735,7 @@ impl Shared {
                     .unwrap_or_else(|| Path::new("."))
                     .join("traductor"),
             )),
+            preview: Default::default(),
             indicator_preview: Default::default(),
             voices: std::sync::Arc::new(std::sync::Mutex::new(voices)),
             history: Default::default(),

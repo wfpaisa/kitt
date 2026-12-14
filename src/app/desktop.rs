@@ -13,13 +13,14 @@ use gpui::*;
 impl Global for Shared {}
 struct Controls {
     tray: tokio::sync::mpsc::Sender<Action>,
-    playing: bool,
+    status: u8,
+    sample: Option<String>,
     model: crate::hud::model::IndicatorModel,
     preview: Option<Task<()>>,
 }
 impl Global for Controls {}
 pub fn playing(cx: &App) -> bool {
-    cx.global::<Controls>().playing
+    status(cx) != 0
 }
 pub(super) fn quit(cx: &mut App) {
     if let Some(controls) = cx.try_global::<Controls>() {
@@ -83,11 +84,11 @@ fn handle_hud(event: crate::hud::HudEvent, cx: &mut App) {
     }
 }
 
-pub(super) fn init(shared: Shared, tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
-    cx.set_global(shared);
+pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
     cx.set_global(Controls {
         tray,
-        playing: false,
+        status: 0,
+        sample: None,
         preview: None,
         model: Default::default(),
     });
@@ -97,9 +98,26 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
     match event {
         UiEvent::OpenWindow => open_main_window(cx),
         UiEvent::OpenVoices => show_main(cx, true),
+        UiEvent::VoiceError(detail) => {
+            let lang = cx.global::<Shared>().get().language;
+            toast::push(
+                cx,
+                Tone::Error,
+                "app.operationError",
+                crate::kitt::i18n::error_text(lang, &detail).to_owned(),
+            );
+        }
         UiEvent::HistoryError(detail) => toast::push(cx, Tone::Error, "app.historyError", detail),
         UiEvent::PlaybackStatus(status) => {
-            cx.global_mut::<Controls>().playing = status != 0;
+            let controls = cx.global_mut::<Controls>();
+            controls.status = status;
+            if status == 0 {
+                controls.sample = None;
+            }
+            cx.refresh_windows();
+        }
+        UiEvent::ClearSample => {
+            clear_sample(cx);
             cx.refresh_windows();
         }
         UiEvent::Hud(event) => handle_hud(event, cx),
@@ -111,4 +129,42 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
         UiEvent::Refresh => cx.refresh_windows(),
         _ => {}
     }
+}
+
+use crate::kitt::voices::VoiceAction;
+pub fn status(cx: &App) -> u8 {
+    cx.global::<Controls>().status
+}
+pub fn sample(cx: &App) -> Option<&str> {
+    cx.global::<Controls>().sample.as_deref()
+}
+pub fn clear_sample(cx: &mut App) {
+    cx.global_mut::<Controls>().sample = None;
+}
+pub fn action(cx: &mut App, action: VoiceAction) {
+    match &action {
+        VoiceAction::Sample(name) => cx.global_mut::<Controls>().sample = Some(name.clone()),
+        VoiceAction::Preview(_) | VoiceAction::Parar => clear_sample(cx),
+        _ => {}
+    }
+    enqueue(cx.global::<Shared>(), action);
+    cx.refresh_windows();
+}
+fn enqueue(shared: &Shared, action: VoiceAction) {
+    shared
+        .actions
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .push(action);
+}
+#[core::prelude::v1::test]
+fn escuchar_no_selecciona() {
+    let shared = Shared::new(Settings::default(), Default::default());
+    let before = shared.get();
+    enqueue(&shared, VoiceAction::Sample("Noa".into()));
+    assert_eq!(before.voice_name, shared.get().voice_name);
+    assert_eq!(before.voice_file, shared.get().voice_file);
+    assert!(
+        matches!(shared.actions.lock().unwrap_or_else(|e|e.into_inner()).first(),Some(VoiceAction::Sample(n)) if n=="Noa")
+    );
 }

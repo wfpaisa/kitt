@@ -710,6 +710,16 @@ fn run(
             shared.translator.download(src, &settings.translate_to);
             source = None;
         }
+        // Solo la prueba de Lectura publica su salida, nunca una selección externa.
+        let preview = translate && sample_voice.is_some() && !save && source.is_some();
+        if preview {
+            *shared.preview.lock().unwrap_or_else(|e| e.into_inner()) =
+                crate::kitt::settings::Preview {
+                    input: text.clone(),
+                    target: settings.translate_to.clone(),
+                    ..Default::default()
+                };
+        }
         let voice = sample_voice.unwrap_or_else(|| {
             if settings.random_favorite {
                 let voices = shared.voices.lock().unwrap_or_else(|e| e.into_inner());
@@ -919,6 +929,14 @@ fn run(
                         source = None;
                         part = crate::kitt::normalize::configured(&part, &settings);
                     }
+                }
+                if preview {
+                    let mut out = shared.preview.lock().unwrap_or_else(|e| e.into_inner());
+                    if !out.output.is_empty() {
+                        out.output.push(' ');
+                    }
+                    out.output.push_str(&part);
+                    out.changed = true;
                 }
                 for sentence in speech_parts(&part).into_iter().flat_map(sentences).rev() {
                     queue.push_front((index, sentence.to_owned(), true));

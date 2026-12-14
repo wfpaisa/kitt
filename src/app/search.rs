@@ -113,6 +113,14 @@ mod tests {
         let previous = i18n::current();
         i18n::set(Lang::Es);
         assert_eq!(page_hits("  VOC "), vec![Page::Voices]);
+        for (query, key) in [
+            ("aleatoria", "app.random"),
+            ("cuantizacion", "app.quant"),
+            ("traducir", "app.translate"),
+            ("conservar", "app.keep"),
+        ] {
+            assert_eq!(first_item(query), Some(t(key)));
+        }
         assert_eq!(first_item("MUSICA"), Some(t("app.media")));
         assert_eq!(first_item("posicion"), Some(t("app.position")));
         assert!(page_hits("   ").is_empty());

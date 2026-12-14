@@ -1,5 +1,5 @@
 //! Destinos de búsqueda y resaltado compartido por las páginas.
-use super::{Page, components, general, indicator, settings};
+use super::{Page, components, general, history, indicator, phonon, reading, settings, voices};
 use crate::theme::ActiveTheme;
 use gpui::{prelude::*, *};
 use std::{
@@ -10,6 +10,10 @@ use std::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Anchor {
     General(general::GeneralAnchor),
+    Voices(voices::VoicesAnchor),
+    Reading(reading::ReadingAnchor),
+    History(history::HistoryAnchor),
+    Phonon(phonon::PhononAnchor),
     Indicator(indicator::IndicatorAnchor),
     Settings(settings::SettingsAnchor),
     Components(components::ComponentsAnchor),
@@ -29,6 +33,10 @@ pub fn items() -> impl Iterator<Item = &'static Item> {
     general::ITEMS
         .iter()
         .chain(indicator::ITEMS)
+        .chain(voices::ITEMS)
+        .chain(reading::ITEMS)
+        .chain(history::ITEMS)
+        .chain(phonon::ITEMS)
         .chain(settings::ITEMS)
         .chain(components::ITEMS.iter().filter(|_| cfg!(debug_assertions)))
 }
@@ -36,6 +44,10 @@ pub fn items() -> impl Iterator<Item = &'static Item> {
 // El enum y la tabla comparten orden para consultar la ficha por su variante.
 macro_rules! destinations {
     // Las claves de la aplicación ya llevan el prefijo app.
+    (@key Voices, $key:literal) => {$key};
+    (@key Reading, $key:literal) => {$key};
+    (@key History, $key:literal) => {$key};
+    (@key Phonon, $key:literal) => {$key};
     (@key General, $key:literal) => {$key};
     (@key Indicator, $key:literal) => {$key};
     (@key $page:ident, $key:literal) => {concat!("search.keywords.", $key)};

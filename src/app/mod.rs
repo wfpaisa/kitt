@@ -3,7 +3,7 @@
 mod assets;
 // kitt: adaptador de eventos y ajustes del servicio.
 mod desktop;
-pub use desktop::{playing, save};
+pub use desktop::{action, clear_sample, playing, sample, save, status};
 use desktop::{quit, sync_language};
 pub mod launcher;
 mod nav;
@@ -42,7 +42,7 @@ fn init(cx: &mut App) {
     text::init(cx);
     input::init(cx);
     toast::init(cx);
-    let prefs = prefs::Prefs::load();
+    let prefs = prefs::Prefs::load(cx);
     crate::i18n::set(prefs.lang);
     let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
     let blur = allow_blur && prefs.blur;
@@ -90,7 +90,7 @@ fn show_main(cx: &mut App, voices: bool) {
         _ => {}
     }
     cx.set_global(MainWindow::Opening(voices));
-    let prefs = prefs::Prefs::load();
+    let prefs = prefs::Prefs::load(cx);
     let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
     let blur = allow_blur && prefs.blur;
     let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
@@ -140,8 +140,9 @@ pub fn run_kitt(
         .with_assets(assets::Assets)
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
+            cx.set_global(shared);
             init(cx);
-            desktop::init(shared, tray, cx);
+            desktop::init(tray, cx);
             cx.spawn(async move |cx| {
                 let _hud_actions = hud;
                 while let Ok(event) = events.recv().await {

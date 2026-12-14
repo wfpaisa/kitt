@@ -7,6 +7,12 @@ tokens del tema, `FIELD`, textos en `src/i18n/app.rs` en las cinco tablas). Refe
 Todo lo que esas vistas hacen en kit debe funcionar igual aquí. Cada página se suma al buscador de la barra
 lateral (`pages/index.rs`, `destinations!`).
 
+## Correcciones de la etapa 2 (hazlas primero)
+- Indicador → Color: son **7** paletas, todas elegibles siempre (Aurora, Ocean, Red, Fire, Forest, Rose y Mono). Mono
+  se dibuja como un círculo gris/blanco. Quita el caso especial que solo la mostraba si ya estaba elegida.
+- Idioma inicial: si el `prefs.json` del base no existe todavía (primera vez), el idioma del base se toma de
+  `settings.language` de Kitt (español → `es`, inglés → `en`) en lugar del idioma del sistema.
+
 ## Voces (`src/pages/voices/`)
 - «Reproducción»: voz activa (con ✓ verde a la izquierda), «Aleatoria entre favoritas» (switch).
   Pausar / Reanudar / Detener de la lectura actual, como en kit (estado desde `UiEvent::PlaybackStatus`).

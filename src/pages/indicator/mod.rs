@@ -115,51 +115,48 @@ impl IndicatorPage {
             "app.rose",
             "app.mono",
         ];
-        div().flex().gap(u(6.)).children(
-            IndicatorColor::ALL
-                .into_iter()
-                // Las seis paletas cromáticas y, si ya estaba guardada, Mono.
-                .filter(|&color| color != IndicatorColor::Mono || color == current)
-                .map(|color| {
-                    let key = names[color as usize];
-                    let [a, b, c] = color.palette().map(rgb);
-                    let half = |top, bottom| {
-                        div().w_full().h(u(10.)).bg(linear_gradient(
-                            180.,
-                            linear_color_stop(top, 0.),
-                            linear_color_stop(bottom, 1.),
-                        ))
-                    };
-                    div()
-                        .id(key)
-                        .cursor_pointer()
-                        .size(u(30.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .border_2()
-                        .border_color(if color == current {
-                            tokens.accent
-                        } else {
-                            Rgba::default()
-                        })
-                        .hover(move |d| d.bg(tokens.hover))
-                        .tooltip(move |_, cx| cx.new(|_| Tooltip(key)).into())
-                        .on_click(cx.listener(move |_, _, _, cx| {
-                            app::save(cx, |s| s.indicator_color = color);
-                            cx.notify();
-                        }))
-                        .child(
-                            div()
-                                .size(u(20.))
-                                .rounded_full()
-                                .overflow_hidden()
-                                .child(half(a, b).rounded_t(u(10.)))
-                                .child(half(b, c).rounded_b(u(10.))),
-                        )
-                }),
-        )
+        div()
+            .flex()
+            .gap(u(6.))
+            .children(IndicatorColor::ALL.into_iter().map(|color| {
+                let key = names[color as usize];
+                let [a, b, c] = color.palette().map(rgb);
+                let half = |top, bottom| {
+                    div().w_full().h(u(10.)).bg(linear_gradient(
+                        180.,
+                        linear_color_stop(top, 0.),
+                        linear_color_stop(bottom, 1.),
+                    ))
+                };
+                div()
+                    .id(key)
+                    .cursor_pointer()
+                    .size(u(30.))
+                    .rounded_full()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .border_2()
+                    .border_color(if color == current {
+                        tokens.accent
+                    } else {
+                        Rgba::default()
+                    })
+                    .hover(move |d| d.bg(tokens.hover))
+                    .tooltip(move |_, cx| cx.new(|_| Tooltip(key)).into())
+                    .on_click(cx.listener(move |_, _, _, cx| {
+                        app::save(cx, |s| s.indicator_color = color);
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .size(u(20.))
+                            .rounded_full()
+                            .overflow_hidden()
+                            .child(half(a, b).rounded_t(u(10.)))
+                            .child(half(b, c).rounded_b(u(10.))),
+                    )
+            }))
     }
 }
 impl Render for IndicatorPage {

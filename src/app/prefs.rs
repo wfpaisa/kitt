@@ -68,12 +68,28 @@ impl Prefs {
         }
     }
 
-    pub fn load() -> Self {
-        // Un archivo ausente o dañado equivale al primer arranque.
-        let mut prefs = path()
-            .and_then(|p| fs::read(p).ok())
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_else(Self::initial);
+    pub fn load(cx: &gpui::App) -> Self {
+        let language = cx
+            .try_global::<crate::kitt::settings::Shared>()
+            .map(|shared| shared.get().language);
+        Self::load_from(path().as_deref(), language)
+    }
+
+    fn load_from(file: Option<&Path>, language: Option<crate::kitt::i18n::Language>) -> Self {
+        let mut prefs = match file.map(fs::read) {
+            Some(Ok(bytes)) => serde_json::from_slice(&bytes).unwrap_or_else(|_| Self::initial()),
+            Some(Err(error)) if error.kind() != io::ErrorKind::NotFound => Self::initial(),
+            _ => {
+                let mut prefs = Self::initial();
+                if let Some(language) = language {
+                    prefs.lang = match language {
+                        crate::kitt::i18n::Language::Es => crate::i18n::Lang::Es,
+                        crate::kitt::i18n::Language::En => crate::i18n::Lang::En,
+                    };
+                }
+                prefs
+            }
+        };
         // kitt: una sesión de desarrollo puede haber guardado Componentes.
         if !cfg!(debug_assertions) && prefs.page == Page::Components {
             prefs.page = Page::General;
@@ -116,6 +132,25 @@ impl Prefs {
 mod tests {
     use super::{AccentId, Appearance, Page, Prefs, Typography};
 
+    #[test]
+    fn idioma_inicial() -> anyhow::Result<()> {
+        use crate::{i18n::Lang, kitt::i18n::Language};
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("prefs.json");
+        for (language, expected) in [(Language::Es, Lang::Es), (Language::En, Lang::En)] {
+            assert_eq!(Prefs::load_from(Some(&file), Some(language)).lang, expected);
+        }
+        Prefs {
+            lang: Lang::Fr,
+            ..Prefs::initial()
+        }
+        .write_to(&file)?;
+        assert_eq!(
+            Prefs::load_from(Some(&file), Some(Language::Es)).lang,
+            Lang::Fr
+        );
+        Ok(())
+    }
     #[test]
     fn json_round_trip() -> serde_json::Result<()> {
         let prefs = Prefs {

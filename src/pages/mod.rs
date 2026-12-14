@@ -9,11 +9,7 @@ mod settings;
 pub use components::ComponentsPage;
 pub use settings::{LanguageChanged, ResetPreferences, SettingsPage};
 
-use crate::{
-    theme::ActiveTheme,
-    ui::{Icon, text::selectable},
-};
-use gpui::{prelude::*, *};
+use crate::ui::Icon;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
@@ -72,15 +68,11 @@ mod indicator;
 pub use general::GeneralPage;
 pub use indicator::IndicatorPage;
 
-pub struct Placeholder(pub Page);
-impl Render for Placeholder {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .flex_1()
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_color(cx.theme().tokens.text_dim)
-            .child(selectable("title", self.0.label(), cx))
-    }
-}
+mod voices;
+pub use voices::VoicesPage;
+mod reading;
+pub use reading::ReadingPage;
+mod history;
+pub use history::HistoryPage;
+mod phonon;
+pub use phonon::PhononPage;

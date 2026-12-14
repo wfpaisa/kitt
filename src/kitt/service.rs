@@ -321,6 +321,7 @@ pub async fn app(
     let mut paused_view = false;
     let mut active_view = None;
     let mut history_revision = 0;
+    let mut history_error = None;
     let mut has_last = false;
     let (shortcut_tx, mut shortcut_rx) = tokio::sync::mpsc::channel(8);
     let portal = tokio::spawn(shortcuts::run(shared.clone(), shortcut_tx, window.clone()));
@@ -442,7 +443,16 @@ pub async fn app(
                     };
                     for action in actions { if let Err(error) = engine.action(action) { tracing::warn!(%error, "No se pudo atender la petición de voces"); } }
                     let current_voice_view = (shared.voices.lock().unwrap_or_else(|e| e.into_inner()).len(), shared.voice_message.lock().unwrap_or_else(|e| e.into_inner()).clone(), shared.translator.state());
-                    if voice_view != current_voice_view { voice_view = current_voice_view; window.send(UiEvent::Refresh);  }
+                    if std::mem::take(&mut shared.preview.lock().unwrap_or_else(|e| e.into_inner()).changed) {
+                        window.send(UiEvent::Refresh);
+                    }
+                    if voice_view != current_voice_view {
+                        if voice_view.1 != current_voice_view.1 && let Some(detail) = &current_voice_view.1 {
+                            window.send(UiEvent::VoiceError(detail.clone()));
+                        }
+                        voice_view = current_voice_view;
+                        window.send(UiEvent::Refresh);
+                    }
                     let actions = std::mem::take(&mut *shared.history_actions.lock().unwrap_or_else(|e| e.into_inner()));
                     for action in actions {
                         let result = match action {
@@ -469,6 +479,10 @@ pub async fn app(
                     let catalog = shared.history.lock().unwrap_or_else(|e| e.into_inner());
                     if catalog.revision != history_revision {
                         history_revision = catalog.revision;
+                        if history_error != catalog.error {
+                            history_error = catalog.error.clone();
+                            if let Some(detail) = &history_error { window.send(UiEvent::HistoryError(detail.clone())); }
+                        }
                         has_last = !catalog.entries.is_empty();
                         window.send(UiEvent::Refresh);
                     }
