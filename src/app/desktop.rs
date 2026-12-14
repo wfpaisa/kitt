@@ -85,6 +85,7 @@ fn handle_hud(event: crate::hud::HudEvent, cx: &mut App) {
 }
 
 pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
+    crate::widget::init(tray.clone(), cx);
     cx.set_global(Controls {
         tray,
         status: 0,
@@ -96,6 +97,8 @@ pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
 }
 pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
     match event {
+        UiEvent::PopupToggle => crate::widget::toggle(cx),
+        UiEvent::PopupView(view) => crate::widget::receive(view, cx),
         UiEvent::OpenWindow => open_main_window(cx),
         UiEvent::OpenVoices => show_main(cx, true),
         UiEvent::VoiceError(detail) => {

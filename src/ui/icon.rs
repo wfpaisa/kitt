@@ -24,6 +24,11 @@ macro_rules! icons {
 }
 
 icons! {
+    Power => "power",
+    Folder => "folder",
+    Stop => "stop",
+    Pause => "pause",
+    Play => "play",
     ArrowLeft => "arrow-left-01",
     Spinner => "loading-03",
     Search => "search-01",

@@ -154,27 +154,22 @@ impl GeneralPage {
         } else if displayed.is_empty() {
             face.child(t("keys.disabled"))
         } else {
-            face.children(
-                displayed
-                    .split(['<', '>'])
-                    .filter(|s| !s.is_empty())
-                    .map(|part| {
-                        div()
-                            .flex()
-                            .justify_center()
-                            .items_center()
-                            .min_w(u(22.))
-                            .h(u(23.))
-                            .px(u(5.))
-                            .rounded(u(4.))
-                            .border_1()
-                            .border_color(tokens.border_strong)
-                            .bg(tokens.surface)
-                            .shadow_sm()
-                            .heading(FONT_SM, 16., cx)
-                            .child(legend(part))
-                    }),
-            )
+            face.children(shortcut_caps(displayed).map(|part| {
+                div()
+                    .flex()
+                    .justify_center()
+                    .items_center()
+                    .min_w(u(22.))
+                    .h(u(23.))
+                    .px(u(5.))
+                    .rounded(u(4.))
+                    .border_1()
+                    .border_color(tokens.border_strong)
+                    .bg(tokens.surface)
+                    .shadow_sm()
+                    .heading(FONT_SM, 16., cx)
+                    .child(part)
+            }))
         };
         div()
             .flex()
@@ -264,6 +259,12 @@ fn portal_shortcut(key: &Keystroke) -> Option<String> {
         out.push_str(KEYS.iter().find(|(k, _)| *k == raw)?.1)
     }
     Some(out)
+}
+pub(crate) fn shortcut_caps(combo: &str) -> impl Iterator<Item = String> + '_ {
+    combo
+        .split(['<', '>'])
+        .filter(|s| !s.is_empty())
+        .map(legend)
 }
 fn legend(part: &str) -> String {
     match part {

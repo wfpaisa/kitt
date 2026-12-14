@@ -84,6 +84,9 @@ enum Command {
     Estado,
     /// Pasa a la siguiente voz favorita.
     SiguienteVoz,
+    /// Abre o cierra el widget de la barra.
+    #[command(hide = true)]
+    Widget,
     /// Cierra Kitt.
     #[command(help_template = "{about-with-newline}\nUso: {usage}\n\nOpciones:\n{options}")]
     Salir,
@@ -193,6 +196,7 @@ fn run() -> Result<()> {
                     service::Command::Reproducir(id)
                 }
                 Command::SiguienteVoz => service::Command::SiguienteVoz,
+                Command::Widget => service::Command::Widget,
                 Command::Estado => service::Command::Estado,
                 Command::Salir => service::Command::Salir,
                 Command::App | Command::Normalizar { .. } | Command::Traducir { .. } => {

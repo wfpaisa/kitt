@@ -1,1 +1,182 @@
 pub mod model;
+mod view;
+
+use crate::{kitt::tray::Action, theme::Theme};
+use gpui::*;
+use model::View;
+use std::time::{Duration, Instant};
+use tokio::sync::mpsc::Sender;
+
+const REVEAL: Duration = Duration::from_millis(150);
+const WIDTH: f32 = 340.;
+const PADDING: f32 = 16.;
+const BORDER: f32 = 1.;
+const GAP: f32 = 10.;
+const TOP: f32 = 24.;
+const PROGRESS: f32 = 18.;
+const FOOTER: f32 = 44.;
+const HEIGHT: f32 = 2. * (PADDING + BORDER) + TOP + PROGRESS + FOOTER + 2. * GAP;
+
+#[derive(Default)]
+struct Visibility {
+    visible: bool,
+    hidden_at: Option<Instant>,
+}
+impl Visibility {
+    fn toggle(&mut self, now: Instant) -> bool {
+        if self.visible {
+            self.hide(now);
+        } else if self
+            .hidden_at
+            .is_none_or(|at| now.duration_since(at) >= Duration::from_millis(300))
+        {
+            self.visible = true;
+        }
+        self.visible
+    }
+    fn hide(&mut self, now: Instant) {
+        self.visible = false;
+        self.hidden_at = Some(now);
+    }
+}
+
+struct Popup {
+    visibility: Visibility,
+    handle: Option<WindowHandle<Card>>,
+    generation: u64,
+    view: View,
+    tray: Sender<Action>,
+}
+impl Global for Popup {}
+
+pub fn init(tray: Sender<Action>, cx: &mut App) {
+    cx.set_global(Popup {
+        visibility: Visibility::default(),
+        handle: None,
+        generation: 0,
+        view: View::new(&crate::kitt::tts::Status::Listo, false, false),
+        tray,
+    });
+}
+pub fn receive(view: View, cx: &mut App) {
+    let popup = cx.global_mut::<Popup>();
+    popup.view = view;
+    if let Some(handle) = popup.handle {
+        let _ = handle.update(cx, |_, _, cx| cx.notify());
+    }
+}
+fn close(window: &mut Window, cx: &mut App) {
+    let popup = cx.global_mut::<Popup>();
+    popup.visibility.hide(Instant::now());
+    popup.handle = None;
+    window.remove_window();
+}
+
+pub fn toggle(cx: &mut App) {
+    let popup = cx.global_mut::<Popup>();
+    if !popup.visibility.toggle(Instant::now()) {
+        if let Some(handle) = popup.handle.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+        return;
+    }
+    popup.generation += 1;
+    let generation = popup.generation;
+    let size = size(px(WIDTH), px(HEIGHT));
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
+        window_min_size: Some(size),
+        window_decorations: Some(WindowDecorations::Client),
+        titlebar: None,
+        is_resizable: false,
+        app_id: Some(crate::identity::APP_ID.into()),
+        window_background: if cx.global::<Theme>().blur {
+            WindowBackgroundAppearance::Blurred
+        } else {
+            WindowBackgroundAppearance::Transparent
+        },
+        ..Default::default()
+    };
+    let pending = cx.open_window(options, move |window, cx| {
+        window.set_window_title("kitt-popup");
+        cx.new(|cx| {
+            let focus = cx.focus_handle();
+            window.focus(&focus, cx);
+            cx.observe_window_activation(window, move |_, window, cx| {
+                if !window.is_window_active() && cx.global::<Popup>().generation == generation {
+                    close(window, cx);
+                }
+            })
+            .detach();
+            cx.on_release(move |_, cx| {
+                let popup = cx.global_mut::<Popup>();
+                if popup.generation == generation && popup.visibility.visible {
+                    popup.visibility.hide(Instant::now());
+                    popup.handle = None;
+                }
+            })
+            .detach();
+            let refresh = cx.spawn(async move |card, cx| {
+                cx.background_executor().timer(REVEAL).await;
+                loop {
+                    if card.update(cx, |_, cx| cx.notify()).is_err() {
+                        break;
+                    }
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
+                }
+            });
+            Card {
+                focus,
+                opened: Instant::now(),
+                pointer: None,
+                dragging: false,
+                _refresh: refresh,
+            }
+        })
+    });
+    cx.spawn(async move |cx| {
+        let result = pending.await;
+        cx.update(|cx| {
+            let popup = cx.global_mut::<Popup>();
+            // Un segundo clic puede llegar mientras el compositor crea la ventana.
+            match result {
+                Ok(handle) if popup.generation == generation && popup.visibility.visible => {
+                    popup.handle = Some(handle)
+                }
+                Ok(handle) => {
+                    let _ = handle.update(cx, |_, w, _| w.remove_window());
+                }
+                Err(error) => {
+                    if popup.generation == generation {
+                        popup.visibility.hide(Instant::now());
+                    }
+                    tracing::error!(%error,"No se pudo abrir el widget");
+                }
+            }
+        });
+    })
+    .detach();
+}
+
+struct Card {
+    focus: FocusHandle,
+    opened: Instant,
+    pointer: Option<f32>,
+    dragging: bool,
+    _refresh: Task<()>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Duration, Instant, Visibility};
+    #[test]
+    fn click_que_cierra_no_reabre_en_300_ms() {
+        let now = Instant::now();
+        let mut v = Visibility::default();
+        assert!(v.toggle(now));
+        v.hide(now);
+        assert!(!v.toggle(now + Duration::from_millis(299)));
+        assert!(v.toggle(now + Duration::from_millis(300)));
+        assert!(!v.toggle(now + Duration::from_millis(700)));
+    }
+}

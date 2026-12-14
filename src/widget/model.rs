@@ -126,3 +126,113 @@ mod tests {
         assert_eq!(names(&s), ["B", "D"]);
     }
 }
+
+pub(super) fn seek_position(view: &View, position: f32) -> Option<usize> {
+    use crate::kitt::tts::{phrase_at, phrase_ranges};
+    // El salto se pondera por caracteres, incluso con la lectura ya terminada.
+    let previous;
+    let (text, ranges) = if view.busy {
+        (&view.reading.text, &view.reading.ranges)
+    } else {
+        let last = view.latest.as_ref()?;
+        previous = phrase_ranges(&last.text);
+        (&last.text, &previous)
+    };
+    (!ranges.is_empty()).then(|| phrase_at(text, ranges, position))
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Rate {
+    Cycle,
+    Up,
+    Down,
+}
+pub(super) fn change_rate(s: &mut Settings, change: Rate) {
+    use crate::kitt::settings::PLAYBACK_RATES as RATES;
+    let i = RATES
+        .iter()
+        .position(|r| *r == s.playback_rate)
+        .unwrap_or(1);
+    s.playback_auto = false;
+    s.playback_rate = RATES[match change {
+        Rate::Cycle => (i + 1) % RATES.len(),
+        Rate::Up => (i + 1).min(RATES.len() - 1),
+        Rate::Down => i.saturating_sub(1),
+    }];
+}
+
+pub(super) fn relative_time(created: i64, now: i64) -> (&'static str, i64) {
+    let minutes = now.saturating_sub(created).max(0) / 60;
+    match minutes {
+        0..60 => ("app.popup.minutes", minutes),
+        60..1440 => ("app.popup.hours", minutes / 60),
+        _ => ("app.popup.days", minutes / 1440),
+    }
+}
+
+#[cfg(test)]
+mod control_tests {
+    use super::*;
+    #[test]
+    fn tiempo_relativo() {
+        for (seconds, key, value) in [
+            (-1, "minutes", 0),
+            (3599, "minutes", 59),
+            (3600, "hours", 1),
+            (86399, "hours", 23),
+            (86400, "days", 1),
+            (172800, "days", 2),
+        ] {
+            let (unit, n) = relative_time(0, seconds);
+            assert_eq!(unit, format!("app.popup.{key}"));
+            assert_eq!(n, value);
+        }
+    }
+    #[test]
+    fn ciclo_y_pasos() {
+        let mut s = Settings {
+            playback_auto: true,
+            ..Default::default()
+        };
+        for expected in [1.25, 1.5, 2., 0.8, 1.] {
+            change_rate(&mut s, Rate::Cycle);
+            assert_eq!(s.playback_rate, expected);
+            assert!(!s.playback_auto);
+        }
+        for (direction, expected) in [
+            (Rate::Down, 0.8),
+            (Rate::Down, 0.8),
+            (Rate::Up, 1.),
+            (Rate::Up, 1.25),
+            (Rate::Up, 1.5),
+            (Rate::Up, 2.),
+            (Rate::Up, 2.),
+        ] {
+            change_rate(&mut s, direction);
+            assert_eq!(s.playback_rate, expected);
+        }
+    }
+    #[test]
+    fn salto_en_lectura_pausa_y_reposo() {
+        let mut v = View::new(&Status::Listo, false, false);
+        assert_eq!(seek_position(&v, 0.), None);
+        let text = "Esta es la primera frase de prueba. La segunda frase tiene muchos más caracteres para comprobar que la posición se calcula con la longitud del texto. Fin.";
+        v.latest = Some(LastReading {
+            text: text.into(),
+            created: 0,
+            duration: 1,
+        });
+        for (busy, paused) in [(false, false), (true, false), (true, true)] {
+            v.busy = busy;
+            v.paused = paused;
+            if busy {
+                v.latest = None;
+                v.reading.text = text.into();
+                v.reading.ranges = crate::kitt::tts::phrase_ranges(text);
+            }
+            for (position, index) in [(0., 0), (0.3, 1), (1., 2)] {
+                assert_eq!(seek_position(&v, position), Some(index));
+            }
+        }
+    }
+}

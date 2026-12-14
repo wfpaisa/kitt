@@ -66,6 +66,7 @@ mod form;
 mod general;
 mod indicator;
 pub use general::GeneralPage;
+pub(crate) use general::shortcut_caps;
 pub use indicator::IndicatorPage;
 
 mod voices;

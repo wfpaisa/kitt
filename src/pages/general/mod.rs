@@ -19,6 +19,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+pub(crate) use recorder::shortcut_caps;
 use std::time::Duration;
 
 destinations! {

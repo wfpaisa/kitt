@@ -36,6 +36,8 @@ pub enum Command {
     Reproducir(String),
     Estado,
     SiguienteVoz,
+    /// Abre o cierra el widget de la barra (también sin Shell Bridge).
+    Widget,
     Salir,
 }
 impl Command {
@@ -51,6 +53,7 @@ impl Command {
             "ultima" => Some(Self::Ultima),
             "estado" => Some(Self::Estado),
             "siguiente-voz" => Some(Self::SiguienteVoz),
+            "widget" => Some(Self::Widget),
             "salir" => Some(Self::Salir),
             _ => None,
         }
@@ -65,6 +68,7 @@ impl Command {
             Self::Ultima => "ultima",
             Self::Estado => "estado",
             Self::SiguienteVoz => "siguiente-voz",
+            Self::Widget => "widget",
             Self::Salir => "salir",
         }
         .to_owned()
@@ -219,6 +223,7 @@ async fn execute_selection(
             engine.stop();
             "parado".into()
         }
+        Command::Widget => "widget".into(),
         Command::Salir => "cerrando".into(),
         Command::Leer => {
             if engine.busy() {
@@ -375,6 +380,7 @@ pub async fn app(
                 }
                 Some((command,started,reply)) = requests_rx.recv() => {
                     if command == Command::Abrir { window.send(UiEvent::OpenWindow); }
+                    if command == Command::Widget { window.send(UiEvent::PopupToggle); let _ = reply.send("widget".into()); continue; }
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
                     let response = execute(&engine,paths,command.clone(),started).await;
                     let _ = reply.send(response);
@@ -510,7 +516,7 @@ pub async fn app(
                 view.reading = engine.reading();
                 popup_progress_at = Instant::now();
             } else if let Some(old) = &popup_view { view.reading = old.reading.clone(); }
-            view.voices = crate::widget::model::reader_voices(&settings, &shared.voices.lock().unwrap_or_else(|e| e.into_inner())).iter().map(|v| (v.name.clone(), crate::widget::model::initials(&v.name))).collect();
+            view.voices = crate::widget::model::reader_voices(&settings, &shared.voices.lock().unwrap_or_else(|e| e.into_inner())).iter().map(|v| (v.name.clone(), v.path.to_string_lossy().into_owned())).collect();
             view.latest = shared.history.lock().unwrap_or_else(|e| e.into_inner()).entries.first().map(|e| crate::kitt::tray::LastReading { text: e.text.clone(), created: e.created.timestamp(), duration: e.duration_s.round() as u64 });
             if popup_view.as_ref() != Some(&view) {
                 popup_view = Some(view.clone());
