@@ -37,20 +37,13 @@ impl Rating {
     }
 }
 impl Render for Rating {
-    fn render(&mut self, w: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.theme().tokens;
         div()
             .id("stars")
             .track_focus(&self.focus)
             .flex()
             .gap(u(4.))
-            .rounded(u(RADIUS_SM))
-            .when(self.focus.is_focused(w), |d| {
-                d.shadow(vec![
-                    BoxShadow::new(px(0.), px(0.), t.accent_soft.into())
-                        .spread_radius(u(3.).to_pixels(w.rem_size())),
-                ])
-            })
             .on_hover(cx.listener(|s, over: &bool, _, cx| {
                 if !*over {
                     s.preview = None;
@@ -69,14 +62,15 @@ impl Render for Rating {
                 cx.stop_propagation()
             }))
             .children((1..=self.max).map(|i| {
-                let color = if i > self.preview.unwrap_or(self.value()) {
-                    t.border_strong
+                let filled = i <= self.preview.unwrap_or(self.value());
+                let (glyph, color) = if !filled {
+                    (Icon::Star, t.border_strong)
                 } else if self.preview.is_some() {
-                    t.accent.opacity(0.6)
+                    (Icon::StarFilled, t.accent.opacity(0.6))
                 } else {
-                    t.accent
+                    (Icon::StarFilled, t.accent)
                 };
-                let star = icon(Icon::Star, 22., color);
+                let star = icon(glyph, 22., color);
                 let glyph = if self.bounce == Some(i) {
                     star.with_spring(
                         ("star", self.sequence),

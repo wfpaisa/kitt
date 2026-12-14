@@ -61,6 +61,7 @@ icons! {
     Blur => "blur",
     Rocket => "rocket-01",
     Star => "star",
+    StarFilled => "star-solid",
     Notification => "notification-03",
     Filter => "filter",
     User => "user",

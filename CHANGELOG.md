@@ -21,6 +21,9 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
 - `TextInput` pasa a ser un alias de `Editor<false>`, que comparte la edición
   con `TextArea` (`Editor<true>`). Su API pública no cambia.
 - `ComponentsPage::new` recibe también la ventana.
+- Valoración: las estrellas elegidas son sólidas (`Icon::StarFilled`) y sin
+  recuadro de foco. Slider: la pista no brilla al enfocarla y la perilla
+  lleva un aro del color de la tarjeta, con halo solo al enfocarla o arrastrarla.
 
 ## 0.1.0
 

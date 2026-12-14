@@ -70,7 +70,7 @@ impl Render for Slider {
         let t = cx.theme().tokens;
         let ratio = (self.value() - self.min) / (self.max - self.min).max(f32::EPSILON);
         let focused = self.focus.is_focused(w);
-        let halo = if focused || self.dragging { 6. } else { 4. };
+        let active = focused || self.dragging;
         let bounds = self.bounds.clone();
         let weak = cx.weak_entity();
         div()
@@ -134,13 +134,7 @@ impl Render for Slider {
                                     .rounded_full()
                                     .border_1()
                                     .border_color(t.border)
-                                    .bg(t.surface_alt)
-                                    .when(focused, |d| {
-                                        d.shadow(vec![
-                                            BoxShadow::new(px(0.), px(0.), t.accent_soft.into())
-                                                .spread_radius(u(3.).to_pixels(w.rem_size())),
-                                        ])
-                                    }),
+                                    .bg(t.surface_alt),
                             )
                             .child(
                                 div()
@@ -159,14 +153,19 @@ impl Render for Slider {
                                     .size(u(20.))
                                     .rounded_full()
                                     .bg(t.accent)
-                                    .shadow(vec![
-                                        BoxShadow::new(
-                                            px(0.),
-                                            px(0.),
-                                            t.accent.opacity(0.25).into(),
-                                        )
-                                        .spread_radius(u(halo).to_pixels(w.rem_size())),
-                                    ]),
+                                    // Aro del color de la tarjeta: separa la perilla de la pista.
+                                    .border_2()
+                                    .border_color(t.surface)
+                                    .when(active, |d| {
+                                        d.shadow(vec![
+                                            BoxShadow::new(
+                                                px(0.),
+                                                px(0.),
+                                                t.accent.opacity(0.15).into(),
+                                            )
+                                            .spread_radius(u(4.).to_pixels(w.rem_size())),
+                                        ])
+                                    }),
                             ),
                     ),
             )
