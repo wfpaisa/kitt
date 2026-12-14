@@ -55,7 +55,7 @@ impl Prefs {
         crate::ui::color::parse_hex(&self.custom_accent).unwrap_or(DEFAULT_COLOR)
     }
 
-    /// Conserva el desenfoque y el grupo Datos abiertos al arrancar.
+    /// Preferencias para el primer arranque.
     pub fn initial() -> Self {
         Self {
             lang: crate::i18n::Lang::detect(),
@@ -70,16 +70,29 @@ impl Prefs {
 
     pub fn load() -> Self {
         // Un archivo ausente o dañado equivale al primer arranque.
-        path()
+        let mut prefs = path()
             .and_then(|p| fs::read(p).ok())
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_else(Self::initial)
+            .unwrap_or_else(Self::initial);
+        // kitt: una sesión de desarrollo puede haber guardado Componentes.
+        if !cfg!(debug_assertions) && prefs.page == Page::Components {
+            prefs.page = Page::General;
+        }
+        prefs
     }
 
-    pub fn save(&self) {
-        // Sin carpeta o sin permisos, los cambios solo duran esta sesión.
-        if let Some(file) = path() {
-            let _ = self.write_to(&file);
+    // kitt: avisar si los cambios solo duran esta sesión.
+    pub fn save(&self, cx: &mut gpui::App) {
+        let result = path()
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))
+            .and_then(|file| self.write_to(&file));
+        if let Err(error) = result {
+            crate::ui::toast::push(
+                cx,
+                crate::ui::alert::Tone::Error,
+                "app.saveError",
+                error.to_string(),
+            );
         }
     }
 
@@ -120,7 +133,7 @@ mod tests {
                 title_weight: 700,
             },
             sidebar_collapsed: true,
-            page: Page::Reports,
+            page: Page::History,
             open_groups: ["data".to_owned()].into(),
         };
         let json = serde_json::to_vec(&prefs)?;
@@ -146,13 +159,21 @@ mod tests {
     }
 
     #[test]
+    fn legacy_page() -> serde_json::Result<()> {
+        let prefs: Prefs = serde_json::from_str(r#"{"page":"Reports","scale":125}"#)?;
+        assert_eq!(prefs.page, Page::General);
+        assert_eq!(prefs.scale, 125);
+        Ok(())
+    }
+
+    #[test]
     fn missing_and_extra_keys() -> serde_json::Result<()> {
         let prefs: Prefs = serde_json::from_str(r#"{"sidebar_collapsed":true,"extra":42}"#)?;
         assert_eq!(prefs.font, crate::theme::FONT_UI);
         assert_eq!(prefs.lang, crate::i18n::Lang::detect());
         assert!(prefs.sidebar_collapsed && prefs.blur);
-        assert!(prefs.open_groups.contains("data"));
-        assert_eq!(prefs.page, Page::Components);
+        assert!(prefs.open_groups.is_empty());
+        assert_eq!(prefs.page, Page::General);
         assert_eq!(prefs.appearance, Appearance::Dark);
         assert_eq!(prefs.accent, AccentId::Blue);
         assert_eq!(prefs.custom_accent, "#006CFF");

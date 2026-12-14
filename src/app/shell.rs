@@ -16,6 +16,13 @@ use gpui::{prelude::*, *};
 
 pub struct Shell {
     focus: FocusHandle,
+    // kitt: páginas del servicio.
+    general: Entity<pages::GeneralPage>,
+    indicator: Entity<pages::IndicatorPage>,
+    voices: Entity<pages::Placeholder>,
+    phonon: Entity<pages::Placeholder>,
+    reading: Entity<pages::Placeholder>,
+    history: Entity<pages::Placeholder>,
     components: Entity<ComponentsPage>,
     settings: Entity<SettingsPage>,
     pub(super) prefs: Prefs,
@@ -41,7 +48,9 @@ impl Shell {
         cx.subscribe(&settings, |this, _, change: &LanguageChanged, cx| {
             crate::i18n::set(change.0);
             this.prefs.lang = change.0;
-            this.prefs.save();
+            // kitt: el núcleo solo distingue español e inglés.
+            super::sync_language(cx);
+            this.prefs.save(cx);
             this.search_pick = 0;
             this.results_scroll.set_offset(Default::default());
             // La selección previa puede exceder la longitud del texto traducido.
@@ -89,7 +98,7 @@ impl Shell {
                 this.prefs.blur = theme.blur;
                 window.set_background_appearance(background(theme.blur));
             }
-            this.prefs.save();
+            this.prefs.save(cx);
             window.refresh();
         })
         .detach();
@@ -111,6 +120,13 @@ impl Shell {
             results_scroll: ScrollHandle::new(),
             focus,
             settings,
+            // kitt: conservar el estado al cambiar de página.
+            general: cx.new(|cx| pages::GeneralPage::new(window, cx)),
+            indicator: cx.new(pages::IndicatorPage::new),
+            voices: cx.new(|_| pages::Placeholder(Page::Voices)),
+            phonon: cx.new(|_| pages::Placeholder(Page::Phonon)),
+            reading: cx.new(|_| pages::Placeholder(Page::Reading)),
+            history: cx.new(|_| pages::Placeholder(Page::History)),
             components: cx.new(|cx| ComponentsPage::new(window, cx)),
             prefs,
             drag: DragState::default(),
@@ -118,7 +134,7 @@ impl Shell {
     }
 
     pub(super) fn save_navigation(&self, cx: &mut Context<Self>) {
-        self.prefs.save();
+        self.prefs.save(cx);
         cx.notify();
     }
 
@@ -180,6 +196,13 @@ impl Shell {
         self.select_page(hit.page(), cx);
         if let search::Hit::Item(item) = hit {
             match item.anchor {
+                // kitt: revelar filas desde el buscador.
+                pages::Anchor::General(anchor) => self
+                    .general
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::Indicator(anchor) => self
+                    .indicator
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
                 pages::Anchor::Settings(anchor) => self
                     .settings
                     .update(cx, |page, cx| page.reveal(anchor, window, cx)),
@@ -193,6 +216,8 @@ impl Shell {
 
     pub(super) fn select_page(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.prefs.page != page {
+            // kitt: liberar la grabación al navegar.
+            self.general.update(cx, |page, cx| page.cancel(cx));
             if page == Page::Settings {
                 self.settings
                     .update(cx, |settings, cx| settings.refresh_launcher(cx));
@@ -225,7 +250,13 @@ impl Render for Shell {
             .child(match self.prefs.page {
                 Page::Components => self.components.clone().into_any_element(),
                 Page::Settings => self.settings.clone().into_any_element(),
-                _ => pages::placeholder(cx).into_any_element(),
+                // kitt: vistas de Kitt.
+                Page::General => self.general.clone().into_any_element(),
+                Page::Voices => self.voices.clone().into_any_element(),
+                Page::Phonon => self.phonon.clone().into_any_element(),
+                Page::Reading => self.reading.clone().into_any_element(),
+                Page::History => self.history.clone().into_any_element(),
+                Page::Indicator => self.indicator.clone().into_any_element(),
             });
         let root = window::frame(window, self.sidebar(cx), main, cx);
         text::selection_root(root.child(toast::stack(cx)))

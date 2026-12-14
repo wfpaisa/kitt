@@ -130,7 +130,7 @@ El idioma y el desenfoque ya no están aquí: los da la página Ajustes del base
   Copiar texto, Mostrar texto completo (fila expandible), Borrar… (diálogo).
 
 ### Indicador
-- Posición: Arriba / Abajo / Oculto. Estilo: Puntos, Anillo, Cinta, Espejo, Kitt. Tamaño: 3. Color: 6 paletas.
+- Posición: Arriba / Abajo / Oculto. Estilo: Puntos, Anillo, Cinta, Espejo, Kitt. Tamaño: 3. Color: 7 paletas (incluida Mono).
 - Vista previa en vivo del estilo elegido dentro de la tarjeta (el mismo elemento GPUI del HUD, animado sin sonido).
 - «Probar» (6 s en pantalla) y «Cómo usar el indicador» (diálogo con la ayuda animada: pasa el ratón y pulsa el
   centro para pausar o reanudar; desliza hacia el borde para detener).
@@ -165,7 +165,7 @@ se limita a la tarjeta.
   - Anillo: círculo con blob líquido en reposo y ondas al hablar (paths con muestreo polar).
   - Cinta y Espejo: barras/onda simétrica en la píldora.
   - Kitt: el estilo rojo tipo escáner de kit.
-  - Fondo de la píldora al ~78 % de opacidad, 6 paletas, 3 tamaños.
+  - Fondo de la píldora al ~78 % de opacidad, 7 paletas, 3 tamaños.
 
 ## Etapas
 

@@ -1,6 +1,10 @@
 //! Arranque de la aplicación: fuentes, tema, atajos y ventana principal.
 
 mod assets;
+// kitt: adaptador de eventos y ajustes del servicio.
+mod desktop;
+pub use desktop::{playing, save};
+use desktop::{quit, sync_language};
 pub mod launcher;
 mod nav;
 pub mod prefs;
@@ -57,24 +61,35 @@ fn init(cx: &mut App) {
 // kitt: un handle cerrado deja de admitir actualizaciones y se reemplaza al reabrir.
 #[derive(Clone, Copy)]
 enum MainWindow {
-    Opening,
+    Opening(bool),
     Open(WindowHandle<Shell>),
     Closed,
 }
 impl Global for MainWindow {}
 pub fn open_main_window(cx: &mut App) {
+    show_main(cx, false);
+}
+fn show_main(cx: &mut App, voices: bool) {
     match cx.try_global::<MainWindow>().copied() {
-        Some(MainWindow::Opening) => return,
+        Some(MainWindow::Opening(old)) => {
+            cx.set_global(MainWindow::Opening(old || voices));
+            return;
+        }
         Some(MainWindow::Open(handle))
             if handle
-                .update(cx, |_, window, _| window.activate_window())
+                .update(cx, |shell, window, cx| {
+                    window.activate_window();
+                    if voices {
+                        shell.select_page(crate::pages::Page::Voices, cx)
+                    }
+                })
                 .is_ok() =>
         {
             return;
         }
         _ => {}
     }
-    cx.set_global(MainWindow::Opening);
+    cx.set_global(MainWindow::Opening(voices));
     let prefs = prefs::Prefs::load();
     let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
     let blur = allow_blur && prefs.blur;
@@ -100,7 +115,15 @@ pub fn open_main_window(cx: &mut App) {
                 MainWindow::Closed
             }
         };
-        cx.update(|cx| cx.set_global(state));
+        cx.update(|cx| {
+            let voices = matches!(cx.global::<MainWindow>(), MainWindow::Opening(true));
+            cx.set_global(state);
+            if voices && let MainWindow::Open(handle) = state {
+                let _ = handle.update(cx, |shell, _, cx| {
+                    shell.select_page(crate::pages::Page::Voices, cx)
+                });
+            }
+        });
     })
     .detach();
 }
@@ -118,17 +141,14 @@ pub fn run_kitt(
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx| {
             init(cx);
+            desktop::init(shared, tray, cx);
             cx.spawn(async move |cx| {
-                let _controls = (shared, tray, hud);
+                let _hud_actions = hud;
                 while let Ok(event) = events.recv().await {
                     if matches!(event, UiEvent::Quit) {
                         break;
                     }
-                    cx.update(|cx| match event {
-                        UiEvent::OpenWindow | UiEvent::OpenVoices => open_main_window(cx),
-                        UiEvent::Refresh => cx.refresh_windows(),
-                        _ => {}
-                    });
+                    cx.update(|cx| desktop::dispatch(event, cx));
                 }
                 // Si el canal se llenó al salir, también se cierra al perder el último emisor.
                 cx.update(|cx| cx.quit());

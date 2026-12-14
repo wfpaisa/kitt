@@ -12,6 +12,7 @@ pub struct Section {
 pub enum Entry {
     Page(Page),
     /// Entrada que se despliega y muestra sus páginas en árbol.
+    #[allow(dead_code)]
     Group(Group),
 }
 
@@ -24,27 +25,35 @@ pub struct Group {
 
 pub const SECTIONS: &[Section] = &[
     Section {
-        label: "nav.section.main",
+        label: "app.nav.section",
         entries: &[
-            Entry::Page(Page::Overview),
-            Entry::Page(Page::Components),
-            Entry::Group(Group {
-                id: "data",
-                label: "nav.group.data",
-                icon: Icon::Data,
-                pages: &[Page::Reports, Page::Metrics],
-            }),
-            Entry::Page(Page::Messages),
+            Entry::Page(Page::General),
+            Entry::Page(Page::Voices),
+            Entry::Page(Page::Phonon),
+            Entry::Page(Page::Reading),
+            Entry::Page(Page::History),
+            Entry::Page(Page::Indicator),
         ],
     },
     Section {
         label: "nav.settings",
-        entries: &[Entry::Page(Page::Settings)],
+        entries: &[
+            Entry::Page(Page::Settings),
+            #[cfg(debug_assertions)]
+            Entry::Page(Page::Components),
+        ],
     },
 ];
+pub const FOOTER: &[Page] = &[];
+pub const OPEN_GROUPS: &[&str] = &[];
 
-/// Entradas fijas abajo, antes de «Salir».
-pub const FOOTER: &[Page] = &[Page::Help];
-
-/// Grupos abiertos al arrancar.
-pub const OPEN_GROUPS: &[&str] = &["data"];
+#[test]
+fn components_only_in_debug() {
+    assert_eq!(
+        SECTIONS
+            .iter()
+            .flat_map(|s| s.entries)
+            .any(|e| matches!(e, Entry::Page(Page::Components))),
+        cfg!(debug_assertions)
+    );
+}

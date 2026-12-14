@@ -1,5 +1,5 @@
 //! Destinos de búsqueda y resaltado compartido por las páginas.
-use super::{Page, components, settings};
+use super::{Page, components, general, indicator, settings};
 use crate::theme::ActiveTheme;
 use gpui::{prelude::*, *};
 use std::{
@@ -9,6 +9,8 @@ use std::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Anchor {
+    General(general::GeneralAnchor),
+    Indicator(indicator::IndicatorAnchor),
     Settings(settings::SettingsAnchor),
     Components(components::ComponentsAnchor),
 }
@@ -24,11 +26,19 @@ pub struct Item {
 }
 
 pub fn items() -> impl Iterator<Item = &'static Item> {
-    components::ITEMS.iter().chain(settings::ITEMS)
+    general::ITEMS
+        .iter()
+        .chain(indicator::ITEMS)
+        .chain(settings::ITEMS)
+        .chain(components::ITEMS.iter().filter(|_| cfg!(debug_assertions)))
 }
 
 // El enum y la tabla comparten orden para consultar la ficha por su variante.
 macro_rules! destinations {
+    // Las claves de la aplicación ya llevan el prefijo app.
+    (@key General, $key:literal) => {$key};
+    (@key Indicator, $key:literal) => {$key};
+    (@key $page:ident, $key:literal) => {concat!("search.keywords.", $key)};
     ($page:ident, $anchor:ident, $(
         $section:literal => { $(
             $name:ident => ($label:literal, $detail:expr, $key:literal)
@@ -42,7 +52,7 @@ macro_rules! destinations {
             section: $section,
             label: $label,
             detail: $detail,
-            keywords: concat!("search.keywords.", $key),
+            keywords: destinations!(@key $page, $key),
             anchor: Anchor::$page($anchor::$name),
         },)+)+];
     };

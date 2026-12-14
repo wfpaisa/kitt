@@ -8,6 +8,8 @@ pub enum UiEvent {
     ClearSample,
     PlaybackStatus(u8),
     HistoryError(String),
+    ShortcutError(String),
+    SaveError(String),
     PopupToggle,
     PopupView(View),
     Hud(HudEvent),

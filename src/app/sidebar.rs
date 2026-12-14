@@ -476,7 +476,8 @@ fn logout_row(rail: bool, cx: &App) -> Stateful<Div> {
         .cursor_pointer()
         .text_color(t.error)
         .hover(move |d| d.bg(t.error_soft))
-        .on_click(|_, _, cx| cx.quit())
+        // kitt: salir por el servicio.
+        .on_click(|_, _, cx| super::quit(cx))
         .child(icon(Icon::Logout, ICON_NAV, t.error));
     if rail {
         row.flex_none().w(u(NAV_ITEM)).justify_center()

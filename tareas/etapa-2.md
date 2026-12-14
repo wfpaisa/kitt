@@ -25,6 +25,10 @@ modifiques**. Copia su comportamiento, no su código de Rune.
 - La ventana se abre con `UiEvent::OpenWindow` (bandeja, barra, `kitt abrir`, relanzar). `OpenVoices` la abre en
   Voces. Si ya está abierta, la trae al frente. Al cerrarla, Kitt sigue corriendo.
 - Página inicial al abrir: la última visitada (prefs del base) o General.
+- «Salir» de la barra lateral del base debe cerrar **Kitt entero** por el servicio (`tray::Action::Salir` por el
+  canal que ya recibe `run_kitt`), no solo la ventana. Si el base no tiene un punto de extensión para eso, agrega
+  uno mínimo (un global con un callback) marcado `// kitt:`.
+- Prueba manual del revisor: se lanza con `XDG_RUNTIME_DIR` aparte; no dependas de rutas fijas de `/run/user`.
 - `UiEvent::Refresh` redibuja; `HistoryError(detalle)` y los errores de guardado se muestran con `ui::toast`.
 
 ## 3. Página General (`src/pages/general/`)

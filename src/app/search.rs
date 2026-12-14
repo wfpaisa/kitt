@@ -91,29 +91,6 @@ pub fn find(query: &str) -> Vec<Hit> {
 mod tests {
     use super::*;
 
-    fn ignores_case_and_accents() {
-        assert_eq!(page_hits("MEDICION"), vec![Page::Metrics]);
-        assert_eq!(page_hits("  doc "), vec![Page::Help]);
-    }
-
-    fn prefix_first_then_contains_then_group() {
-        // «Medición» y «Mensajes» empiezan por «me» y van primero; después, en
-        // el orden del menú, las que solo lo contienen.
-        assert_eq!(
-            page_hits("me"),
-            vec![
-                Page::Metrics,
-                Page::Messages,
-                Page::Overview,
-                Page::Reports,
-                Page::Help
-            ]
-        );
-        assert_eq!(page_hits("datos"), vec![Page::Reports, Page::Metrics]);
-        assert!(page_hits("zzz").is_empty());
-        assert!(page_hits("   ").is_empty());
-    }
-
     fn page_hits(query: &str) -> Vec<Page> {
         find(query)
             .into_iter()
@@ -135,8 +112,10 @@ mod tests {
         use crate::i18n::{self, Lang};
         let previous = i18n::current();
         i18n::set(Lang::Es);
-        ignores_case_and_accents();
-        prefix_first_then_contains_then_group();
+        assert_eq!(page_hits("  VOC "), vec![Page::Voices]);
+        assert_eq!(first_item("MUSICA"), Some(t("app.media")));
+        assert_eq!(first_item("posicion"), Some(t("app.position")));
+        assert!(page_hits("   ").is_empty());
         assert_eq!(fold("ÇA Ñ œ E\u{301} 中文 हिन्दी"), "ca n oe e 中文 हिन्दी");
         for q in [
             "desenfoque",
@@ -153,7 +132,9 @@ mod tests {
             Some(Hit::Page(Page::Settings))
         ));
         assert_eq!(first_item("color acento"), Some("Color de acento"));
+        #[cfg(debug_assertions)]
         assert_eq!(first_item("interruptor"), Some("Informe semanal"));
+        #[cfg(debug_assertions)]
         assert_eq!(first_item("casilla"), Some("Recordarme"));
         assert!(find("color vidrio").is_empty());
         assert_eq!(find("a").len(), 12);

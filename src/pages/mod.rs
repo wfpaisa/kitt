@@ -18,14 +18,16 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
-    Overview,
-    Reports,
-    Metrics,
-    #[default]
-    Components,
-    Messages,
+    Voices,
+    Phonon,
+    Reading,
+    History,
+    Indicator,
     Settings,
-    Help,
+    Components,
+    #[default]
+    #[serde(other)]
+    General,
 }
 
 impl Page {
@@ -34,46 +36,51 @@ impl Page {
     }
     pub fn label_key(self) -> &'static str {
         match self {
-            Page::Overview => "nav.overview",
-            Page::Reports => "nav.reports",
-            Page::Metrics => "nav.metrics",
-            Page::Components => "nav.components",
-            Page::Messages => "nav.messages",
-            Page::Settings => "nav.settings",
-            Page::Help => "nav.help",
+            Self::General => "app.nav.general",
+            Self::Voices => "app.nav.voices",
+            Self::Phonon => "app.nav.phonon",
+            Self::Reading => "app.nav.reading",
+            Self::History => "app.nav.history",
+            Self::Indicator => "app.nav.indicator",
+            Self::Settings => "nav.settings",
+            Self::Components => "nav.components",
         }
     }
     pub fn icon(self) -> Icon {
         match self {
-            Page::Overview => Icon::Overview,
-            Page::Reports => Icon::Reports,
-            Page::Metrics => Icon::Metrics,
-            Page::Components => Icon::Components,
-            Page::Messages => Icon::Messages,
-            Page::Settings => Icon::Settings,
-            Page::Help => Icon::Help,
+            Self::General => Icon::Overview,
+            Self::Voices => Icon::Messages,
+            Self::Phonon => Icon::Metrics,
+            Self::Reading => Icon::Help,
+            Self::History => Icon::Reports,
+            Self::Indicator => Icon::Notification,
+            Self::Settings => Icon::Settings,
+            Self::Components => Icon::Components,
         }
     }
-    /// Línea bajo el título en la barra de título.
     pub fn subtitle(self) -> Option<&'static str> {
         None
     }
-    /// Contador a la derecha en la barra lateral (avisos sin leer, por ejemplo).
     pub fn badge(self) -> Option<&'static str> {
-        match self {
-            Page::Messages => Some("3"),
-            _ => None,
-        }
+        None
     }
 }
 
-/// Contenido para las páginas que aún no tienen vista.
-pub fn placeholder(cx: &App) -> Div {
-    div()
-        .flex_1()
-        .flex()
-        .items_center()
-        .justify_center()
-        .text_color(cx.theme().tokens.text_dim)
-        .child(selectable("empty", crate::i18n::t("nav.empty"), cx))
+mod form;
+mod general;
+mod indicator;
+pub use general::GeneralPage;
+pub use indicator::IndicatorPage;
+
+pub struct Placeholder(pub Page);
+impl Render for Placeholder {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .flex_1()
+            .flex()
+            .items_center()
+            .justify_center()
+            .text_color(cx.theme().tokens.text_dim)
+            .child(selectable("title", self.0.label(), cx))
+    }
 }

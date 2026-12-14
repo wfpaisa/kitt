@@ -42,7 +42,10 @@ pub async fn run(
         }
         let mut trigger = shared.get().shortcut;
         let mut next_trigger = shared.get().next_voice_shortcut;
-        store_in_gnome(&trigger, &next_trigger, shared.get().language);
+        if let Err(error) = store_in_gnome(&trigger, &next_trigger, shared.get().language) {
+            tracing::warn!(%error, "No se pudieron guardar los atajos en GNOME");
+            handle.send(UiEvent::ShortcutError(error.to_string()));
+        }
         let binding = bind(
             trigger.clone(),
             tx.clone(),
@@ -85,6 +88,7 @@ pub async fn run(
                     .lock()
                     .unwrap_or_else(|e| e.into_inner())
                     .error = Some(format!("{error:#}"));
+                handle.send(UiEvent::ShortcutError(format!("{error:#}")));
                 handle.send(UiEvent::Refresh);
             }
             loop {
@@ -134,7 +138,10 @@ fn publish(
     state.granted = Some(description);
     state.error = None;
     drop(state);
-    sync_granted(shared);
+    if let Err(error) = sync_granted(shared) {
+        tracing::warn!(%error, "No se pudieron guardar los atajos concedidos por el escritorio");
+        handle.send(UiEvent::SaveError(error.to_string()));
+    }
     handle.send(UiEvent::Refresh);
 }
 /// Convierte la descripción del escritorio al formato que se guarda y solicita al portal.
@@ -156,7 +163,7 @@ pub fn normalize_trigger(description: &str) -> String {
     }
     trigger
 }
-fn sync_granted(shared: &crate::kitt::settings::Shared) {
+fn sync_granted(shared: &crate::kitt::settings::Shared) -> Result<()> {
     let portal = shared
         .portal
         .lock()
@@ -178,13 +185,13 @@ fn sync_granted(shared: &crate::kitt::settings::Shared) {
             current.shortcut.as_str(),
             current.next_voice_shortcut.as_str(),
         )
-        && let Err(error) = shared.update(|s| {
+    {
+        shared.update(|s| {
             s.shortcut = shortcut;
             s.next_voice_shortcut = next;
-        })
-    {
-        tracing::warn!(%error, "No se pudieron guardar los atajos concedidos por el escritorio");
+        })?;
     }
+    Ok(())
 }
 fn granted(result: &mut Results) -> Result<String> {
     let shortcuts = Vec::<(String, Results)>::try_from(
@@ -361,11 +368,11 @@ async fn bind(
 /// GNOME ignora `preferred_trigger` una vez guardado el atajo y solo deja cambiarlo en su diálogo.
 /// Para que la grabadora de la app funcione se escribe la configuración guardada de esta app
 /// y la siguiente sesión del portal la toma.
-fn store_in_gnome(trigger: &str, next: &str, language: crate::kitt::i18n::Language) {
+fn store_in_gnome(trigger: &str, next: &str, language: crate::kitt::i18n::Language) -> Result<()> {
     let gnome = std::env::var("XDG_CURRENT_DESKTOP")
         .is_ok_and(|desktop| desktop.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")));
     if !gnome {
-        return;
+        return Ok(());
     }
     let value = gnome_value(
         trigger,
@@ -374,18 +381,18 @@ fn store_in_gnome(trigger: &str, next: &str, language: crate::kitt::i18n::Langua
         crate::kitt::i18n::tr(language, "Leer la selección en voz alta"),
     );
     let key = format!("/org/gnome/settings-daemon/global-shortcuts/{APP_ID}/shortcuts");
-    match std::process::Command::new("dconf")
+    let out = std::process::Command::new("dconf")
         .args(["write", &key, &value])
         .stdin(std::process::Stdio::null())
-        .output()
-    {
-        Ok(out) if out.status.success() => {}
-        Ok(out) => tracing::warn!(
-            error = %String::from_utf8_lossy(&out.stderr).trim(),
-            "No se pudieron guardar los atajos en GNOME"
-        ),
-        Err(error) => tracing::warn!(%error, "No se pudieron guardar los atajos en GNOME"),
+        .output()?;
+    if !out.status.success() {
+        bail!(
+            "dconf ({}): {}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim()
+        );
     }
+    Ok(())
 }
 fn gnome_value(
     trigger: &str,
@@ -591,7 +598,7 @@ mod tests {
             portal.granted = Some("Press <Control><Alt>k".into());
             portal.next_granted = Some("Ctrl+Alt+H".into());
         }
-        sync_granted(&shared);
+        sync_granted(&shared)?;
         assert_eq!(shared.get().shortcut, "<Control><Alt>k");
         assert_eq!(shared.get().next_voice_shortcut, "<Control><Alt>h");
         assert_eq!(
@@ -599,7 +606,7 @@ mod tests {
             "<Control><Alt>h"
         );
         shared.portal.lock().unwrap().next_granted = Some(String::new());
-        sync_granted(&shared);
+        sync_granted(&shared)?;
         assert!(shared.get().next_voice_shortcut.is_empty());
         assert_eq!(normalize_trigger("Press <Super>space"), "<Super>space");
         Ok(())
@@ -618,7 +625,7 @@ mod tests {
         let description = granted(&mut result)?;
         assert!(description.is_empty());
         shared.portal.lock().unwrap().granted = Some(description);
-        sync_granted(&shared);
+        sync_granted(&shared)?;
         assert!(shared.get().shortcut.is_empty());
         assert!(shared.get().next_voice_shortcut.is_empty());
         Ok(())
