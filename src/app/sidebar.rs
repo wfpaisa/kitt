@@ -9,7 +9,7 @@ use super::{
 use crate::{
     pages::Page,
     theme::*,
-    ui::{Icon, button::icon_button, icon},
+    ui::{Icon, button::icon_button, icon, motion},
 };
 use gpui::{prelude::*, *};
 
@@ -17,20 +17,43 @@ impl Shell {
     pub(super) fn sidebar(&self, cx: &Context<Self>) -> Div {
         let theme = cx.theme();
         let t = theme.tokens;
+        let collapsed = self.prefs.sidebar_collapsed;
+        // El contenido tiene su ancho final desde el primer cuadro: mientras el
+        // ancho cambia, la barra lo recorta en vez de reacomodarlo, y aparece con
+        // un fundido corto.
+        let content = div().h_full().flex().flex_col().py(u(18.));
+        let content = if collapsed {
+            content
+                .w(u(SIDEBAR_RAIL))
+                .items_center()
+                .child(self.rail(cx))
+        } else {
+            content.w(u(SIDEBAR)).px(u(16.)).child(self.expanded(cx))
+        }
+        .with_animation(
+            if collapsed {
+                "sidebar-rail"
+            } else {
+                "sidebar-full"
+            },
+            motion::enter(220),
+            |d, p| d.opacity(p),
+        );
         let side = div()
-            .flex_none()
             .h_full()
-            .flex()
-            .flex_col()
+            .overflow_hidden()
             .bg(theme.glass(t.sidebar))
             .border_r_1()
-            .border_color(t.border)
-            .py(u(18.));
-        if self.prefs.sidebar_collapsed {
-            side.w(u(SIDEBAR_RAIL)).items_center().child(self.rail(cx))
-        } else {
-            side.w(u(SIDEBAR)).px(u(16.)).child(self.expanded(cx))
-        }
+            .border_color(t.border);
+        div().flex_none().h_full().child(side.with_spring(
+            "sidebar-width",
+            motion::firm().to(if collapsed { 0. } else { 1. }),
+            move |side, p| {
+                let p = p.clamp(0., 1.);
+                side.w(u(SIDEBAR_RAIL + (SIDEBAR - SIDEBAR_RAIL) * p))
+                    .child(content)
+            },
+        ))
     }
 
     // ----- barra abierta -----

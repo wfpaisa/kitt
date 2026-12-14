@@ -6,6 +6,7 @@ use crate::ui::{
     card::card,
     chip::{badge, chip, removable},
     field::field,
+    motion,
     segmented::segmented,
     toast,
     toggle::{checkbox, radio, switch},
@@ -57,6 +58,7 @@ impl ComponentsPage {
                     cx,
                 ));
         let period = segmented(
+            "period",
             &["Día", "Semana", "Mes", "Año"],
             self.period,
             cx.processor(|this, i, _, cx| {
@@ -89,9 +91,15 @@ impl ComponentsPage {
                 "Segmentado",
                 "Periodo del informe.",
                 div().flex().flex_col().gap(u(14.)).child(period).child(
+                    // El texto nuevo entra con un fundido corto, subiendo 4 px.
                     div()
                         .text_color(cx.theme().tokens.text_dim)
-                        .child(selectable("period-text", PERIOD_TEXT[self.period], cx)),
+                        .child(selectable("period-text", PERIOD_TEXT[self.period], cx))
+                        .with_animation(
+                            ("period-text", self.period),
+                            motion::enter(220),
+                            |d, p| d.opacity(p).relative().top(u(4. * (1. - p))),
+                        ),
                 ),
                 cx,
             ),
