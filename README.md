@@ -151,6 +151,8 @@ src/
 ├── theme/               tema global, paleta y medidas
 ├── input/               tableta en Wayland
 └── window/              marco y barra de título
+vendor/
+└── gpui_renderer_wgpu/  GPUI parcheado hasta que se publique el arreglo
 ```
 
 ### Agregar un ícono

@@ -18,6 +18,16 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [workspace]
+# `vendor/` guarda crates parcheados, que no son miembros del workspace.
+exclude = ["vendor"]
+
+# Arreglo de GPUI aún sin publicar: las fuentes variables se dibujan con el
+# grosor pedido (zed-industries/gpui#359). Al subir de versión de GPUI, Cargo
+# avisa «Patch ... was not used»: entonces se borran esta sección y `vendor/`.
+# Ver docs/BASE.md, «Parches de dependencias».
+[patch.crates-io]
+gpui_renderer_wgpu = { path = "vendor/gpui_renderer_wgpu" }
+
 # En dev (`cargo run`) las dependencias van optimizadas y el código propio no:
 # se recompila rápido al editar y GPUI sigue fluido.
 [profile.dev.package."*"]

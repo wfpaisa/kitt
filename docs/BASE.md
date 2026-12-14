@@ -80,6 +80,15 @@ en el derivado. Si ya la hiciste en el derivado:
 4. En el derivado, `just base-update`. Git reconoce el cambio repetido y el
    merge sale limpio o con un conflicto mínimo.
 
+## Parches de dependencias
+
+Cuando GPUI u otra dependencia tiene un arreglo integrado pero sin publicar,
+el base lleva una copia parcheada en `vendor/` y la engancha con
+`[patch.crates-io]` en `Cargo.toml`. `vendor/README.md` dice qué arregla cada
+copia y cuándo quitarla. Un derivado no toca `vendor/`: le llega y se le va
+con `just base-update`. Si el derivado necesita su propio parche, va en la
+misma sección `[patch.crates-io]`.
+
 ## Versiones
 
 El base etiqueta versiones (`v0.2.0`) cuando junta cambios que vale la pena

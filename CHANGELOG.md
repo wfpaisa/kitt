@@ -29,6 +29,14 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
 
 - Los grosores 300 y 700 de la tipografía no se veían con Inter: se
   embeben `Inter-Light` e `Inter-Bold`.
+- Las fuentes variables se dibujaban siempre con su grosor por defecto en
+  Linux. Se parchea `gpui_renderer_wgpu` 0.3.0 en `vendor/` hasta que GPUI
+  publique el arreglo (ver `vendor/README.md`).
+
+### Migración
+
+- Un derivado que tenga su propio `[patch.crates-io]` en `Cargo.toml` debe
+  juntar las dos secciones en una al traer este cambio.
 
 ## 0.1.0
 
