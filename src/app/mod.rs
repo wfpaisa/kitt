@@ -16,8 +16,7 @@ pub use assets::APP_ICON;
 use gpui::*;
 use shell::Shell;
 
-/// Nombre que se muestra en la barra lateral.
-pub const APP_NAME: &str = "Plane base";
+pub use crate::identity::APP_NAME;
 
 pub fn run() {
     gpui_platform::application()
@@ -49,7 +48,7 @@ pub fn run() {
                 window_min_size: Some(size(px(880.), px(560.))),
                 window_decorations: Some(WindowDecorations::Client),
                 titlebar: None,
-                app_id: Some("plane-rust-base".into()),
+                app_id: Some(crate::identity::APP_ID.into()),
                 window_background: background(blur),
                 ..Default::default()
             };

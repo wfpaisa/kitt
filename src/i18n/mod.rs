@@ -1,4 +1,5 @@
 //! Idioma compartido por las vistas y las funciones sin contexto de GPUI.
+mod app;
 mod en;
 mod es;
 mod fr;
@@ -65,6 +66,17 @@ impl Lang {
             .unwrap_or(Self::Es)
     }
 
+    /// Textos propios de la app (`app.rs`), aparte de los del base.
+    fn app_strings(self) -> &'static [(&'static str, &'static str)] {
+        match self {
+            Self::Es => app::ES,
+            Self::En => app::EN,
+            Self::Zh => app::ZH,
+            Self::Hi => app::HI,
+            Self::Fr => app::FR,
+        }
+    }
+
     fn strings(self) -> &'static [(&'static str, &'static str)] {
         match self {
             Self::Es => es::STRINGS,
@@ -85,8 +97,15 @@ pub fn current() -> Lang {
 }
 
 type Table = HashMap<&'static str, &'static str>;
-static TABLES: LazyLock<[Table; 5]> =
-    LazyLock::new(|| Lang::ALL.map(|lang| lang.strings().iter().copied().collect()));
+static TABLES: LazyLock<[Table; 5]> = LazyLock::new(|| {
+    Lang::ALL.map(|lang| {
+        lang.strings()
+            .iter()
+            .chain(lang.app_strings())
+            .copied()
+            .collect()
+    })
+});
 
 pub fn t(key: &'static str) -> &'static str {
     if let Some(value) = TABLES[current() as usize]
@@ -108,7 +127,7 @@ pub fn t(key: &'static str) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lang, TABLES, es};
+    use super::{Lang, TABLES, app, es};
     #[test]
     fn translations_are_complete() {
         for (index, lang) in Lang::ALL.into_iter().enumerate() {
@@ -116,11 +135,11 @@ mod tests {
             let table = &TABLES[index];
             assert_eq!(
                 table.len(),
-                lang.strings().len(),
+                lang.strings().len() + lang.app_strings().len(),
                 "Clave repetida en {lang:?}"
             );
-            assert_eq!(table.len(), es::STRINGS.len(), "{lang:?}");
-            for &(key, source) in es::STRINGS {
+            assert_eq!(table.len(), es::STRINGS.len() + app::ES.len(), "{lang:?}");
+            for &(key, source) in es::STRINGS.iter().chain(app::ES) {
                 let value = table
                     .get(key)
                     .unwrap_or_else(|| panic!("Falta {key} en {lang:?}"));

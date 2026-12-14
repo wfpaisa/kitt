@@ -37,7 +37,7 @@ pub fn path() -> Option<PathBuf> {
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
         .or_else(|| env::home_dir().map(|home| home.join(".config")))?;
-    Some(base.join("plane-rust-base/prefs.json"))
+    Some(base.join(crate::identity::APP_ID).join("prefs.json"))
 }
 
 const DEFAULT_COLOR: u32 = 0x006cff;

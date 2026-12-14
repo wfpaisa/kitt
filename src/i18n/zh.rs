@@ -299,7 +299,6 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("settings.appearance.language.help", "界面语言。"),
     ("common.percent", "{}%"),
     ("components.orders.email", "name@company.com"),
-    ("settings.launcher.comment", "基于 GPUI 的桌面应用模板"),
     ("nav.result_path", "{} › {}"),
     (
         "search.keywords.language",

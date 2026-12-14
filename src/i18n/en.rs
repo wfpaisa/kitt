@@ -392,10 +392,6 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("settings.appearance.language.help", "Interface language."),
     ("common.percent", "{}%"),
     ("components.orders.email", "name@company.com"),
-    (
-        "settings.launcher.comment",
-        "Desktop application starter with GPUI",
-    ),
     ("nav.result_path", "{} › {}"),
     ("search.keywords.language", "language, translation"),
     ("search.keywords.theme", "theme, dark, light, mode"),

@@ -353,7 +353,6 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("settings.appearance.language.help", "इंटरफ़ेस की भाषा।"),
     ("common.percent", "{}%"),
     ("components.orders.email", "name@company.com"),
-    ("settings.launcher.comment", "GPUI के साथ डेस्कटॉप ऐप का आधार"),
     ("nav.result_path", "{} › {}"),
     (
         "search.keywords.language",

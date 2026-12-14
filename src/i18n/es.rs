@@ -425,10 +425,6 @@ pub const STRINGS: &[(&str, &str)] = &[
     ),
     ("common.percent", "{} %"),
     ("components.orders.email", "nombre@empresa.com"),
-    (
-        "settings.launcher.comment",
-        "Base de aplicación de escritorio con GPUI",
-    ),
     ("nav.result_path", "{} › {}"),
     (
         "search.keywords.language",

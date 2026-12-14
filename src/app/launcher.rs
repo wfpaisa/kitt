@@ -1,5 +1,6 @@
 //! Lanzador del usuario en el directorio de datos XDG.
 use super::assets::APP_ICON_BYTES;
+use crate::identity::{APP_ID, APP_NAME};
 use std::{
     env, fs, io,
     path::{Path, PathBuf},
@@ -21,11 +22,11 @@ fn data_home() -> io::Result<PathBuf> {
 }
 
 fn desktop_path(base: &Path) -> PathBuf {
-    base.join("applications/plane-rust-base.desktop")
+    base.join(format!("applications/{APP_ID}.desktop"))
 }
 
 fn icon_path(base: &Path) -> PathBuf {
-    base.join("icons/hicolor/scalable/apps/plane-rust-base.svg")
+    base.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg"))
 }
 
 pub fn path() -> io::Result<PathBuf> {
@@ -58,17 +59,17 @@ fn exec_value(exec: &Path) -> String {
 
 fn desktop_entry(exec: &Path) -> String {
     let exec = exec_value(exec);
-    let comment = crate::i18n::t("settings.launcher.comment");
+    let comment = crate::i18n::t("app.comment");
     format!(
         "[Desktop Entry]\n\
 Type=Application\n\
-Name=Plane base\n\
+Name={APP_NAME}\n\
 Comment={comment}\n\
 Exec={exec}\n\
-Icon=plane-rust-base\n\
+Icon={APP_ID}\n\
 Terminal=false\n\
 Categories=Utility;Development;\n\
-StartupWMClass=plane-rust-base\n"
+StartupWMClass={APP_ID}\n"
     )
 }
 
@@ -143,26 +144,29 @@ pub fn uninstall() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{
-        APP_ICON_BYTES, LauncherStatus, desktop_entry, icon_path, install_in, status_in,
-        uninstall_in,
+        APP_ICON_BYTES, APP_ID, APP_NAME, LauncherStatus, desktop_entry, icon_path, install_in,
+        status_in, uninstall_in,
     };
     use std::{env, fs, io, path::Path};
 
     #[test]
     fn desktop_entry_quotes_paths() {
         let entry = desktop_entry(Path::new("/opt/Plane base/plane"));
+        let comment = crate::i18n::t("app.comment");
         assert_eq!(
             entry,
-            "[Desktop Entry]
+            format!(
+                "[Desktop Entry]
 Type=Application
-Name=Plane base
-Comment=Base de aplicación de escritorio con GPUI
+Name={APP_NAME}
+Comment={comment}
 Exec=\"/opt/Plane base/plane\"
-Icon=plane-rust-base
+Icon={APP_ID}
 Terminal=false
 Categories=Utility;Development;
-StartupWMClass=plane-rust-base
+StartupWMClass={APP_ID}
 "
+            )
         );
         assert!(desktop_entry(Path::new("/opt/plane")).contains("\nExec=/opt/plane\n"));
     }
@@ -175,10 +179,10 @@ StartupWMClass=plane-rust-base
         let moved = Path::new("/opt/plane");
         assert_eq!(status_in(&base, exec), LauncherStatus::NotInstalled);
         let file = install_in(&base, exec)?;
-        assert_eq!(file, base.join("applications/plane-rust-base.desktop"));
+        assert_eq!(file, base.join(format!("applications/{APP_ID}.desktop")));
         assert_eq!(fs::read_to_string(&file)?, desktop_entry(exec));
         assert_eq!(
-            fs::read(base.join("icons/hicolor/scalable/apps/plane-rust-base.svg"))?,
+            fs::read(base.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg")))?,
             APP_ICON_BYTES
         );
         assert_eq!(

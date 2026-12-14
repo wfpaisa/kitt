@@ -2,6 +2,7 @@
 
 mod app;
 mod i18n;
+mod identity;
 mod input;
 mod pages;
 mod theme;
