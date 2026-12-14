@@ -8,4 +8,4 @@
 pub const APP_ID: &str = env!("CARGO_PKG_NAME");
 
 /// Nombre visible en la barra lateral y en el lanzador.
-pub const APP_NAME: &str = "Plane base";
+pub const APP_NAME: &str = "Kitt";
