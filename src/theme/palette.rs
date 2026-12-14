@@ -1,7 +1,9 @@
 //! Colores del tema claro y oscuro.
 //!
 //! Paleta base: 007DFF (acento), 1B1B1B, 2C2C2C, 2F2F2F (oscuros) y E6E8EF (claro).
-//! La barra lateral es más clara que el contenido, y las tarjetas resaltan sobre él.
+//! Oscuro: la barra lateral es más clara que el contenido y las tarjetas resaltan sobre él.
+//! Claro: la barra lateral es gris (E6E8EF), el contenido blanco y las tarjetas se
+//! separan del fondo con el borde.
 
 use super::Appearance;
 use gpui::{Rgba, rgba};
@@ -73,11 +75,11 @@ impl Tokens {
     }
     pub fn light() -> Self {
         Self {
-            bg: rgba(0xe6e8efff),
-            sidebar: rgba(0xf5f6f9ff),
+            bg: rgba(0xffffffff),
+            sidebar: rgba(0xe6e8efff),
             surface: rgba(0xffffffff),
             surface_alt: rgba(0x1b1b1b0a),
-            sunken: rgba(0xe6e8efff),
+            sunken: rgba(0xf5f6f9ff),
             border: rgba(0x1b1b1b17),
             border_strong: rgba(0x1b1b1b29),
             hover: rgba(0x1b1b1b0f),
