@@ -127,6 +127,7 @@ su `xdg_toplevel`, y Mutter pide el serial del lápiz para empezar el arrastre.
 ```text
 assets/
 ├── app-icon.svg         vista 3D en blanco sobre azul
+├── tray-icon.svg        la misma vista 3D, simbólica, para la bandeja
 ├── fonts/               Inter e IBM Plex Mono con sus licencias
 └── icons/               SVG monocromos de HugeIcons
 src/
@@ -139,7 +140,8 @@ src/
 │   ├── nav.rs           secciones y grupos del menú
 │   ├── prefs.rs         preferencias en JSON
 │   ├── shell.rs         entidades de las páginas y avisos globales
-│   └── sidebar.rs       barra lateral
+│   ├── sidebar.rs       barra lateral
+│   └── tray.rs          ícono de bandeja con «Abrir» y «Salir»
 ├── pages/
 │   ├── mod.rs           Page y contenido provisional
 │   ├── components/      galería interactiva

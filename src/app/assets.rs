@@ -23,6 +23,8 @@ pub fn load_fonts(cx: &mut App) {
 
 pub const APP_ICON: &str = "app-icon.svg";
 pub const APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/app-icon.svg");
+/// Ícono simbólico de la bandeja: GNOME lo pinta del color de la barra.
+pub const TRAY_ICON_BYTES: &[u8] = include_bytes!("../../assets/tray-icon.svg");
 
 fn files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
     ICON_FILES

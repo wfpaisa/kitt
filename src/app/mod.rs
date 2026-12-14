@@ -7,6 +7,7 @@ pub mod prefs;
 mod search;
 mod shell;
 mod sidebar;
+mod tray;
 
 use crate::{
     theme::Theme,
@@ -57,6 +58,7 @@ pub fn run() {
                 cx.new(|cx| Shell::new(prefs, allow_blur, window, cx))
             })
             .detach_and_log_err(cx);
+            tray::start(cx);
         });
 }
 

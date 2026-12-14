@@ -89,6 +89,8 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("settings.launcher.success", "应用程序菜单已更新。"),
     ("settings.launcher.error", "无法修改启动器"),
     ("settings.launcher.absent", "未安装"),
+    ("tray.open", "打开"),
+    ("tray.quit", "退出"),
     ("settings.launcher.uninstall", "卸载"),
     ("settings.launcher.install", "安装"),
     ("settings.launcher.present", "已安装"),

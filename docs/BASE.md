@@ -31,7 +31,7 @@ no chocan.
 | `Cargo.toml`: `name` y dependencias propias | `src/ui/`, `src/theme/`, `src/window/`, `src/input/` |
 | `src/identity.rs`: nombre visible | `src/i18n/{es,en,zh,hi,fr}.rs` y `src/i18n/mod.rs` |
 | `src/i18n/app.rs`: textos propios, claves `app.*` | `src/app/` salvo `nav.rs` |
-| `assets/app-icon.svg` | `src/pages/settings/`, `src/pages/components/` |
+| `assets/app-icon.svg`, `assets/tray-icon.svg` | `src/pages/settings/`, `src/pages/components/` |
 | `src/app/nav.rs`, `Page` en `src/pages/mod.rs` y sus vistas | `justfile`, `docs/BASE.md`, `CLAUDE.md` |
 | Módulos y páginas nuevos (`src/pages/<nueva>/`) | |
 

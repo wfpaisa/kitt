@@ -98,6 +98,8 @@ pub const STRINGS: &[(&str, &str)] = &[
     ("settings.launcher.success", "ऐप्लिकेशन मेन्यू अपडेट हुआ।"),
     ("settings.launcher.error", "लॉन्चर में बदलाव नहीं हो सका"),
     ("settings.launcher.absent", "इंस्टॉल नहीं है"),
+    ("tray.open", "खोलें"),
+    ("tray.quit", "बाहर निकलें"),
     ("settings.launcher.uninstall", "अनइंस्टॉल करें"),
     ("settings.launcher.install", "इंस्टॉल करें"),
     ("settings.launcher.present", "इंस्टॉल है"),

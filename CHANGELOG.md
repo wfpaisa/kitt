@@ -17,6 +17,9 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
 - `FIELD` en `theme::metrics`: alto común de los campos (38 px).
 - Botón «Desinstalar» en el lanzador de los ajustes, visible siempre que haya
   algo instalado; quita el `.desktop` y el ícono.
+- Ícono en la bandeja del sistema (StatusNotifierItem, crate `ksni`) con
+  «Abrir» y «Salir»; el clic trae la ventana al frente. En GNOME lo muestra la
+  extensión AppIndicator. El ícono es `assets/tray-icon.svg`.
 
 ### Cambiado
 
@@ -45,6 +48,8 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
   juntar las dos secciones en una al traer este cambio.
 - `assets/app-icon.svg` es de cada derivado: si `just base-update` choca ahí,
   conserva el tuyo (`git checkout --ours assets/app-icon.svg`).
+- `assets/tray-icon.svg` también es de cada derivado: cámbialo por el ícono
+  simbólico de tu app (un solo color; GNOME lo pinta como la barra).
 
 ## 0.1.0
 

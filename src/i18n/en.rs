@@ -107,6 +107,8 @@ pub const STRINGS: &[(&str, &str)] = &[
     ),
     ("settings.launcher.error", "Could not modify the launcher"),
     ("settings.launcher.absent", "Not installed"),
+    ("tray.open", "Open"),
+    ("tray.quit", "Quit"),
     ("settings.launcher.uninstall", "Uninstall"),
     ("settings.launcher.install", "Install"),
     ("settings.launcher.present", "Installed"),

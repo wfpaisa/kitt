@@ -24,7 +24,7 @@ código.
   lee de `src/identity.rs`, `src/i18n/app.rs`, `src/app/nav.rs` o de un punto de
   extensión (opción, `trait`, callback), no de valores escritos a mano.
 - **Sin tocar lo del derivado.** No cambies `src/identity.rs`, `src/i18n/app.rs`,
-  `assets/app-icon.svg` ni la estructura de `nav.rs` y `Page` salvo que la tarea
+  `assets/app-icon.svg`, `assets/tray-icon.svg` ni la estructura de `nav.rs` y `Page` salvo que la tarea
   lo pida. Si hace falta, explica la migración en el `CHANGELOG.md`.
 - **Compatible.** Al cambiar una API pública de `ui/` o `theme/`, mejor agregar
   que romper: un método nuevo antes que cambiar la firma de uno que ya existe.
