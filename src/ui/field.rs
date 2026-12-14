@@ -19,9 +19,7 @@ pub fn field(
         .gap(u(7.))
         .child(
             selectable(label, crate::i18n::t(label), cx)
-                .text_size(u(FONT_XS))
-                .line_height(u(14.))
-                .font_weight(FontWeight::BOLD)
+                .heading(FONT_XS, 14., cx)
                 .text_color(if error { t.error } else { t.text_dim }),
         )
         .child(div().flex().min_w_0().child(control))
@@ -30,8 +28,7 @@ pub fn field(
                 div()
                     .flex()
                     .gap(u(4.))
-                    .text_size(u(FONT_XS))
-                    .line_height(u(15.))
+                    .body(FONT_XS, 15., cx)
                     .text_color(if error { t.error } else { t.text_faint })
                     .when(error, |d| d.child(icon(Icon::AlertCircle, 14., t.error)))
                     .child(

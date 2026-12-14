@@ -70,15 +70,12 @@ pub fn dialog(
                 .gap(u(6.))
                 .min_w_0()
                 .child(
-                    selectable("dialog-title", crate::i18n::t(title), cx)
-                        .text_size(u(FONT_LG))
-                        .line_height(u(24.))
-                        .font_weight(FontWeight::BOLD),
+                    selectable("dialog-title", crate::i18n::t(title), cx).heading(FONT_LG, 24., cx),
                 )
                 .when(!subtitle.is_empty(), |d| {
                     d.child(
                         selectable("dialog-subtitle", crate::i18n::t(subtitle), cx)
-                            .text_size(u(FONT_SM))
+                            .body(FONT_SM, 18., cx)
                             .text_color(t.text_dim),
                     )
                 }),
@@ -104,8 +101,7 @@ pub fn dialog(
             div()
                 .px(u(PAD))
                 .py(u(22.))
-                .text_size(u(FONT_BODY))
-                .line_height(u(21.))
+                .body(FONT_BODY, 21., cx)
                 .text_color(t.text_dim)
                 .child(selectable("dialog-text", crate::i18n::t(text), cx)),
         )
@@ -136,7 +132,10 @@ pub fn dialog(
         .justify_center()
         .on_scroll(|_, _, cx| cx.stop_propagation())
         .on_key_down(move |e, window, cx| {
-            if e.keystroke.key == "escape" {
+            // Tab no debe enfocar los selectores detrás del diálogo.
+            if e.keystroke.key == "tab" {
+                cx.stop_propagation();
+            } else if e.keystroke.key == "escape" {
                 escape(window, cx);
                 cx.stop_propagation();
             }

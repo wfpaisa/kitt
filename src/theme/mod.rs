@@ -1,12 +1,16 @@
 //! Tema global. Cualquier vista lee los colores con `cx.theme()`.
 
+mod fonts;
 mod metrics;
 mod palette;
+mod typography;
 
+pub use fonts::*;
 pub use metrics::*;
 pub use palette::{AccentId, Tokens};
+pub use typography::*;
 
-use gpui::{App, Global, Pixels, Rgba, px};
+use gpui::{App, Global, Pixels, Rgba, SharedString, px};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq)]
@@ -17,12 +21,16 @@ pub enum Appearance {
 }
 
 pub struct Theme {
+    pub font: SharedString,
     pub accent: AccentId,
+    pub custom_accent: u32,
     pub appearance: Appearance,
     /// Fondo translúcido con el blur de GNOME detrás.
     pub blur: bool,
     /// Zoom de la interfaz en por ciento (100 = tamaño de diseño).
     pub scale: u16,
+    /// Tamaño y grosor del texto y de los títulos.
+    pub typography: Typography,
     pub tokens: Tokens,
 }
 impl Global for Theme {}
@@ -35,26 +43,61 @@ fn clamp_scale(scale: u16) -> u16 {
 }
 
 impl Theme {
-    pub fn init(cx: &mut App, appearance: Appearance, accent: AccentId, blur: bool, scale: u16) {
+    pub fn init(
+        cx: &mut App,
+        appearance: Appearance,
+        accent: AccentId,
+        custom_accent: u32,
+        blur: bool,
+        scale: u16,
+        font: SharedString,
+    ) {
         cx.set_global(Self {
+            font,
             appearance,
             accent,
+            custom_accent,
             blur,
             scale: clamp_scale(scale),
-            tokens: Tokens::new(appearance, accent),
+            typography: Typography::default(),
+            tokens: Tokens::new(appearance, accent, custom_accent),
         });
     }
 
     pub fn set_appearance(cx: &mut App, appearance: Appearance) {
         let theme = cx.global_mut::<Self>();
         theme.appearance = appearance;
-        theme.tokens = Tokens::new(appearance, theme.accent);
+        theme.tokens = Tokens::new(appearance, theme.accent, theme.custom_accent);
     }
 
     pub fn set_accent(cx: &mut App, accent: AccentId) {
         let theme = cx.global_mut::<Self>();
         theme.accent = accent;
-        theme.tokens = Tokens::new(theme.appearance, accent);
+        theme.tokens = Tokens::new(theme.appearance, accent, theme.custom_accent);
+    }
+
+    pub fn set_custom_accent(cx: &mut App, rgb: u32) {
+        cx.global_mut::<Self>().custom_accent = rgb;
+        Self::set_accent(cx, AccentId::Custom);
+    }
+    pub fn set_font(cx: &mut App, font: SharedString) {
+        cx.global_mut::<Self>().font = font;
+    }
+
+    pub fn set_typography(cx: &mut App, typography: Typography) {
+        cx.global_mut::<Self>().typography = typography.snapped();
+    }
+
+    pub fn set_type_weight(cx: &mut App, role: TypeRole, weight: u16) {
+        cx.global_mut::<Self>().typography.set_weight(role, weight);
+    }
+
+    /// Sube o baja un paso la escala del texto o de los títulos.
+    pub fn step_type_scale(cx: &mut App, role: TypeRole, up: bool) {
+        let now = cx.theme().typography.scale(role);
+        if let Some(next) = step_type_scale(now, up) {
+            cx.global_mut::<Self>().typography.set_scale(role, next);
+        }
     }
 
     pub fn set_scale(cx: &mut App, scale: u16) {

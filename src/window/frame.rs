@@ -77,12 +77,12 @@ pub fn frame(window: &mut Window, sidebar: Div, main: Div, cx: &App) -> Div {
         })
         .child(
             sidebar
-                .rounded_tl(corners.top_left)
-                .rounded_bl(corners.bottom_left),
+                .rounded_tl((corners.top_left - px(1.)).max(px(0.)))
+                .rounded_bl((corners.bottom_left - px(1.)).max(px(0.))),
         )
         .child(
-            main.rounded_tr(corners.top_right)
-                .rounded_br(corners.bottom_right),
+            main.rounded_tr((corners.top_right - px(1.)).max(px(0.)))
+                .rounded_br((corners.bottom_right - px(1.)).max(px(0.))),
         );
     let mut root = div()
         .relative()

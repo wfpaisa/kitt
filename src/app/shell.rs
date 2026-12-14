@@ -4,7 +4,7 @@ use super::{background, prefs::Prefs, search};
 use crate::{
     input::tablet,
     pages::{self, ComponentsPage, LanguageChanged, Page, ResetPreferences, SettingsPage},
-    theme::{ActiveTheme, FONT_BODY, FONT_UI, Theme, u},
+    theme::{ActiveTheme, FONT_BODY, Theme, TypeRole, TypeStyle, resolve_font},
     ui::{
         Icon,
         input::{InputChanged, TextInput},
@@ -60,13 +60,17 @@ impl Shell {
                 let blur = allow_blur && this.prefs.blur;
                 window.set_background_appearance(background(blur));
                 // El observador del tema guarda también la navegación restablecida.
+                let font = resolve_font(cx, &this.prefs.font);
                 Theme::init(
                     cx,
                     this.prefs.appearance,
                     this.prefs.accent,
+                    this.prefs.custom_rgb(),
                     blur,
                     this.prefs.scale,
+                    font,
                 );
+                Theme::set_typography(cx, this.prefs.typography);
                 window.focus(&this.focus, cx);
                 cx.notify();
             },
@@ -76,7 +80,10 @@ impl Shell {
             let theme = cx.theme();
             this.prefs.appearance = theme.appearance;
             this.prefs.accent = theme.accent;
+            this.prefs.custom_accent = crate::ui::color::format_hex(theme.custom_accent);
+            this.prefs.font = theme.font.to_string();
             this.prefs.scale = theme.scale;
+            this.prefs.typography = theme.typography;
             // PLANE_BLUR=0 solo afecta a esta sesión.
             if allow_blur && this.prefs.blur != theme.blur {
                 this.prefs.blur = theme.blur;
@@ -225,6 +232,15 @@ impl Render for Shell {
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;
+                if key.key == "tab" && !key.modifiers.control && !key.modifiers.alt {
+                    if key.modifiers.shift {
+                        window.focus_prev(cx);
+                    } else {
+                        window.focus_next(cx);
+                    }
+                    cx.stop_propagation();
+                    return;
+                }
                 // Zoom como en un navegador: Ctrl + / Ctrl - / Ctrl 0.
                 if key.modifiers.control && !key.modifiers.alt {
                     let zoom = match key.key.as_str() {
@@ -257,9 +273,9 @@ impl Render for Shell {
                     cx.stop_propagation();
                 }
             }))
-            .font_family(FONT_UI)
-            .text_size(u(FONT_BODY))
+            .font_family(theme.font.clone())
+            .body(FONT_BODY, 18., cx)
+            .font_weight(theme.typography.weight(TypeRole::Text))
             .text_color(t.text)
-            .line_height(u(18.))
     }
 }

@@ -110,11 +110,11 @@ impl Toasts {
                             .flex_col()
                             .child(
                                 selectable(("toast-title", id), translate(n.title), cx)
-                                    .font_weight(FontWeight::SEMIBOLD),
+                                    .heading(FONT_BODY, 18., cx),
                             )
                             .child(
                                 selectable(("toast-body", id), n.text.render(), cx)
-                                    .text_size(u(FONT_SM)),
+                                    .body(FONT_SM, 18., cx),
                             ),
                     )
                     .child(

@@ -78,6 +78,10 @@ pub fn accordion(
 ) -> Div {
     let t = cx.theme().tokens;
     let toggle = std::rc::Rc::new(toggle);
+    // `overflow_hidden` recorta con un rectángulo, no con el radio: el fondo
+    // del título en los extremos lleva su propio radio, 1 px menor por el borde.
+    let inner = u(RADIUS_MD - 1.);
+    let last = items.len().saturating_sub(1);
     div()
         .flex()
         .flex_col()
@@ -103,6 +107,8 @@ pub fn accordion(
                         .py(u(12.))
                         .cursor_pointer()
                         .font_weight(FontWeight::MEDIUM)
+                        .when(i == 0, |d| d.rounded_t(inner))
+                        .when(i == last && !is_open, |d| d.rounded_b(inner))
                         .hover(move |s| s.bg(t.hover))
                         .on_click(move |_, w, cx| toggle(i, w, cx))
                         .child(div().flex_1().child(crate::i18n::t(title)))

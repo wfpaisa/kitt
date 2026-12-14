@@ -54,6 +54,7 @@ pub enum AccentId {
     Green,
     Turquoise,
     Graphite,
+    Custom,
 }
 
 impl AccentId {
@@ -68,8 +69,12 @@ impl AccentId {
         (Self::Graphite, "accent.graphite"),
     ];
 
-    pub fn color(self) -> Rgba {
-        rgb(ACCENTS[self as usize].base)
+    pub fn color_with(self, custom: u32) -> Rgba {
+        rgb(if self == Self::Custom {
+            custom
+        } else {
+            ACCENTS[self as usize].base
+        })
     }
 }
 
@@ -82,6 +87,28 @@ pub struct Accent {
 }
 
 impl Accent {
+    pub fn derive(base: u32) -> Self {
+        // Redondear hacia el blanco al aclarar y hacia el negro al oscurecer.
+        let mix = |percent: u32, white: bool| {
+            let channel = |shift: u32| {
+                let value = (base >> shift) & 255;
+                if white {
+                    value + ((255 - value) * percent).div_ceil(100)
+                } else {
+                    value * (100 - percent) / 100
+                }
+            };
+            channel(16) << 16 | channel(8) << 8 | channel(0)
+        };
+        Self::new(
+            base,
+            mix(15, true),
+            mix(35, true),
+            mix(12, false),
+            mix(22, false),
+        )
+    }
+
     const fn new(
         base: u32,
         dark_hover: u32,
@@ -148,8 +175,11 @@ pub struct Tokens {
 }
 
 impl Tokens {
-    pub fn new(appearance: Appearance, accent: AccentId) -> Self {
-        let accent = &ACCENTS[accent as usize];
+    pub fn new(appearance: Appearance, accent: AccentId, custom: u32) -> Self {
+        let accent = match accent {
+            AccentId::Custom => &Accent::derive(custom),
+            fixed => &ACCENTS[fixed as usize],
+        };
         match appearance {
             Appearance::Dark => Self::dark(accent),
             Appearance::Light => Self::light(accent),
@@ -217,12 +247,28 @@ impl Tokens {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn derived_violet() {
+        let v = &super::ACCENTS[super::AccentId::Violet as usize];
+        let d = super::Accent::derive(v.base);
+        for (a, b) in [
+            (d.dark_hover, v.dark_hover),
+            (d.dark_ink, v.dark_ink),
+            (d.light_hover, v.light_hover),
+            (d.light_ink, v.light_ink),
+        ] {
+            for shift in [0u32, 8, 16] {
+                assert!(((a >> shift) & 255u32).abs_diff((b >> shift) & 255) <= 3);
+            }
+        }
+    }
+
     use super::{AccentId, Appearance, Tokens};
     use gpui::rgba;
 
     #[test]
     fn blue_and_soft_colors() {
-        let dark = Tokens::new(Appearance::Dark, AccentId::Blue);
+        let dark = Tokens::new(Appearance::Dark, AccentId::Blue, 0);
         assert_eq!(dark.accent, rgba(0x006cffff));
         assert_eq!(dark.accent_hover, rgba(0x004dffff));
         assert_eq!(dark.accent_ink, rgba(0x56a5ffff));
@@ -232,7 +278,7 @@ mod tests {
         assert_eq!(super::hex("#006CFF"), rgba(0x006cffff));
         assert_eq!(super::hex("#006cff2e"), rgba(0x006cff2e));
 
-        let light = Tokens::new(Appearance::Light, AccentId::Blue);
+        let light = Tokens::new(Appearance::Light, AccentId::Blue, 0);
         assert_eq!(light.accent_hover, rgba(0x004dffff));
         assert_eq!(light.accent_ink, rgba(0x0059dcff));
         assert_eq!(light.accent_soft, rgba(0x006cff1f));

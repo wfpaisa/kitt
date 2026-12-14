@@ -34,7 +34,7 @@ pub fn alert(tone: Tone, title: &'static str, text: &'static str, cx: &App) -> D
         .border_1()
         .border_color(ink.opacity(0.22))
         .text_color(ink)
-        .text_size(u(FONT_SM))
+        .body(FONT_SM, 18., cx)
         .child(icon(glyph, 18., ink))
         .child(
             div()
@@ -43,9 +43,7 @@ pub fn alert(tone: Tone, title: &'static str, text: &'static str, cx: &App) -> D
                 .flex()
                 .flex_wrap()
                 .gap_x(u(5.))
-                .child(
-                    selectable(title, crate::i18n::t(title), cx).font_weight(FontWeight::SEMIBOLD),
-                )
+                .child(selectable(title, crate::i18n::t(title), cx).heading(FONT_SM, 18., cx))
                 .child(selectable(
                     format!("alert-{title}"),
                     crate::i18n::t(text),

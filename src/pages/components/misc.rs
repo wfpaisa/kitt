@@ -47,14 +47,11 @@ impl ComponentsPage {
                 div()
                     .flex()
                     .flex_col()
-                    .child(
-                        selectable("customer", "Elena Vargas", cx)
-                            .font_weight(FontWeight::SEMIBOLD),
-                    )
+                    .child(selectable("customer", "Elena Vargas", cx).heading(FONT_BODY, 18., cx))
                     .child(
                         selectable("address", "elena@empresa.com", cx)
                             .text_color(t.text_dim)
-                            .text_size(u(FONT_SM)),
+                            .body(FONT_SM, 18., cx),
                     ),
             );
         let tip = row().child(

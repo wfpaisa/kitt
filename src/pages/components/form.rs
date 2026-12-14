@@ -23,6 +23,17 @@ impl ComponentsPage {
             field("components.form.status", self.select.clone(), "", false, cx),
             cx,
         );
+        let select = column().child(select).child(self.mark(
+            ComponentsAnchor::Country,
+            field(
+                "components.form.country",
+                self.country.clone(),
+                "",
+                false,
+                cx,
+            ),
+            cx,
+        ));
         let choices = column()
             .child(self.mark(
                 ComponentsAnchor::Remember,

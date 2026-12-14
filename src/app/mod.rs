@@ -31,7 +31,16 @@ pub fn run() {
             crate::i18n::set(prefs.lang);
             let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
             let blur = allow_blur && prefs.blur;
-            Theme::init(cx, prefs.appearance, prefs.accent, blur, prefs.scale);
+            Theme::init(
+                cx,
+                prefs.appearance,
+                prefs.accent,
+                prefs.custom_rgb(),
+                blur,
+                prefs.scale,
+                crate::theme::resolve_font(cx, &prefs.font),
+            );
+            Theme::set_typography(cx, prefs.typography);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
 
             let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);

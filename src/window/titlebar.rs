@@ -44,17 +44,11 @@ pub fn titlebar(
         .pr(u(CAPTION_EDGE))
         .child(
             drag_area(drag)
-                .child(
-                    div()
-                        .text_size(u(FONT_LG))
-                        .line_height(u(22.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title),
-                )
+                .child(div().heading(FONT_LG, 22., cx).child(title))
                 .when_some(subtitle, |d, subtitle| {
                     d.child(
                         div()
-                            .text_size(u(FONT_SM))
+                            .body(FONT_SM, 18., cx)
                             .text_color(t.text_dim)
                             .child(subtitle),
                     )

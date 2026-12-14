@@ -9,11 +9,37 @@ pedidos. En **Ajustes** puedes personalizar la ventana e instalar el lanzador.
 ## Compilar y ejecutar
 
 El proyecto fija Rust 1.100.1 en `rust-toolchain.toml`. Con las dependencias
-en la caché local, compila y verifica el proyecto desde la raíz.
+en la caché local, compila y verifica el proyecto desde la raíz con
+[just](https://github.com/casey/just).
 
 ```sh
+just            # lista las recetas
+just build      # compila el ejecutable optimizado
+just run        # compila en release y abre la aplicación
+just dev        # compila en modo dev, más rápido al editar, y abre la aplicación
+just lint       # revisa el código con Clippy
+just test       # ejecuta las pruebas
+just fmt        # da formato al código
+just check      # build, lint y test, en ese orden
+just install    # instala el ejecutable en ~/.cargo/bin
+just uninstall  # lo quita de ~/.cargo/bin
+just clean      # borra target/
+```
+
+`run` y `dev` pasan a la aplicación los argumentos que pongas después del nombre
+de la receta. Sin just, estos son los comandos de Cargo equivalentes.
+
+```sh
+# Compila el ejecutable en target/release/.
+#   --release  perfil optimizado, más lento de compilar y más rápido al correr
+#   --offline  no consulta crates.io; usa solo las dependencias ya descargadas
 cargo build --release --offline
+
+# Revisa el código con los lints de Clippy.
+#   --all-targets  incluye tests, ejemplos y benchmarks, no solo el binario
 cargo clippy --release --offline --all-targets
+
+# Compila y ejecuta las pruebas.
 cargo test --release --offline
 ```
 
@@ -27,19 +53,21 @@ Para abrir la aplicación desde una sesión gráfica, ejecuta
 
 ## Preferencias
 
-Los cambios de tema, acento y desenfoque se aplican al momento. La aplicación
-también recuerda la página activa, si la barra está plegada y qué grupos están
-abiertos. Guarda los cambios mediante un archivo temporal y un cambio de nombre
-en la misma carpeta.
+Los cambios de tema, acento, tipografía (fuente, y escala y grosor del texto y de
+los títulos y etiquetas) y desenfoque se aplican al momento. La
+aplicación también recuerda la página activa, si la barra está plegada y qué
+grupos están abiertos. Guarda los cambios mediante un archivo temporal y un
+cambio de nombre en la misma carpeta.
 
 La ruta es `$XDG_CONFIG_HOME/plane-rust-base/prefs.json`. Si la variable no
 contiene una ruta absoluta, se usa `~/.config/plane-rust-base/prefs.json`.
 Puedes copiar la ruta desde **Ajustes → Preferencias**.
 
-Si falta el archivo o está dañado, la aplicación arranca con tema oscuro,
-acento azul, desenfoque activo, barra desplegada, grupo Datos abierto y la
-página Componentes. **Restablecer** pide confirmación antes de aplicar y guardar
-esos valores. El lanzador se conserva.
+Si falta el archivo o está dañado, la aplicación arranca con tema oscuro, acento
+azul, tipografía Inter (texto al 100 % en Normal; títulos y
+etiquetas al 100 % en Seminegrita), desenfoque activo, barra desplegada, grupo Datos abierto
+y la página Componentes. **Restablecer** pide confirmación antes de aplicar y
+guardar esos valores. El lanzador se conserva.
 
 ## Lanzador de escritorio
 

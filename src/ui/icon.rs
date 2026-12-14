@@ -25,6 +25,7 @@ macro_rules! icons {
 
 icons! {
     Search => "search-01",
+    ColorPicker => "color-picker",
     Sidebar => "sidebar-left",
     Overview => "dashboard-square-01",
     Components => "cube",

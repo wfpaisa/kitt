@@ -98,6 +98,10 @@ impl TextInput {
         self.disabled = true;
         self
     }
+    pub fn set_error(&mut self, error: bool, cx: &mut Context<Self>) {
+        self.error = error;
+        cx.notify();
+    }
     pub fn error(mut self) -> Self {
         self.error = true;
         self
@@ -112,11 +116,15 @@ impl TextInput {
     }
     /// Reemplaza el texto y deja el cursor al final.
     pub fn set_value(&mut self, value: &str, cx: &mut Context<Self>) {
+        self.sync_value(value, cx);
+        cx.emit(InputChanged);
+    }
+    /// Sincroniza desde el control sin volver a emitir el cambio.
+    pub(super) fn sync_value(&mut self, value: &str, cx: &mut Context<Self>) {
         self.content = value.to_owned().into();
         self.selected_range = value.len()..value.len();
         self.marked_range = None;
         self.scroll = px(0.);
-        cx.emit(InputChanged);
         cx.notify();
     }
     pub fn value(&self) -> &str {

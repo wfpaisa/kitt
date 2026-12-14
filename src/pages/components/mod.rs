@@ -42,6 +42,7 @@ pub struct ComponentsPage {
     account: Entity<TextInput>,
     search: Entity<TextInput>,
     select: Entity<Select>,
+    country: Entity<Select>,
     shortcuts: Vec<(&'static str, Entity<ShortcutRecorder>)>,
     state: usize,
     remember: bool,
@@ -79,7 +80,9 @@ impl ComponentsPage {
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialog.is_none() {
-            self.select.update(cx, |select, cx| select.close(cx));
+            for field in [&self.select, &self.country] {
+                field.update(cx, |select, cx| select.close(window, cx));
+            }
             self.targets
                 .scroll_to(Anchor::Components(ComponentsAnchor::Fields), window, cx);
             window.focus(&self.search.focus_handle(cx), cx);
@@ -124,6 +127,7 @@ impl ComponentsPage {
                 TextInput::new("#AR-4821", "components.orders.number", cx).icon(Icon::Search)
             }),
             select,
+            country: cx.new(|cx| Select::native(COUNTRIES, 4, cx).filterable(cx)),
             state,
             remember: true,
             annual: false,
@@ -169,9 +173,7 @@ impl ComponentsPage {
                     .gap(u(4.))
                     .child(
                         selectable(format!("group-title-{title}"), crate::i18n::t(title), cx)
-                            .text_size(u(FONT_LG))
-                            .line_height(u(24.))
-                            .font_weight(FontWeight::SEMIBOLD),
+                            .heading(FONT_LG, 24., cx),
                     )
                     .child(
                         selectable(
@@ -231,3 +233,26 @@ impl Render for ComponentsPage {
             .when_some(self.dialog, |d, kind| d.child(self.modal(kind, window, cx)))
     }
 }
+
+const COUNTRIES: &[(&str, bool)] = &[
+    ("Argentina", true),
+    ("Brasil", true),
+    ("Canada", true),
+    ("Chile", true),
+    ("Colombia", true),
+    ("Deutschland", true),
+    ("España", true),
+    ("France", true),
+    ("India", true),
+    ("Italia", true),
+    ("日本", true),
+    ("México", true),
+    ("Nederland", true),
+    ("Perú", true),
+    ("Portugal", true),
+    ("Schweiz", true),
+    ("United Kingdom", true),
+    ("United States", true),
+    ("Uruguay", true),
+    ("中国", true),
+];

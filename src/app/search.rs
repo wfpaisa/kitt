@@ -19,24 +19,7 @@ impl Hit {
     }
 }
 
-/// Minúsculas y sin tildes, para que «medicion» encuentre «Medición».
-fn fold(text: &str) -> String {
-    text.chars()
-        .flat_map(char::to_lowercase)
-        .filter(|c| !('\u{0300}'..='\u{036f}').contains(c))
-        .map(|c| match c {
-            'ç' => 'c',
-            'ñ' => 'n',
-            'á' | 'à' | 'ä' | 'â' => 'a',
-            'é' | 'è' | 'ë' | 'ê' => 'e',
-            'í' | 'ì' | 'ï' | 'î' => 'i',
-            'ó' | 'ò' | 'ö' | 'ô' => 'o',
-            'ú' | 'ù' | 'ü' | 'û' => 'u',
-            c => c,
-        })
-        .collect::<String>()
-        .replace('œ', "oe")
-}
+use crate::ui::select::normalize as fold;
 
 /// Todas las páginas del menú con el nombre de su grupo, en el orden del menú.
 fn pages() -> Vec<(Page, Option<&'static str>)> {

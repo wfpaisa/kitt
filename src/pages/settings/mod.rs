@@ -1,7 +1,9 @@
 //! Ajustes de la ventana, el escritorio y las preferencias.
 mod index;
 use super::{Anchor, Targets};
+use crate::ui::color::{ColorChanged, ColorPicker, Dismiss};
 pub use index::{ITEMS, SettingsAnchor};
+use std::{cell::Cell, rc::Rc};
 mod appearance;
 mod integration;
 
@@ -24,6 +26,12 @@ impl EventEmitter<LanguageChanged> for SettingsPage {}
 pub struct ResetPreferences;
 
 pub struct SettingsPage {
+    picker: Entity<ColorPicker>,
+    picker_open: bool,
+    picker_anchor: Rc<Cell<Bounds<Pixels>>>,
+    font: Entity<Select>,
+    text_weight: Entity<Select>,
+    title_weight: Entity<Select>,
     language: Entity<Select>,
     scroll: ScrollHandle,
     targets: Targets,
@@ -45,7 +53,55 @@ impl SettingsPage {
 
     pub fn new(allow_blur: bool, cx: &mut Context<Self>) -> Self {
         let scroll = ScrollHandle::new();
+        let names = available_fonts(cx);
+        let selected = names
+            .iter()
+            .position(|name| name == &cx.theme().font)
+            .unwrap_or(0);
+        let font = cx.new(|cx| Select::fonts(names.clone(), selected, cx));
+        cx.subscribe(&font, {
+            let names = names.clone();
+            move |_, _, choice: &Selected, cx| Theme::set_font(cx, names[choice.0].clone())
+        })
+        .detach();
+        cx.observe_global::<Theme>(move |this, cx| {
+            let selected = names
+                .iter()
+                .position(|name| name == &cx.theme().font)
+                .unwrap_or(0);
+            this.font
+                .update(cx, |select, cx| select.set_selected(selected, cx));
+            // Restablecer también cambia los grosores desde fuera de los selectores.
+            let typography = cx.theme().typography;
+            for (select, role) in [
+                (this.text_weight.clone(), TypeRole::Text),
+                (this.title_weight.clone(), TypeRole::Title),
+            ] {
+                let i = weight_index(typography.weight_value(role));
+                select.update(cx, |select, cx| select.set_selected(i, cx));
+            }
+        })
+        .detach();
+        let text_weight = weight_select(TypeRole::Text, cx);
+        let title_weight = weight_select(TypeRole::Title, cx);
+        let picker_anchor = Rc::new(Cell::new(Bounds::default()));
+        let picker = cx.new(|cx| ColorPicker::new(picker_anchor.clone(), cx));
+        cx.subscribe(&picker, |_, _, e: &ColorChanged, cx| {
+            Theme::set_custom_accent(cx, e.0)
+        })
+        .detach();
+        cx.subscribe(&picker, |this, _, _: &Dismiss, cx| {
+            this.picker_open = false;
+            cx.notify();
+        })
+        .detach();
         Self {
+            picker,
+            picker_open: false,
+            picker_anchor,
+            font,
+            text_weight,
+            title_weight,
             language: {
                 let language = cx.new(Select::languages);
                 cx.subscribe(&language, |_, _, choice: &Selected, cx| {
@@ -142,10 +198,35 @@ impl SettingsPage {
     }
 }
 
+/// Grosores del selector, en el orden de `WEIGHTS`.
+const WEIGHT_OPTIONS: &[(&str, bool)] = &[
+    ("settings.appearance.weight.light", true),
+    ("settings.appearance.weight.regular", true),
+    ("settings.appearance.weight.medium", true),
+    ("settings.appearance.weight.semibold", true),
+    ("settings.appearance.weight.bold", true),
+];
+
+fn weight_index(weight: u16) -> usize {
+    WEIGHTS.iter().position(|&w| w == weight).unwrap_or(1)
+}
+
+fn weight_select(role: TypeRole, cx: &mut Context<SettingsPage>) -> Entity<Select> {
+    let selected = weight_index(cx.theme().typography.weight_value(role));
+    let select = cx.new(|cx| Select::new(WEIGHT_OPTIONS, selected, cx));
+    cx.subscribe(&select, move |_, _, choice: &Selected, cx| {
+        if let Some(&weight) = WEIGHTS.get(choice.0) {
+            Theme::set_type_weight(cx, role, weight);
+        }
+    })
+    .detach();
+    select
+}
+
 fn description(id: &'static str, text: &'static str, cx: &App) -> Stateful<Div> {
     selectable(id, crate::i18n::t(text), cx)
         .text_color(cx.theme().tokens.text_dim)
-        .text_size(u(FONT_SM))
+        .body(FONT_SM, 18., cx)
 }
 
 fn path_text(id: &'static str, path: String, cx: &App) -> Stateful<Div> {
@@ -170,9 +251,7 @@ fn row(title: &'static str, detail: impl IntoElement, control: impl IntoElement,
                 .flex()
                 .flex_col()
                 .gap(u(4.))
-                .child(
-                    selectable(title, crate::i18n::t(title), cx).font_weight(FontWeight::SEMIBOLD),
-                )
+                .child(selectable(title, crate::i18n::t(title), cx).heading(FONT_BODY, 18., cx))
                 .child(detail),
         )
         .child(div().flex_none().child(control))
@@ -188,9 +267,7 @@ impl SettingsPage {
             .gap(u(12.))
             .child(
                 selectable(format!("settings-{title}"), crate::i18n::t(title), cx)
-                    .text_size(u(FONT_LG))
-                    .line_height(u(24.))
-                    .font_weight(FontWeight::SEMIBOLD),
+                    .heading(FONT_LG, 24., cx),
             )
             .child(
                 div()

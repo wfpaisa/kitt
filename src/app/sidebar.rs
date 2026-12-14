@@ -49,18 +49,21 @@ impl Shell {
         let side = div()
             .h_full()
             .overflow_hidden()
-            .bg(theme.glass(t.sidebar))
             .border_r_1()
             .border_color(t.border);
-        div().flex_none().h_full().child(side.with_spring(
-            "sidebar-width",
-            motion::firm().to(if collapsed { 0. } else { 1. }),
-            move |side, p| {
-                let p = p.clamp(0., 1.);
-                side.w(u(SIDEBAR_RAIL + (SIDEBAR - SIDEBAR_RAIL) * p))
-                    .child(content)
-            },
-        ))
+        div()
+            .flex_none()
+            .h_full()
+            .bg(theme.glass(t.sidebar))
+            .child(side.with_spring(
+                "sidebar-width",
+                motion::firm().to(if collapsed { 0. } else { 1. }),
+                move |side, p| {
+                    let p = p.clamp(0., 1.);
+                    side.w(u(SIDEBAR_RAIL + (SIDEBAR - SIDEBAR_RAIL) * p))
+                        .child(content)
+                },
+            ))
     }
 
     // ----- barra abierta -----
@@ -84,7 +87,7 @@ impl Shell {
             return body.child(self.results(cx));
         }
         for section in nav::SECTIONS {
-            body = body.child(section_label(section.label, t));
+            body = body.child(section_label(section.label, t, cx));
             for entry in section.entries {
                 body = match entry {
                     Entry::Page(page) => body.child(self.nav_row(*page, cx)),
@@ -106,7 +109,7 @@ impl Shell {
             .min_h_0()
             .flex()
             .flex_col()
-            .child(section_label("nav.results", t));
+            .child(section_label("nav.results", t, cx));
         if results.is_empty() {
             return list.child(div().px(u(12.)).py(u(6.)).text_color(t.text_dim).child(
                 crate::ui::text::selectable(
@@ -194,13 +197,7 @@ impl Shell {
             .pl(u(6.))
             .mb(u(20.))
             .child(img(super::APP_ICON).flex_none().size(u(AVATAR)))
-            .child(
-                div()
-                    .flex_1()
-                    .text_size(u(FONT_MD))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(APP_NAME),
-            )
+            .child(div().flex_1().heading(FONT_MD, 18., cx).child(APP_NAME))
             .child(self.collapse_button(cx))
     }
 
@@ -404,16 +401,15 @@ fn rail_dot(t: Tokens) -> Div {
 }
 
 /// Título de sección en mayúsculas, con letras espaciadas.
-fn section_label(label: &'static str, t: Tokens) -> Div {
+fn section_label(label: &'static str, t: Tokens, cx: &App) -> Div {
     div()
         .flex()
         .gap(u(1.2))
         .px(u(12.))
         .mt(u(16.))
         .mb(u(6.))
-        .text_size(u(FONT_XS))
+        .heading(FONT_XS, 18., cx)
         .text_color(t.text_faint)
-        .font_weight(FontWeight::SEMIBOLD)
         .child(crate::i18n::t(label).to_uppercase())
 }
 

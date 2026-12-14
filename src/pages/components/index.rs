@@ -16,6 +16,7 @@ destinations! {
         Search => ("components.form.search", None, "form.search"),
         Select => ("components.form.select.title", Some("components.form.select.help"), "form.select"),
         Status => ("components.form.status", None, "form.status"),
+        Country => ("components.form.country", None, "form.country"),
         Choices => ("components.form.choices.title", Some("components.form.choices.help"), "form.choices"),
         Remember => ("components.form.remember", None, "form.remember"),
         Monthly => ("components.form.monthly", None, "form.monthly"),
