@@ -12,6 +12,7 @@ pub struct Section {
 pub enum Entry {
     Page(Page),
     /// Entrada que se despliega y muestra sus páginas en árbol.
+    // kitt: el buscador y la barra del base admiten grupos aunque el menú actual sea plano.
     #[allow(dead_code)]
     Group(Group),
 }

@@ -1,184 +1,128 @@
-# plane-rust-base
+# Kitt
 
-Base de escritorio en Rust con [GPUI 0.3](https://crates.io/crates/gpui),
-barra lateral plegable, barra de título propia y ventanas redimensionables.
-La primera vez se abre **Componentes**, una galería interactiva de controles,
-formularios, diálogos y avisos. En esa página, `Ctrl+K` enfoca el buscador de
-pedidos. En **Ajustes** puedes personalizar la ventana e instalar el lanzador.
+Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPUI sobre `plane-rust-base`. Kitt funciona en segundo plano, con síntesis local mediante Phonon, atajos globales, bandeja, indicador flotante e historial de lecturas.
 
-## Usarlo como base de otra app
+## Requisitos
 
-Las apps nuevas salen de este repo con su historia, y así reciben sus mejoras
-con un merge:
+- Linux con GNOME Wayland y el portal de atajos globales de GNOME.
+- En GNOME, activa **Shell Bridge** (`shell-bridge@wfelipe.com`) y permite a `kitt` usar la extensión para ver el widget de la barra y el indicador flotante. Como alternativa, **AppIndicator** muestra el menú de bandeja. La lectura funciona sin el indicador.
+- `wl-clipboard` (`wl-paste`) para leer la selección y `dconf` para guardar los atajos.
+- Rust y Cargo con las dependencias del proyecto ya disponibles localmente: la instalación compila con `cargo build --release --offline` y no descarga nada.
+- Vulkan para la interfaz; en equipos NVIDIA, el controlador y su archivo ICD. El ajuste `vulkan_icd` fija `VK_DRIVER_FILES` antes de iniciar la interfaz, salvo que esa variable ya esté definida. Phonon usa CPU.
+- Una salida de audio y una sesión D-Bus.
+- `flock` y `setsid` (util-linux). Se recomienda `magick` (ImageMagick) para generar los PNG pequeños y `gtk-update-icon-cache` o `gtk4-update-icon-cache` para actualizar una caché existente. `update-desktop-database` es opcional.
 
-```bash
-just new-project ../text-to-speech text-to-speech "Text to speech"
-```
-
-En el proyecto nuevo, `just base-update` trae lo último del base. En el base,
-`just pick ../text-to-speech <sha>` copia una mejora que nació en el derivado.
-El nombre de la app está en `Cargo.toml` (`name`) y en `src/identity.rs`, y sus
-textos propios van en `src/i18n/app.rs`. Detalles y reparto de archivos en
-[docs/BASE.md](docs/BASE.md); los cambios de cada versión, en
-[CHANGELOG.md](CHANGELOG.md).
-
-## Compilar y ejecutar
-
-El proyecto fija Rust 1.100.1 en `rust-toolchain.toml`. Con las dependencias
-en la caché local, compila y verifica el proyecto desde la raíz con
-[just](https://github.com/casey/just).
-
-```sh
-just            # lista las recetas
-just build      # compila el ejecutable optimizado
-just run        # compila en release y abre la aplicación
-just dev        # compila en modo dev, más rápido al editar, y abre la aplicación
-just lint       # revisa el código con Clippy
-just test       # ejecuta las pruebas
-just fmt        # da formato al código
-just check      # build, lint y test, en ese orden
-just install    # instala el ejecutable en ~/.cargo/bin
-just uninstall  # lo quita de ~/.cargo/bin
-just clean      # borra target/
-```
-
-`run` y `dev` pasan a la aplicación los argumentos que pongas después del nombre
-de la receta. Sin just, estos son los comandos de Cargo equivalentes.
-
-```sh
-# Compila el ejecutable en target/release/.
-#   --release  perfil optimizado, más lento de compilar y más rápido al correr
-#   --offline  no consulta crates.io; usa solo las dependencias ya descargadas
-cargo build --release --offline
-
-# Revisa el código con los lints de Clippy.
-#   --all-targets  incluye tests, ejemplos y benchmarks, no solo el binario
-cargo clippy --release --offline --all-targets
-
-# Compila y ejecuta las pruebas.
-cargo test --release --offline
-```
-
-Para abrir la aplicación desde una sesión gráfica, ejecuta
-`./target/release/plane-rust-base`.
-
-| Variable opcional | Efecto |
-|---|---|
-| `GPUI_DEVICE_ID=0x2c05` | Selecciona la RTX 5070 Ti en el equipo de desarrollo. Sin la variable, GPUI elige la GPU. |
-| `PLANE_BLUR=0` | Fuerza el fondo opaco durante la sesión y deshabilita el interruptor de desenfoque. Conserva la preferencia guardada. |
-
-## Preferencias
-
-Los cambios de tema, acento, tipografía (fuente, y escala y grosor del texto y de
-los títulos y etiquetas) y desenfoque se aplican al momento. La
-aplicación también recuerda la página activa, si la barra está plegada y qué
-grupos están abiertos. Guarda los cambios mediante un archivo temporal y un
-cambio de nombre en la misma carpeta.
-
-La ruta es `$XDG_CONFIG_HOME/plane-rust-base/prefs.json`. Si la variable no
-contiene una ruta absoluta, se usa `~/.config/plane-rust-base/prefs.json`.
-Puedes copiar la ruta desde **Ajustes → Preferencias**.
-
-Si falta el archivo o está dañado, la aplicación arranca con tema oscuro, acento
-azul, tipografía Inter (texto al 100 % en Normal; títulos y
-etiquetas al 100 % en Seminegrita), desenfoque activo, barra desplegada, grupo Datos abierto
-y la página Componentes. **Restablecer** pide confirmación antes de aplicar y
-guardar esos valores. El lanzador se conserva.
-
-## Lanzador de escritorio
-
-En **Ajustes → Integración con el escritorio**, pulsa **Instalar** para añadir
-Plane base al menú de aplicaciones del usuario. El lanzador apunta a la ruta
-absoluta del ejecutable en uso. Si cambias el binario de sitio, abre la aplicación
-desde su nueva ubicación y pulsa **Actualizar**.
-
-Se crean dos archivos bajo `$XDG_DATA_HOME` o, en su defecto, `~/.local/share`.
-
-- `applications/plane-rust-base.desktop`
-- `icons/hicolor/scalable/apps/plane-rust-base.svg`
-
-**Quitar** elimina ambos archivos y conserva el ejecutable. Al instalar o
-actualizar, se intenta refrescar el menú con `update-desktop-database`.
-El identificador de la ventana y el nombre del lanzador comparten
-`plane-rust-base` para que GNOME los asocie.
-
-## Tableta (Wacom)
-
-GPUI no implementa el protocolo `tablet-v2` de Wayland, y GNOME no convierte el
-lápiz en puntero para las apps que no lo implementan. `src/input/tablet.rs` lee
-el lápiz con su propia cola sobre la conexión de GPUI y lo entrega a la ventana
-como eventos del mouse:
-
-| Lápiz | Evento en GPUI |
-|---|---|
-| Punta | Clic izquierdo, con doble clic |
-| Presión de la punta | `MousePressureEvent` (0 a 1) |
-| Botón inferior | Clic derecho |
-| Botón superior | Clic central |
-
-El scroll con el lápiz llega como rueda normal desde tabletd (Tablet Center).
-En X11 no hace falta nada: el lápiz ya mueve el puntero.
-
-Falta: mover o redimensionar la ventana arrastrando con el lápiz. GPUI no expone
-su `xdg_toplevel`, y Mutter pide el serial del lápiz para empezar el arrastre.
-
-## Estructura
+El modelo **Phonon 40m español** y las voces deben estar disponibles en la caché local de Hugging Face. Los ajustes actuales todavía apuntan al entorno `tts-prueba` de desarrollo:
 
 ```text
-assets/
-├── app-icon.svg         vista 3D en blanco sobre azul
-├── tray-icon.svg        la misma vista 3D, simbólica, para la bandeja
-├── fonts/               Inter e IBM Plex Mono con sus licencias
-└── icons/               SVG monocromos de HugeIcons
-src/
-├── main.rs              entrada de la aplicación
-├── identity.rs          id y nombre visible de la app
-├── app/
-│   ├── mod.rs           arranque, atajos y ventana principal
-│   ├── assets.rs        recursos embebidos
-│   ├── launcher.rs      instalación y estado del lanzador
-│   ├── nav.rs           secciones y grupos del menú
-│   ├── prefs.rs         preferencias en JSON
-│   ├── shell.rs         entidades de las páginas y avisos globales
-│   ├── sidebar.rs       barra lateral
-│   └── tray.rs          ícono de bandeja con «Abrir» y «Salir»
-├── pages/
-│   ├── mod.rs           Page y contenido provisional
-│   ├── components/      galería interactiva
-│   └── settings/        apariencia, escritorio y preferencias
-├── ui/                  controles reutilizables, íconos y texto copiable
-│   ├── input.rs         campo de texto y atajos en el contexto TextInput
-│   └── input/           composición, selección y dibujo de la línea
-├── i18n/                textos del base por idioma; app.rs, los de la app
-├── theme/               tema global, paleta y medidas
-├── input/               tableta en Wayland
-└── window/              marco y barra de título
-vendor/
-└── gpui_renderer_wgpu/  GPUI parcheado hasta que se publique el arreglo
+model_dir: /home/projects/ia/tts-prueba/.cache/huggingface/hub/models--gradium--phonon-40m-es/snapshots/e5e052b26e31abd5918ade71d3135e69d51a66f8
+voices_dir: /home/projects/ia/tts-prueba/.cache/huggingface/hub/models--gradium--phonon-voices/snapshots/da6c9ec0d47be8df5c87c730a3aa97187f3229c3
 ```
 
-### Agregar un ícono
+En otro equipo, cambia `model_dir` y `voices_dir` en `settings.json` por los directorios `snapshots/<revisión>` de tu caché, normalmente en `~/.cache/huggingface/hub/`. `voices_dir` es la raíz del snapshot, que contiene el catálogo y `voices/`. Ajusta también `voice_file` a un `.safetensors` existente dentro de ese catálogo. Estas rutas se editan en el archivo de ajustes; todavía no tienen campos en la ventana. Reinicia después de cambiar las rutas. El instalador no incluye ni descarga el modelo o las voces.
 
-Copia el SVG de `/home/projects/ia/icons/svg` a `assets/icons/` con su
-nombre original. En el bloque `icons!` de `src/ui/icon.rs`, añade una línea
-con la variante y el nombre sin extensión. Por ejemplo, la lupa se declara así.
+## Instalar
 
-```rust
-Search => "search-01",
+Esta versión sustituye a la anterior y reutiliza sus ajustes, voces e historial. El instalador y **Ajustes → Lanzador** escriben el mismo archivo `~/.local/share/applications/dev.kitt.Kitt.desktop`. Ajustes apunta al ejecutable que tienes abierto. Para instalar el binario desde este repositorio, ejecuta una de estas órdenes.
+
+```sh
+just instalar       # equivale a ./install.sh
+# Para instalar sin arrancar la aplicación:
+./install.sh --no-start
 ```
 
-El macro genera la variante, la ruta y los bytes embebidos. Usa
-`icon(Icon::Search, 16., cx.theme().tokens.text_dim)` y asigna el color de
-hover con `group` y `group_hover`. Para el ícono de la app se usa
-`img(APP_ICON)`, que conserva los colores del SVG.
+La instalación es por usuario y no requiere root. Copia el binario a `~/.local/bin/kitt`, instala los iconos y un lanzador visible **Kitt** con la misma identidad que usa el portal de atajos. Cierra una instancia activa antes de sustituir el binario y arranca la copia instalada. Añade `~/.local/bin` a tu `PATH` para usar las órdenes desde cualquier terminal.
 
-### Agregar una página
+Se respetan `PREFIX` (por defecto `~/.local`), `XDG_DATA_HOME` (por defecto `~/.local/share`) y `XDG_CONFIG_HOME` (por defecto `~/.config`). Usa rutas absolutas. `PREFIX` cambia el destino del binario; los datos siguen las rutas XDG:
 
-1. Añade una variante a `Page` en `src/pages/mod.rs` y completa su nombre e ícono.
-2. Colócala en `SECTIONS` o `FOOTER` de `src/app/nav.rs`.
-3. Crea la vista en `src/pages/`. Si tiene estado, crea su entidad una vez en `Shell::new`.
-4. Añade el caso correspondiente a `match self.prefs.page` en `Shell::render`.
+```sh
+PREFIX=/ruta/local XDG_DATA_HOME=/ruta/datos XDG_CONFIG_HOME=/ruta/config ./install.sh --no-start
+```
 
-Mantén los controles compartidos en `src/ui/`, independientes de las páginas.
-Lee los colores con `cx.theme().tokens` y usa `ui::text::selectable` con un
-identificador único para los textos de solo lectura.
+Para desinstalar, usa las mismas variables:
+
+```sh
+just desinstalar    # equivale a ./uninstall.sh
+# También borra los datos, tras escribir BORRAR en la confirmación:
+./uninstall.sh --purge
+```
+
+Sin `--purge` se conservan audios, voces, historial y ajustes. La desinstalación retira el autoarranque solo si lo gestiona Kitt y el lanzador solo si pertenece a la instalación o a la identidad creada por la app. Conserva el repositorio para ejecutar estos scripts.
+
+## Uso
+
+1. Arranca **Kitt** desde el menú de aplicaciones o ejecuta `kitt app`.
+2. Selecciona texto y pulsa **Ctrl+Alt+L**. La primera vez, GNOME puede pedir que concedas el atajo. Pulsa de nuevo para detener.
+3. Con Shell Bridge, el clic izquierdo abre los controles de lectura, el central lee y el derecho abre la configuración. Desde la bandeja puedes leer la última grabación, abrir los audios, pausar o reanudar, detener, abrir la configuración y cerrar la app.
+4. El indicador muestra la actividad: pasa el ratón y pulsa el centro para pausar o reanudar; arrástralo hacia el borde de la pantalla para detener.
+5. La ventana reúne General, Voces, Phonon, Lectura, Historial, Indicador y Ajustes. Permite grabar los atajos de lectura y siguiente favorita, elegir voces y favoritas, subir voces propias, configurar el indicador, probar el normalizador y gestionar las lecturas guardadas.
+
+Los ajustes se aplican sin reiniciar, excepto los que lo indican, como los hilos. Puedes activar el autoarranque desde General. El idioma de la interfaz se puede cambiar entre español, inglés, chino, hindi y francés. El normalizador y el modelo de voz son para español: cambiar el idioma de la interfaz no cambia la lengua de síntesis.
+
+## Línea de comandos
+
+Consulta `kitt --help` y `kitt --version`.
+
+| Orden | Acción |
+| --- | --- |
+| `kitt app` | Arranca el servicio; si ya corre, abre su ventana. |
+| `kitt abrir` | Abre la configuración de una instancia activa. |
+| `kitt leer` | Lee la selección o detiene la lectura actual. |
+| `kitt parar` | Detiene la lectura. |
+| `kitt pausa` | Pausa o reanuda. |
+| `kitt ultima` | Reproduce la última lectura guardada. |
+| `kitt reproducir <id>` | Reproduce una lectura del historial por su identificador. |
+| `kitt estado` | Muestra el estado del motor. |
+| `kitt siguiente-voz` | Pasa a la siguiente voz favorita. |
+| `kitt traducir "texto" [--a es]` | Traduce con los modelos locales. El idioma de salida predeterminado es español. |
+| `kitt widget` | Alterna el widget de la barra (orden interna). |
+| `kitt salir` | Cierra la app. |
+| `kitt normalizar "texto" [--con plane\|ptts\|ninguno]` | Normaliza sin cargar el modelo; sin texto, lee stdin. |
+
+El lanzador usa `app`: permite arrancar sin una instancia previa y abrir la ventana cuando ya hay una activa.
+
+## Datos y configuración
+
+Dentro de `$XDG_DATA_HOME/kitt` (por defecto `~/.local/share/kitt`):
+
+- `settings.json`: ajustes, incluidas rutas del modelo, voces y controlador Vulkan.
+- `audios/`: WAV, texto y metadatos JSON de cada lectura. El historial permite configurar su retención.
+- `voces/`: voces propias.
+- `logs/kitt.log`: registro para diagnóstico.
+
+Las preferencias de interfaz se guardan en `$XDG_CONFIG_HOME/dev.kitt.Kitt/prefs.json`. La purga también elimina ese archivo. El autoarranque gestionado está en `$XDG_CONFIG_HOME/autostart/kitt.desktop`. `$XDG_CONFIG_HOME/kitt` se conserva al desinstalar y se elimina con `--purge`, aunque los ajustes actuales viven en la carpeta de datos. El socket y el candado están en `$XDG_RUNTIME_DIR`; si falta, se usa la carpeta de datos.
+
+## Solución de problemas
+
+- **El atajo no responde:** revisa GNOME → Configuración → Teclado → Atajos de aplicaciones. Comprueba el atajo concedido a Kitt y que `dconf` esté disponible.
+- **El icono no aparece:** comprueba que Shell Bridge o AppIndicator esté habilitada. Cierra sesión y vuelve a entrar para que GNOME Shell vea los iconos instalados.
+- **No hay indicador:** revisa el permiso de `kitt` en Shell Bridge y elige Arriba o Abajo en Indicador. La lectura puede seguir funcionando sin indicador.
+- **No lee la selección:** comprueba `wl-paste --primary` en la misma sesión Wayland.
+- **Falla el modelo o una voz:** revisa `model_dir`, `voices_dir`, `voice_file` y el registro. El instalador no corrige las rutas de `tts-prueba`.
+- **No abre la interfaz con NVIDIA:** comprueba `vulkan_icd` y si `VK_DRIVER_FILES` ya está definida; una variable existente tiene prioridad.
+
+## Desarrollo
+
+Usa Rust con soporte para la edición 2024 y `just`. Las recetas de compilación necesitan la caché local de Cargo.
+
+```sh
+just dev app        # ejecuta en modo de desarrollo
+just run app        # ejecuta en release
+just build          # genera target/release/kitt
+just fmt
+just check          # compilación, Clippy y pruebas en release sin red
+cargo clippy --release --offline --all-targets -- -D warnings
+python3 tests/install_scripts.py
+```
+
+La prueba de instalación usa rutas temporales y omite el arranque gráfico. Usa `just instalar` para integrar Kitt en el escritorio. Las recetas heredadas `just install` y `just uninstall` solo gestionan el binario de Cargo.
+
+## Base
+
+Consulta los cambios pendientes con `just base-status`. Lee el CHANGELOG de `plane-rust-base` y usa `just base-update` para integrarlos. Más detalles en [docs/BASE.md](docs/BASE.md).
+
+## Licencias
+
+El código propio del proyecto se distribuye con licencia **MIT**, © 2026 Felipe Uribe; véase [LICENSE](LICENSE). Las partes basadas en [Hex](https://github.com/anomalyco/hex) también son MIT y conservan la atribución en el código y en [LICENSE-HEX](LICENSE-HEX).
+
+El modelo **Phonon 40m** tiene licencia **CC BY-NC 4.0: uso no comercial**. La licencia MIT del código no cambia esa restricción. Las voces de Gradium tienen sus propios términos; revisa los correspondientes a cada voz. Para crear una voz propia, visita [Gradium Studio](https://studio.gradium.ai/voices/clone), descárgala y usa «Subir voz…» en Kitt.

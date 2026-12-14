@@ -97,3 +97,13 @@ _base-remote:
         exit 1
     fi
     git remote get-url base >/dev/null 2>&1 || git remote add base "{{base_url}}"
+
+# --- Kitt ---
+
+# Reemplaza la instalación del usuario y arranca Kitt
+instalar:
+    ./install.sh
+
+# Desinstala Kitt y conserva los datos
+desinstalar:
+    ./uninstall.sh

@@ -111,7 +111,6 @@ pub struct PlaceOptions {
 }
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
-#[allow(dead_code)]
 pub enum Part {
     Icon {
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -120,16 +119,6 @@ pub enum Part {
         style: Option<Style>,
         #[serde(skip_serializing_if = "Option::is_none")]
         animation: Option<Animation>,
-    },
-    Label {
-        text: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        style: Option<Style>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        animation: Option<Animation>,
-    },
-    Spacer {
-        width: i32,
     },
 }
 

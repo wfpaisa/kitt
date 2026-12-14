@@ -1,3 +1,4 @@
+// Dibujo de Puntos basado en Hex (https://github.com/anomalyco/hex, licencia MIT).
 //! Geometría en coordenadas lógicas con origen en el centro del indicador.
 use super::{interaction::Interaction, model::DotFrame, waves};
 use crate::{

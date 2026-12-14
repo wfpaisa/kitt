@@ -1,5 +1,6 @@
 //! Lanzador del usuario en el directorio de datos XDG.
-use super::assets::APP_ICON_BYTES;
+// kitt: el instalador y Ajustes comparten el PNG y la identidad del lanzador.
+const APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/kitt-512.png");
 use crate::identity::{APP_ID, APP_NAME};
 use std::{
     env, fs, io,
@@ -26,7 +27,7 @@ fn desktop_path(base: &Path) -> PathBuf {
 }
 
 fn icon_path(base: &Path) -> PathBuf {
-    base.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg"))
+    base.join(format!("icons/hicolor/512x512/apps/{APP_ID}.png"))
 }
 
 pub fn path() -> io::Result<PathBuf> {
@@ -36,11 +37,7 @@ pub fn path() -> io::Result<PathBuf> {
 fn exec_value(exec: &Path) -> String {
     // En Exec, %% representa un porcentaje literal.
     let path = exec.to_string_lossy().replace('%', "%%");
-    if !path.contains([
-        ' ', '\t', '"', '\'', '\\', '>', '<', '~', '|', '&', ';', '$', '*', '?', '#', '(', ')', '`',
-    ]) {
-        return path;
-    }
+    // kitt: install.sh siempre entrecomilla el ejecutable.
     let mut quoted = String::from("\"");
     for c in path.chars() {
         // El lector del archivo procesa los escapes antes de analizar Exec.
@@ -57,19 +54,28 @@ fn exec_value(exec: &Path) -> String {
     quoted
 }
 
-fn desktop_entry(exec: &Path) -> String {
+// kitt: misma entrada visible que install.sh, incluso al cambiar el idioma.
+fn desktop_entry(exec: &Path, icon: &Path) -> String {
     let exec = exec_value(exec);
-    let comment = crate::i18n::t("app.comment");
+    let icon = icon.display();
     format!(
-        "[Desktop Entry]\n\
-Type=Application\n\
-Name={APP_NAME}\n\
-Comment={comment}\n\
-Exec={exec}\n\
-Icon={APP_ID}\n\
-Terminal=false\n\
-Categories=Utility;Development;\n\
-StartupWMClass={APP_ID}\n"
+        "[Desktop Entry]
+Type=Application
+Name={APP_NAME}
+GenericName=Lector de texto en voz alta
+GenericName[es]=Lector de texto en voz alta
+GenericName[en]=Text to speech reader
+Comment=Lee en voz alta el texto seleccionado
+Comment[es]=Lee en voz alta el texto seleccionado
+Comment[en]=Read selected text aloud
+Exec={exec} app
+Icon={icon}
+Terminal=false
+Categories=Utility;Accessibility;AudioVideo;
+Keywords=voz;tts;leer;speech;read;
+StartupWMClass={APP_ID}
+StartupNotify=false
+X-Kitt-Installed=true\n"
     )
 }
 
@@ -82,11 +88,8 @@ fn status_in(base: &Path, exec: &Path) -> LauncherStatus {
     if contents.lines().any(|line| line == "X-Kitt-Identity=true") {
         return LauncherStatus::NotInstalled;
     }
-    let expected = exec_value(exec);
-    let exec_ok = contents
-        .lines()
-        .find_map(|line| line.strip_prefix("Exec="))
-        .is_some_and(|value| value == expected || value == format!("\"{expected}\""));
+    let expected = format!("Exec={} app", exec_value(exec));
+    let exec_ok = contents.lines().any(|line| line == expected);
     LauncherStatus::Installed { exec_ok }
 }
 
@@ -99,7 +102,10 @@ pub fn status() -> LauncherStatus {
 }
 
 fn install_in(base: &Path, exec: &Path) -> io::Result<PathBuf> {
-    if exec.to_str().is_none_or(|s| s.contains(['\n', '\r'])) {
+    if [base, exec]
+        .iter()
+        .any(|path| path.to_str().is_none_or(|s| s.contains(['\n', '\r'])))
+    {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             crate::i18n::t("settings.launcher.invalid"),
@@ -109,7 +115,7 @@ fn install_in(base: &Path, exec: &Path) -> io::Result<PathBuf> {
     let icon = icon_path(base);
     for (path, bytes) in [
         (&icon, APP_ICON_BYTES),
-        (&desktop, desktop_entry(exec).as_bytes()),
+        (&desktop, desktop_entry(exec, &icon).as_bytes()),
     ] {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
@@ -172,24 +178,23 @@ mod tests {
 
     #[test]
     fn desktop_entry_quotes_paths() {
-        let entry = desktop_entry(Path::new("/opt/Plane base/plane"));
-        let comment = crate::i18n::t("app.comment");
+        let icon = icon_path(Path::new("/tmp/datos"));
+        let entry = desktop_entry(Path::new("/opt/Kitt %/kitt"), &icon);
+        let template = include_str!("../../install.sh")
+            .split_once("<<ENTRY\n")
+            .unwrap()
+            .1
+            .split_once("ENTRY\n")
+            .unwrap()
+            .0;
         assert_eq!(
             entry,
-            format!(
-                "[Desktop Entry]
-Type=Application
-Name={APP_NAME}
-Comment={comment}
-Exec=\"/opt/Plane base/plane\"
-Icon={APP_ID}
-Terminal=false
-Categories=Utility;Development;
-StartupWMClass={APP_ID}
-"
-            )
+            template
+                .replace("$argument", r#""/opt/Kitt %%/kitt""#)
+                .replace("$THEME", "/tmp/datos/icons/hicolor")
+                .replace("$APP_ID", APP_ID)
         );
-        assert!(desktop_entry(Path::new("/opt/plane")).contains("\nExec=/opt/plane\n"));
+        assert!(entry.contains(&format!("Name={APP_NAME}\n")));
     }
 
     #[test]
@@ -211,9 +216,12 @@ StartupWMClass={APP_ID}
         assert_eq!(status_in(&base, exec), LauncherStatus::NotInstalled);
         let file = install_in(&base, exec)?;
         assert_eq!(file, base.join(format!("applications/{APP_ID}.desktop")));
-        assert_eq!(fs::read_to_string(&file)?, desktop_entry(exec));
         assert_eq!(
-            fs::read(base.join(format!("icons/hicolor/scalable/apps/{APP_ID}.svg")))?,
+            fs::read_to_string(&file)?,
+            desktop_entry(exec, &icon_path(&base))
+        );
+        assert_eq!(
+            fs::read(base.join(format!("icons/hicolor/512x512/apps/{APP_ID}.png")))?,
             APP_ICON_BYTES
         );
         assert_eq!(

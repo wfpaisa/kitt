@@ -1,0 +1,72 @@
+#!/bin/sh
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+# shellcheck source=scripts/install-common.sh
+. "$ROOT/scripts/install-common.sh"
+start=true
+case ${1:-} in
+    '') ;;
+    --no-start) start=false ;;
+    *) echo 'Uso: ./install.sh [--no-start]' >&2; exit 1 ;;
+esac
+[ "$#" -le 1 ] || { echo 'Demasiados argumentos.' >&2; exit 1; }
+command -v cargo >/dev/null 2>&1 || { echo 'Falta cargo; instala Rust antes de continuar.' >&2; exit 1; }
+command -v wl-paste >/dev/null 2>&1 || warn 'Falta wl-paste (wl-clipboard).'
+command -v dconf >/dev/null 2>&1 || warn 'Falta dconf.'
+if ! command -v gtk-update-icon-cache >/dev/null 2>&1 && ! command -v gtk4-update-icon-cache >/dev/null 2>&1; then
+    warn 'Falta gtk-update-icon-cache o gtk4-update-icon-cache.'
+fi
+case ${XDG_CURRENT_DESKTOP:-} in
+    *GNOME*|*gnome*)
+        extensions=$(gnome-extensions list 2>/dev/null || true)
+        if ! printf '%s\n' "$extensions" | grep -Fxq 'shell-bridge@wfelipe.com'; then
+            warn 'Falta Shell Bridge para el widget de la barra y el indicador flotante.'
+            if ! printf '%s\n' "$extensions" | grep -qi appindicator; then
+                warn 'Instala AppIndicator para mostrar la bandeja en GNOME sin Shell Bridge.'
+            fi
+        fi ;;
+esac
+(cd "$ROOT" && cargo build --release --offline)
+stop_app
+mkdir -p "$PREFIX/bin" "$THEME/scalable/apps" "$THEME/512x512/apps" "$DATA/applications"
+tmp=$(mktemp "$PREFIX/bin/.kitt.XXXXXX")
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+cp "$ROOT/target/release/kitt" "$tmp"
+chmod 755 "$tmp"
+mv -f "$tmp" "$BIN"
+rm -f "$THEME/scalable/apps/$APP_ID.svg"
+cp "$ROOT/assets/kitt-symbolic.svg" "$THEME/scalable/apps/kitt-symbolic.svg"
+cp "$ROOT/assets/kitt-512.png" "$THEME/512x512/apps/$APP_ID.png"
+if command -v magick >/dev/null 2>&1; then
+    for size in 16 24 32 48 64 128 256; do
+        mkdir -p "$THEME/${size}x${size}/apps"
+        magick "$ROOT/assets/kitt.png" -resize "${size}x${size}" -strip "$THEME/${size}x${size}/apps/$APP_ID.png"
+    done
+else
+    warn 'Falta magick (ImageMagick); se instala solo el icono de 512x512.'
+fi
+argument=$(exec_argument "$BIN")
+cat > "$DESKTOP" <<ENTRY
+[Desktop Entry]
+Type=Application
+Name=Kitt
+GenericName=Lector de texto en voz alta
+GenericName[es]=Lector de texto en voz alta
+GenericName[en]=Text to speech reader
+Comment=Lee en voz alta el texto seleccionado
+Comment[es]=Lee en voz alta el texto seleccionado
+Comment[en]=Read selected text aloud
+Exec=$argument app
+Icon=$THEME/512x512/apps/$APP_ID.png
+Terminal=false
+Categories=Utility;Accessibility;AudioVideo;
+Keywords=voz;tts;leer;speech;read;
+StartupWMClass=$APP_ID
+StartupNotify=false
+X-Kitt-Installed=true
+ENTRY
+refresh_cache
+if "$start"; then
+    setsid "$BIN" app >/dev/null 2>&1 &
+fi
+printf 'Instalado: %s\nIconos: %s\nLanzador: %s\nDesinstalar: %s/uninstall.sh (con las mismas rutas PREFIX/XDG).\n' "$BIN" "$THEME" "$DESKTOP" "$ROOT"
