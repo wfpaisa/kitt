@@ -1,0 +1,407 @@
+use crate::kitt::tray::{Action, View};
+use futures_util::StreamExt;
+use serde::Serialize;
+use tokio::sync::{mpsc, watch};
+
+/// Nombre de la extensión en el bus de sesión.
+pub const SERVICE: &str = "com.wfelipe.ShellBridge";
+
+/// Espera, sin preguntar en bucle, a que la extensión tome su nombre en el bus.
+/// Al iniciar sesión Kitt arranca antes que las extensiones de GNOME.
+pub async fn wait_for_service() -> anyhow::Result<()> {
+    let conn = zbus::Connection::session().await?;
+    let dbus = zbus::fdo::DBusProxy::new(&conn).await?;
+    // Primero la suscripción y después la consulta: así no se pierde un aviso entre las dos.
+    let mut owners = dbus
+        .receive_name_owner_changed_with_args(&[(0, SERVICE)])
+        .await?;
+    if dbus.name_has_owner(SERVICE.try_into()?).await? {
+        return Ok(());
+    }
+    while let Some(signal) = owners.next().await {
+        if signal.args()?.new_owner().is_some() {
+            return Ok(());
+        }
+    }
+    anyhow::bail!("se cerró la conexión con el bus de sesión")
+}
+
+#[zbus::proxy(
+    interface = "com.wfelipe.ShellBridge",
+    default_service = "com.wfelipe.ShellBridge",
+    default_path = "/com/wfelipe/ShellBridge"
+)]
+trait Raw {
+    fn register_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
+    fn update_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
+    fn remove_indicator(&self, id: &str) -> zbus::Result<()>;
+    #[zbus(signal)]
+    fn indicator_clicked(&self, id: String, button: u32, rect: String) -> zbus::Result<()>;
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IndicatorOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tooltip: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub popup: Option<PopupOptions>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub style: Option<Style>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon_style: Option<Style>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub box_style: Option<Style>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<Vec<Part>>,
+    /// Siempre se manda, también como `null`: la extensión mezcla cada actualización con la
+    /// anterior y, sin el `null`, el parpadeo seguía después de terminar la lectura.
+    pub animation: Option<Animation>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Style {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub radius: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub padding: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub margin: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub css: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PopupOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub filter: Option<Filter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<PlaceOptions>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceOptions {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub below_indicator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub margin: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub above: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub skip_switcher: Option<bool>,
+}
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+#[allow(dead_code)]
+pub enum Part {
+    Icon {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        icon: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        style: Option<Style>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        animation: Option<Animation>,
+    },
+    Label {
+        text: String,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        style: Option<Style>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        animation: Option<Animation>,
+    },
+    Spacer {
+        width: i32,
+    },
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Animation {
+    #[serde(rename = "type")]
+    pub kind: AnimationKind,
+    /// Milisegundos de cada vuelta.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u32>,
+    /// -1 infinito (por defecto), 0 una sola vez.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<i32>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AnimationKind {
+    Pulse,
+    Blink,
+}
+
+/// Iconos de la barra con el color ya puesto. No llevan «-symbolic» en el nombre para que
+/// GNOME Shell no los recoloree: al recolorear el trazo salía borroso y raro.
+#[derive(Debug, Clone)]
+pub struct Icons {
+    pub light: String,
+    pub dark: String,
+}
+impl Icons {
+    /// Escribe las dos variantes junto al icono simbólico instalado.
+    pub fn write(symbolic: &std::path::Path) -> std::io::Result<Self> {
+        let dir = symbolic.parent().unwrap_or(std::path::Path::new("."));
+        let source =
+            String::from_utf8_lossy(include_bytes!("../../assets/kitt-symbolic.svg")).into_owned();
+        let mut paths = Vec::new();
+        for (name, color) in [
+            ("kitt-bar-light.svg", "#ffffff"),
+            ("kitt-bar-dark.svg", "#1e1e1e"),
+        ] {
+            let path = dir.join(name);
+            let svg = source.replace("color:#ffffff", &format!("color:{color}"));
+            if std::fs::read_to_string(&path).ok().as_deref() != Some(svg.as_str()) {
+                std::fs::write(&path, svg)?;
+            }
+            paths.push(path.to_string_lossy().into_owned());
+        }
+        let dark = paths.pop().unwrap_or_default();
+        let light = paths.pop().unwrap_or_default();
+        Ok(Self { light, dark })
+    }
+}
+
+pub fn look(state: &str, icons: &Icons) -> IndicatorOptions {
+    // El fondo va en la caja interior y no en el botón: la extensión anima la caja, así la
+    // cápsula entera parpadea mientras lee.
+    let background = match state {
+        "hablando" => "#e01b24",
+        "en pausa" => "#f6d32d",
+        _ => "transparent",
+    };
+    IndicatorOptions {
+        style: Some(Style {
+            background: Some("transparent".into()),
+            // Sin relleno lateral: la cápsula de color llena justo el área del hover de GNOME
+            // (el botón menos su borde transparente de 3 px), con la misma forma.
+            css: Some("-natural-hpadding: 0; -minimum-hpadding: 0;".into()),
+            ..Default::default()
+        }),
+        box_style: Some(Style {
+            background: Some(background.into()),
+            radius: Some(99),
+            padding: Some("0 4px".into()),
+            // La caja llena todo el botón, también su borde transparente de 3 px; el hover de
+            // GNOME se pinta por dentro de ese borde. Con este margen miden lo mismo.
+            margin: Some("3px".into()),
+            ..Default::default()
+        }),
+        icon_style: Some(Style {
+            size: Some(16),
+            ..Default::default()
+        }),
+        // Reemplazar content también quita la animación anterior al pasar a pausa/reposo.
+        content: Some(vec![Part::Icon {
+            icon: Some(
+                if state == "en pausa" {
+                    &icons.dark
+                } else {
+                    &icons.light
+                }
+                .clone(),
+            ),
+            style: None,
+            animation: (state == "cargando").then_some(Animation {
+                kind: AnimationKind::Pulse,
+                duration: Some(2400),
+                repeat: Some(-1),
+            }),
+        }]),
+        animation: (state == "hablando").then_some(Animation {
+            kind: AnimationKind::Blink,
+            duration: Some(700),
+            repeat: Some(-1),
+        }),
+        ..Default::default()
+    }
+}
+fn registration(view: &View, icons: &Icons) -> IndicatorOptions {
+    IndicatorOptions {
+        icon: Some(icons.light.clone()),
+        tooltip: Some(view.tooltip()),
+        popup: Some(PopupOptions {
+            filter: Some(Filter {
+                title: Some("kitt-popup".into()),
+            }),
+            options: Some(PlaceOptions {
+                margin: Some(6),
+                ..Default::default()
+            }),
+        }),
+        ..look(view.state, icons)
+    }
+}
+
+pub struct Bridge {
+    proxy: RawProxy<'static>,
+    updates: watch::Sender<View>,
+    worker: tokio::task::JoinHandle<()>,
+}
+impl Bridge {
+    pub async fn start(tx: mpsc::Sender<Action>, view: View, icons: Icons) -> anyhow::Result<Self> {
+        let conn = zbus::Connection::session().await?;
+        let proxy = RawProxy::new(&conn).await?;
+        let mut clicks = proxy.receive_indicator_clicked().await?;
+        // Si la extensión se reinicia (al actualizarla o desactivarla y activarla), el icono
+        // se pierde: con este aviso se vuelve a registrar solo.
+        let mut owners = zbus::fdo::DBusProxy::new(&conn)
+            .await?
+            .receive_name_owner_changed_with_args(&[(0, SERVICE)])
+            .await?;
+        proxy
+            .register_indicator(
+                "kitt",
+                &serde_json::to_string(&registration(&view, &icons))?,
+            )
+            .await?;
+        let (updates, mut rx) = watch::channel(view);
+        let updater = proxy.clone();
+        let worker = tokio::spawn(async move {
+            let mut warned = false;
+            loop {
+                tokio::select! {
+                    signal = clicks.next() => {
+                        let Some(signal) = signal else { break };
+                        if let Ok(args) = signal.args() && args.id == "kitt" {
+                            let action = match args.button { 1 => Action::Popup, 2 => Action::Leer, 3 => Action::AbrirConfiguracion, _ => continue };
+                            let _ = tx.try_send(action);
+                        }
+                    }
+                    owner = owners.next() => {
+                        let Some(owner) = owner else { break };
+                        if owner.args().is_ok_and(|args| args.new_owner().is_some()) {
+                            let view = rx.borrow().clone();
+                            let options = serde_json::to_string(&registration(&view, &icons)).expect("opciones válidas");
+                            match updater.register_indicator("kitt", &options).await {
+                                Ok(()) => tracing::info!("Shell Bridge se reinició; el icono se registró de nuevo"),
+                                Err(error) => tracing::warn!(%error, "No se pudo registrar de nuevo el icono"),
+                            }
+                        }
+                    }
+                    changed = rx.changed() => {
+                        if changed.is_err() { break; }
+                        let view = rx.borrow_and_update().clone();
+                        let options = IndicatorOptions { tooltip: Some(view.tooltip()), ..look(view.state, &icons) };
+                        if let Err(error) = updater.update_indicator("kitt", &serde_json::to_string(&options).expect("opciones válidas")).await && !warned {
+                            warned = true;
+                            tracing::warn!(%error, "No se pudo actualizar Shell Bridge");
+                        }
+                    }
+                }
+            }
+        });
+        Ok(Self {
+            proxy,
+            updates,
+            worker,
+        })
+    }
+    pub fn update(&self, view: View) {
+        self.updates.send_replace(view);
+    }
+    pub async fn shutdown(&self) {
+        let _ = tokio::time::timeout(
+            std::time::Duration::from_secs(1),
+            self.proxy.remove_indicator("kitt"),
+        )
+        .await;
+        self.worker.abort();
+    }
+}
+impl Drop for Bridge {
+    fn drop(&mut self) {
+        self.worker.abort();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn icons() -> Icons {
+        Icons {
+            light: "/i/light.svg".into(),
+            dark: "/i/dark.svg".into(),
+        }
+    }
+    #[test]
+    fn aspecto_por_estado() {
+        for (state, background, icon, pulse, blink) in [
+            ("listo", "transparent", "/i/light.svg", false, false),
+            ("error", "transparent", "/i/light.svg", false, false),
+            ("cargando", "transparent", "/i/light.svg", true, false),
+            ("hablando", "#e01b24", "/i/light.svg", false, true),
+            ("en pausa", "#f6d32d", "/i/dark.svg", false, false),
+        ] {
+            let mut part = json!({"type":"icon", "icon":icon});
+            if pulse {
+                part["animation"] = json!({"type":"pulse", "duration":2400, "repeat":-1});
+            }
+            let mut expected = json!({
+                "style":{"background":"transparent","css":"-natural-hpadding: 0; -minimum-hpadding: 0;"},
+                "boxStyle":{"background":background,"radius":99,"padding":"0 4px","margin":"3px"},
+                "iconStyle":{"size":16},
+                "content":[part],
+                // Siempre se manda: la extensión mezcla las actualizaciones y, sin la clave,
+                // el parpadeo seguía al terminar.
+                "animation":null
+            });
+            if blink {
+                expected["animation"] = json!({"type":"blink", "duration":700, "repeat":-1});
+            }
+            assert_eq!(
+                serde_json::to_value(look(state, &icons())).unwrap(),
+                expected
+            );
+        }
+    }
+    #[test]
+    fn iconos_con_color_fijo() {
+        let dir = tempfile::tempdir().unwrap();
+        let icons = Icons::write(&dir.path().join("kitt-symbolic.svg")).unwrap();
+        assert!(
+            std::fs::read_to_string(&icons.light)
+                .unwrap()
+                .contains("color:#ffffff")
+        );
+        assert!(
+            std::fs::read_to_string(&icons.dark)
+                .unwrap()
+                .contains("color:#1e1e1e")
+        );
+        assert!(!icons.dark.contains("symbolic"));
+    }
+    #[test]
+    fn registro_con_popup() {
+        let view = View::new(&crate::kitt::tts::Status::Listo, false, false);
+        let value = serde_json::to_value(registration(&view, &icons())).unwrap();
+        assert_eq!(
+            value["popup"],
+            json!({"filter":{"title":"kitt-popup"},"options":{"margin":6}})
+        );
+        assert_eq!(value["icon"], "/i/light.svg");
+        assert_eq!(value["tooltip"], view.tooltip());
+    }
+}

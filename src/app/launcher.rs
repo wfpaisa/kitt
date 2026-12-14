@@ -78,6 +78,10 @@ fn status_in(base: &Path, exec: &Path) -> LauncherStatus {
     let Ok(contents) = fs::read_to_string(desktop_path(base)) else {
         return LauncherStatus::NotInstalled;
     };
+    // kitt: la identidad oculta del portal no es un lanzador instalado.
+    if contents.lines().any(|line| line == "X-Kitt-Identity=true") {
+        return LauncherStatus::NotInstalled;
+    }
     let expected = exec_value(exec);
     let exec_ok = contents
         .lines()
@@ -186,6 +190,16 @@ StartupWMClass={APP_ID}
             )
         );
         assert!(desktop_entry(Path::new("/opt/plane")).contains("\nExec=/opt/plane\n"));
+    }
+
+    #[test]
+    fn identidad_del_portal_no_es_un_lanzador() -> io::Result<()> {
+        let base = tempfile::tempdir()?;
+        let exec = Path::new("/opt/kitt");
+        let file = install_in(base.path(), exec)?;
+        fs::write(file, "NoDisplay=true\nX-Kitt-Identity=true\n")?;
+        assert_eq!(status_in(base.path(), exec), LauncherStatus::NotInstalled);
+        Ok(())
     }
 
     #[test]

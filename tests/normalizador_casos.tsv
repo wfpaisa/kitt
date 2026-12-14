@@ -1,0 +1,123 @@
+# entrada	salida esperada	nota (escapes: \n, \r, \t, \\)
+0	cero	
+1	uno	
+15	quince	
+21	veintiuno	
+100	cien	
+101	ciento uno	
+1.000	mil	
+1.000.000	un millón	
+2.500.000	dos millones quinientos mil	
+1.250.000	un millón doscientos cincuenta mil	
+1.000.000.000.000	un billón	
+99999999999999999999	noventa y nueve trillones novecientos noventa y nueve mil novecientos noventa y nueve billones novecientos noventa y nueve mil novecientos noventa y nueve millones novecientos noventa y nueve mil novecientos noventa y nueve	
+23,5	veintitrés coma cinco	
+9,05	nueve coma cero cinco	
+1,00	uno coma cero cero	
+-42	menos cuarenta y dos	
+-0,05	menos cero coma cero cinco	
+$12.500	doce mil quinientos pesos	
+$1.250.000 dólares	un millón doscientos cincuenta mil dólares	
+USD 21	veintiuno dólares	
+US$500	quinientos dólares	
+20 EUR	veinte euros	
+20 €	veinte euros	
+COP 500	quinientos pesos	
+MXN 30	treinta pesos	
+10:30	diez y media	
+3:45 p. m.	tres y cuarenta y cinco de la tarde	
+07:30	siete y media	
+1:00 am	una de la mañana	
+12:15 pm	doce y cuarto de la tarde	
+8:05 p.m.	ocho y cinco de la noche	
+3/4	tres de cuatro	
+15/03/2026	quince de marzo de dos mil veintiséis	
+10-20	diez a veinte	
+24/7	veinticuatro siete	
+½ ⅓ ⅔ ¼ ¾ ⅛	un medio un tercio dos tercios un cuarto tres cuartos un octavo	
+info@ejemplo.com	info arroba ejemplo punto com	
+nombre_apellido@ejemplo.co	nombre guion bajo apellido arroba ejemplo punto co	
+https://www.ejemplo.com.co/ruta/larga?x=1	ejemplo punto com punto ce o barra ruta barra larga	
+ejemplo.com	ejemplo punto com	
+www.ejemplo.org	ejemplo punto org	
+https://ejemplo.com/a/b/c	ejemplo punto com	
+@usuario #MiTema	arroba usuario numeral Mi Tema	
+Dr. Martínez y Dra. Ruiz	doctor Martínez y doctora Ruiz	
+Sr. Sra. Srta. Ud. Uds.	señor señora señorita usted ustedes	
+etc. aprox. núm. pág. Av. Cra.	etcétera aproximadamente número página avenida carrera	
+N.º 5	número cinco	
+2,5 kg	dos coma cinco kilos	
+1,80 m	uno coma ochenta metros	
+-3 °C	menos tres grados	
+23,5 %	veintitrés coma cinco por ciento	
+90 km/h	noventa kilómetros por hora	
+5 GB y 2 ml	cinco gigas y dos mililitros	
+3 m² y 4 cm³	tres metros cuadrados y cuatro centímetros cúbicos	
+1.er lugar	primer lugar	
+3.er lugar	tercer lugar	
+3.º lugar	tercero lugar	
+21º	vigésimo primero	
+11º	décimoprimero	
+12º	décimosegundo	
+13º	décimo tercero	
+19º	décimo noveno	
+100º	centésimo	
+2000º	dosmilésimo	
+21000º	veintiunomilésimo	
+1000000º	millonésimo	
+2.ª posición	segunda posición	Mejora: conservar ª hasta convertir el ordinal femenino.
+siglo XXI	siglo veintiuno	
+Felipe II	Felipe segundo	
+capítulo IV	capítulo cuatro	
+OMS y NASA	o eme ese y Nasa	
+AV-204	a uve doscientos cuatro	
+ONU OTAN IVA	Onu Otan Iva	
+601 555 1234	seiscientos uno, quinientos cincuenta y cinco, mil doscientos treinta y cuatro	
+011 022 033	cero uno uno, cero dos dos, cero tres tres	
+[texto](https://ejemplo.com)	texto	
+# Título	Título	
+**negrita** _cursiva_ `código`	negrita cursiva código	
+- elemento	elemento	
+Hola 😊 mundo ©®™	Hola mundo	
+2 × 3 ≠ 8	dos por tres distinto de ocho	
+5 ± 2	cinco más o menos dos	
+a → b	a, b	
+A & B + C = D	A y B más C igual a D	
+«Hola» — dijo…	"Hola", dijo...	
+¡¡¡Hola!!!	¡Hola!	
+Texto (aclaración).	Texto, aclaración,.	
+GRITOS y UNICEF	gritos y UNICEF	
+		
+😊😊		
+primera línea\nsegunda línea	primera línea. segunda línea.	
+El 15 de marzo de 2026, a las 3:45 p. m., el Dr.	El quince de marzo de dos mil veintiséis, a las tres y cuarenta y cinco de la tarde, el doctor	
+Martínez anunció que la empresa ganó $1.250.000 dólares, un 23,5 % más que en 2025.	Martínez anunció que la empresa ganó un millón doscientos cincuenta mil dólares, un veintitrés coma cinco por ciento más que en dos mil veinticinco.	
+¿Increíble, no?	¿Increíble, no?	
+¡Claro que sí!	¡Claro que sí!	
+El vuelo AV-204 sale de Bogotá a las 07:30 y llega a Madrid tras 10 horas y 20 minutos.	El vuelo a uve doscientos cuatro sale de Bogotá a las siete y media y llega a Madrid tras diez horas y veinte minutos.	
+La temperatura bajó a -3 °C y el kilo de café subió a 18.900 pesos.	La temperatura bajó a menos tres grados y el kilo de café subió a dieciocho mil novecientos pesos.	
+Llama al 601 555 1234 o escribe a info@ejemplo.com.	Llama al seiscientos uno, quinientos cincuenta y cinco, mil doscientos treinta y cuatro o escribe a info arroba ejemplo punto com.	
+Según la OMS y la NASA, el siglo XXI será decisivo; Felipe II reinó en el siglo XVI.	Según la o eme ese y la Nasa, el siglo veintiuno será decisivo; Felipe segundo reinó en el siglo dieciséis.	
+Ella quedó en 1.er lugar y él en el 3.º, con una puntuación de 9,8 sobre 10.	Ella quedó en primer lugar y él en el tercero, con una puntuación de nueve coma ocho sobre diez.	
+El paquete pesa 2,5 kg y mide 1,80 m.	El paquete pesa dos coma cinco kilos y mide uno coma ochenta metros.	
+"Yo no sé", susurró ella... y luego gritó: ¡basta ya!	"Yo no sé", susurró ella... y luego gritó: ¡basta ya!	
+Pasos:\n1. Abrir la app.\n2) Darle click.	Pasos: uno. Abrir la app. dos. Darle click.	viñetas numeradas
+- uno\n- dos	uno. dos.	viñetas sin número
+$5 M	cinco millones de pesos	
+$5MM	cinco millones de pesos	
+$1 M	un millón de pesos	
+$21 millones	veintiún millones de pesos	
+$2,5 M	dos coma cinco millones de pesos	
+US$3 M	tres millones de dólares	
+ahora lo que se debe es $500.000, y $ $5 M	ahora lo que se debe es quinientos mil pesos, y cinco millones de pesos	
+pagué 5 $	pagué cinco pesos	
+Pulsa Ctrl+Alt+L para leer.	Pulsa control más alt más ele para leer.
+Ctrl + Shift + T reabre la pestaña	control más shift más te reabre la pestaña
+Cierra con Alt+F4	Cierra con alt más efe cuatro
+Ctrl+C y Ctrl+V	control más ce y control más uve
+⌘+K	comando más ka
+2+2=4	dos más dos igual a cuatro
+# Compras\n1. Comprar pan\n2. Llamar a mamá\n\n## Notas\nTodo bien	Compras. uno. Comprar pan. dos. Llamar a mamá. Notas. Todo bien.
+Título\n\nContenido aquí	Título. Contenido aquí.
+hola\n​\n​\n2.\nesta es la prueba	hola. dos. esta es la prueba.
+una sola línea sin punto	una sola línea sin punto

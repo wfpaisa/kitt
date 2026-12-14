@@ -19,46 +19,121 @@ use shell::Shell;
 
 pub use crate::identity::APP_NAME;
 
+// kitt: el arranque del base conserva la ventana y la bandeja originales.
+#[allow(dead_code)]
 pub fn run() {
     gpui_platform::application()
         .with_assets(assets::Assets)
         .run(|cx| {
-            assets::load_fonts(cx);
-            text::init(cx);
-            input::init(cx);
-            toast::init(cx);
-            let prefs = prefs::Prefs::load();
-            crate::i18n::set(prefs.lang);
-            let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
-            let blur = allow_blur && prefs.blur;
-            Theme::init(
-                cx,
-                prefs.appearance,
-                prefs.accent,
-                prefs.custom_rgb(),
-                blur,
-                prefs.scale,
-                crate::theme::resolve_font(cx, &prefs.font),
-            );
-            Theme::set_typography(cx, prefs.typography);
+            init(cx);
             cx.on_window_closed(|cx, _| cx.quit()).detach();
-
-            let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
-            let options = WindowOptions {
-                window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(880.), px(560.))),
-                window_decorations: Some(WindowDecorations::Client),
-                titlebar: None,
-                app_id: Some(crate::identity::APP_ID.into()),
-                window_background: background(blur),
-                ..Default::default()
-            };
-            cx.open_window(options, move |window, cx| {
-                window.set_window_title(env!("CARGO_PKG_NAME"));
-                cx.new(|cx| Shell::new(prefs, allow_blur, window, cx))
-            })
-            .detach_and_log_err(cx);
+            open_main_window(cx);
             tray::start(cx);
+        });
+}
+
+// kitt: inicialización común incluso sin ventanas.
+fn init(cx: &mut App) {
+    assets::load_fonts(cx);
+    text::init(cx);
+    input::init(cx);
+    toast::init(cx);
+    let prefs = prefs::Prefs::load();
+    crate::i18n::set(prefs.lang);
+    let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
+    let blur = allow_blur && prefs.blur;
+    Theme::init(
+        cx,
+        prefs.appearance,
+        prefs.accent,
+        prefs.custom_rgb(),
+        blur,
+        prefs.scale,
+        crate::theme::resolve_font(cx, &prefs.font),
+    );
+    Theme::set_typography(cx, prefs.typography);
+}
+
+// kitt: un handle cerrado deja de admitir actualizaciones y se reemplaza al reabrir.
+#[derive(Clone, Copy)]
+enum MainWindow {
+    Opening,
+    Open(WindowHandle<Shell>),
+    Closed,
+}
+impl Global for MainWindow {}
+pub fn open_main_window(cx: &mut App) {
+    match cx.try_global::<MainWindow>().copied() {
+        Some(MainWindow::Opening) => return,
+        Some(MainWindow::Open(handle))
+            if handle
+                .update(cx, |_, window, _| window.activate_window())
+                .is_ok() =>
+        {
+            return;
+        }
+        _ => {}
+    }
+    cx.set_global(MainWindow::Opening);
+    let prefs = prefs::Prefs::load();
+    let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
+    let blur = allow_blur && prefs.blur;
+    let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        window_min_size: Some(size(px(880.), px(560.))),
+        window_decorations: Some(WindowDecorations::Client),
+        titlebar: None,
+        app_id: Some(crate::identity::APP_ID.into()),
+        window_background: background(blur),
+        ..Default::default()
+    };
+    let pending = cx.open_window(options, move |window, cx| {
+        window.set_window_title(env!("CARGO_PKG_NAME"));
+        cx.new(|cx| Shell::new(prefs, allow_blur, window, cx))
+    });
+    cx.spawn(async move |cx| {
+        let state = match pending.await {
+            Ok(handle) => MainWindow::Open(handle),
+            Err(error) => {
+                tracing::error!(%error,"No se pudo abrir la ventana");
+                MainWindow::Closed
+            }
+        };
+        cx.update(|cx| cx.set_global(state));
+    })
+    .detach();
+}
+
+// kitt: el servicio controla la salida aunque se cierre la última ventana.
+pub fn run_kitt(
+    events: async_channel::Receiver<crate::kitt::bridge::UiEvent>,
+    shared: crate::kitt::settings::Shared,
+    tray: tokio::sync::mpsc::Sender<crate::kitt::tray::Action>,
+    hud: tokio::sync::mpsc::Sender<crate::hud::HudAction>,
+) {
+    use crate::kitt::bridge::UiEvent;
+    gpui_platform::application()
+        .with_assets(assets::Assets)
+        .with_quit_mode(QuitMode::Explicit)
+        .run(move |cx| {
+            init(cx);
+            cx.spawn(async move |cx| {
+                let _controls = (shared, tray, hud);
+                while let Ok(event) = events.recv().await {
+                    if matches!(event, UiEvent::Quit) {
+                        break;
+                    }
+                    cx.update(|cx| match event {
+                        UiEvent::OpenWindow | UiEvent::OpenVoices => open_main_window(cx),
+                        UiEvent::Refresh => cx.refresh_windows(),
+                        _ => {}
+                    });
+                }
+                // Si el canal se llenó al salir, también se cierra al perder el último emisor.
+                cx.update(|cx| cx.quit());
+            })
+            .detach();
         });
 }
 

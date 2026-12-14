@@ -63,17 +63,14 @@ mod tests {
         let pixels = image.as_bytes(0).expect("Falta el cuadro del SVG");
         // GPUI entrega los canales en orden BGRA.
         let (colors, _) = pixels.as_chunks::<4>();
-        assert!(colors.contains(&[255, 255, 255, 255]));
+        // kitt: el ícono combina un escáner rojo, fondo oscuro y esquinas transparentes.
         assert!(
             colors
                 .iter()
-                .any(|p| p[0] > 240 && p[2] < 50 && p[3] == 255)
+                .any(|p| p[2] > 220 && p[1] < 90 && p[3] == 255)
         );
-        assert!(
-            colors
-                .iter()
-                .any(|p| p[0] < 230 && p[1] < 100 && p[2] < 20 && p[3] == 255)
-        );
+        assert!(colors.iter().any(|p| p[0] < 60 && p[2] < 60 && p[3] == 255));
+        assert!(colors.iter().any(|p| p[3] == 0));
         Ok(())
     }
 }

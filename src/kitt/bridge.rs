@@ -1,0 +1,60 @@
+use super::settings::{IndicatorColor, IndicatorPosition, IndicatorSize, IndicatorStyle};
+use crate::{hud::HudEvent, widget::model::View};
+
+pub enum UiEvent {
+    OpenWindow,
+    OpenVoices,
+    Refresh,
+    ClearSample,
+    PlaybackStatus(u8),
+    HistoryError(String),
+    PopupToggle,
+    PopupView(View),
+    Hud(HudEvent),
+    ConfigureHud(
+        IndicatorStyle,
+        IndicatorColor,
+        IndicatorSize,
+        IndicatorPosition,
+    ),
+    Quit,
+}
+
+#[derive(Clone)]
+pub struct UiHandle(async_channel::Sender<UiEvent>);
+impl UiHandle {
+    pub fn channel() -> (Self, async_channel::Receiver<UiEvent>) {
+        let (tx, rx) = async_channel::bounded(128);
+        (Self(tx), rx)
+    }
+    pub fn send(&self, event: UiEvent) {
+        let _ = self.0.try_send(event);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn puente_no_bloquea_con_cola_llena_o_cerrada() {
+        let (tx, rx) = async_channel::bounded(1);
+        let ui = UiHandle(tx);
+        ui.send(UiEvent::OpenWindow);
+        ui.send(UiEvent::Refresh);
+        assert!(matches!(rx.try_recv(), Ok(UiEvent::OpenWindow)));
+        assert!(rx.is_empty());
+        rx.close();
+        ui.send(UiEvent::Quit);
+    }
+
+    #[test]
+    fn desactivar_hud_afecta_a_todas_las_copias() {
+        let (ui, rx) = UiHandle::channel();
+        let hud = crate::hud::HudSender::new(ui);
+        hud.send(HudEvent::Started);
+        assert!(matches!(rx.try_recv(), Ok(UiEvent::Hud(HudEvent::Started))));
+        hud.clone().disable();
+        hud.send(HudEvent::Ended);
+        assert!(rx.is_empty());
+    }
+}

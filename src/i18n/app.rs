@@ -5,8 +5,8 @@
 //! Cada idioma debe tener las mismas claves que `ES`: lo comprueba
 //! `translations_are_complete`.
 
-pub const ES: &[(&str, &str)] = &[("app.comment", "Base de aplicación de escritorio con GPUI")];
-pub const EN: &[(&str, &str)] = &[("app.comment", "Desktop application starter with GPUI")];
-pub const ZH: &[(&str, &str)] = &[("app.comment", "基于 GPUI 的桌面应用模板")];
-pub const HI: &[(&str, &str)] = &[("app.comment", "GPUI के साथ डेस्कटॉप ऐप का आधार")];
-pub const FR: &[(&str, &str)] = &[("app.comment", "Base d’application de bureau avec GPUI")];
+pub const ES: &[(&str, &str)] = &[("app.comment", "Lee en voz alta el texto seleccionado")];
+pub const EN: &[(&str, &str)] = &[("app.comment", "Reads selected text aloud")];
+pub const ZH: &[(&str, &str)] = &[("app.comment", "朗读所选文本")];
+pub const HI: &[(&str, &str)] = &[("app.comment", "चुने हुए पाठ को ज़ोर से पढ़ता है")];
+pub const FR: &[(&str, &str)] = &[("app.comment", "Lit le texte sélectionné à voix haute")];
