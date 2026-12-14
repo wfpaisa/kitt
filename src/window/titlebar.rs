@@ -3,8 +3,8 @@
 use crate::{
     theme::*,
     ui::{
+        Icon,
         button::{caption_button, icon_button},
-        close_glyph, icon, icons,
     },
 };
 use gpui::{prelude::*, *};
@@ -24,64 +24,64 @@ pub fn titlebar(
     let theme = cx.theme();
     let t = theme.tokens;
     let theme_glyph = if theme.is_light() {
-        icons::MOON
+        Icon::Moon
     } else {
-        icons::SUN
+        Icon::Sun
     };
     let zoom_glyph = if window.is_maximized() {
-        icons::CORNERS_IN
+        Icon::Restore
     } else {
-        icons::SQUARE
+        Icon::Square
     };
     div()
         .flex()
         .items_center()
-        .gap(px(10.))
-        .h(px(TOPBAR))
+        .gap(u(10.))
+        .h(u(TOPBAR))
         .flex_none()
-        .pl(px(20.))
+        .pl(u(20.))
         // Como el headerbar de GNOME: 6 px entre los botones y el borde.
-        .pr(px(CAPTION_EDGE))
+        .pr(u(CAPTION_EDGE))
         .child(
             drag_area(drag)
                 .child(
                     div()
-                        .text_size(px(FONT_LG))
-                        .line_height(px(22.))
+                        .text_size(u(FONT_LG))
+                        .line_height(u(22.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title),
                 )
                 .when_some(subtitle, |d, subtitle| {
                     d.child(
                         div()
-                            .text_size(px(FONT_SM))
+                            .text_size(u(FONT_SM))
                             .text_color(t.text_dim)
                             .child(subtitle),
                     )
                 }),
         )
         .child(
-            icon_button("theme", icon(theme_glyph, ICON), cx).on_click(|_, window, cx| {
+            icon_button("theme", theme_glyph, cx).on_click(|_, window, cx| {
                 Theme::toggle(cx);
                 window.refresh();
             }),
         )
-        .child(div().w(px(1.)).h(px(20.)).bg(t.border_strong).ml(px(3.)))
+        .child(div().w(u(1.)).h(u(20.)).bg(t.border_strong).ml(u(3.)))
         // Los botones van pegados: el espacio entre círculos lo da su área de clic.
         .child(
             div()
                 .flex()
                 .items_center()
                 .child(
-                    caption_button("minimize", icon(icons::MINUS, CAPTION_ICON), false, cx)
+                    caption_button("minimize", Icon::Minus, false, cx)
                         .on_click(|_, window, _| window.minimize_window()),
                 )
                 .child(
-                    caption_button("zoom", icon(zoom_glyph, CAPTION_ICON), false, cx)
+                    caption_button("zoom", zoom_glyph, false, cx)
                         .on_click(|_, window, _| window.zoom_window()),
                 )
                 .child(
-                    caption_button("close", close_glyph(CAPTION_ICON), true, cx)
+                    caption_button("close", Icon::Close, true, cx)
                         .on_click(|_, window, _| window.remove_window()),
                 ),
         )

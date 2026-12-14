@@ -4,7 +4,9 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+unicode-segmentation = "1"
 gpui = "0.3"
 gpui_platform = { version = "0.3", features = ["wayland", "x11"] }
 # Lápiz de tableta en Wayland (tablet-v2): GPUI no lo implementa y GNOME no lo
@@ -16,6 +18,11 @@ wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client", "staging"] }
 
 [workspace]
+# En dev (`cargo run`) las dependencias van optimizadas y el código propio no:
+# se recompila rápido al editar y GPUI sigue fluido.
+[profile.dev.package."*"]
+opt-level = 2
+
 [profile.release]
 opt-level = 3
 lto = "thin"

@@ -38,13 +38,6 @@ impl Active {
 }
 
 impl TextSelection {
-    /// True si hay texto seleccionado (no solo un clic sin arrastre).
-    pub fn has_selection(cx: &App) -> bool {
-        cx.global::<Self>()
-            .active
-            .as_ref()
-            .is_some_and(|a| !a.range().is_empty())
-    }
     fn selected_text(&self) -> Option<String> {
         let range = self.active.as_ref()?.range();
         let text = self.layout.borrow().as_ref()?.text();

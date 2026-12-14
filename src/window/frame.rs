@@ -3,15 +3,55 @@
 use crate::theme::*;
 use gpui::{prelude::*, *};
 
+/// Bordes de la ventana pegados a la pantalla (en mosaico o maximizada).
+fn panel_edges(window: &Window) -> Tiling {
+    let zoom = window.is_maximized() || window.is_fullscreen();
+    match window.window_decorations() {
+        Decorations::Client { tiling } if !zoom => tiling,
+        _ => Tiling::tiled(),
+    }
+}
+
+/// Zona visible de la ventana: el viewport sin el margen de la sombra.
+pub struct PanelArea {
+    pub bounds: Bounds<Pixels>,
+    pub corners: Corners<Pixels>,
+}
+
+/// Lo que ocupa el panel dentro del viewport. Las capas que tapan la ventana
+/// (el fondo de un diálogo) usan esto para no pintar sobre la sombra.
+pub fn panel_area(window: &Window) -> PanelArea {
+    let edges = panel_edges(window);
+    let inset = |touch| px(if touch { 0. } else { WINDOW_SHADOW });
+    let (l, r, u, b) = (
+        inset(edges.left),
+        inset(edges.right),
+        inset(edges.top),
+        inset(edges.bottom),
+    );
+    let size = window.viewport_size();
+    let radius = |touch| px(if touch { 0. } else { WINDOW_RADIUS });
+    PanelArea {
+        bounds: Bounds::new(
+            point(l, u),
+            gpui::size(size.width - l - r, size.height - u - b),
+        ),
+        corners: Corners {
+            top_left: radius(edges.left || edges.top),
+            top_right: radius(edges.right || edges.top),
+            bottom_left: radius(edges.left || edges.bottom),
+            bottom_right: radius(edges.right || edges.bottom),
+        },
+    }
+}
+
 /// Envuelve barra lateral y contenido en el marco. En mosaico o maximizada
 /// quita sombra y esquinas en los bordes que tocan la pantalla.
 pub fn frame(window: &mut Window, sidebar: Div, main: Div, cx: &App) -> Div {
     let t = cx.theme().tokens;
     let zoom = window.is_maximized() || window.is_fullscreen();
-    let edges = match window.window_decorations() {
-        Decorations::Client { tiling } if !zoom => tiling,
-        _ => Tiling::tiled(),
-    };
+    let edges = panel_edges(window);
+    let corners = panel_area(window).corners;
     let inset = |touch| if touch { 0. } else { WINDOW_SHADOW };
     let (l, r, u, b) = (
         inset(edges.left),
@@ -20,13 +60,6 @@ pub fn frame(window: &mut Window, sidebar: Div, main: Div, cx: &App) -> Div {
         inset(edges.bottom),
     );
     window.set_client_inset(px(if zoom { 0. } else { WINDOW_SHADOW }));
-    let radius = |touch| px(if touch { 0. } else { WINDOW_RADIUS });
-    let corners = Corners {
-        top_left: radius(edges.left || edges.top),
-        top_right: radius(edges.right || edges.top),
-        bottom_left: radius(edges.left || edges.bottom),
-        bottom_right: radius(edges.right || edges.bottom),
-    };
     window.set_client_corner_radii(corners);
     let panel = div()
         .size_full()

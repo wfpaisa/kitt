@@ -2,7 +2,6 @@
 
 pub const FONT_UI: &str = "Inter 18pt";
 pub const FONT_MONO: &str = "IBM Plex Mono";
-pub const FONT_ICONS: &str = "Hugeicons Stroke Rounded";
 
 pub const WINDOW_SHADOW: f32 = 14.0;
 pub const WINDOW_RADIUS: f32 = 12.0;
@@ -22,8 +21,13 @@ pub const FONT_LG: f32 = 18.0;
 
 pub const CONTROL: f32 = 30.0;
 pub const ICON: f32 = 16.0;
-pub const SIDEBAR: f32 = 232.0;
-pub const NAV_ITEM: f32 = 36.0;
+pub const SIDEBAR: f32 = 264.0;
+/// Barra lateral plegada: solo íconos.
+pub const SIDEBAR_RAIL: f32 = 72.0;
+pub const NAV_ITEM: f32 = 40.0;
+pub const ICON_NAV: f32 = 18.0;
+pub const SEARCH_FIELD: f32 = 40.0;
+pub const AVATAR: f32 = 26.0;
 /// Alto de la barra de título, igual al headerbar de GNOME.
 pub const TOPBAR: f32 = 47.0;
 /// Botones de la ventana, con las medidas de libadwaita: círculo de 24 px dentro
@@ -32,5 +36,13 @@ pub const CAPTION_DOT: f32 = 24.0;
 pub const CAPTION_HIT: f32 = 34.0;
 pub const CAPTION_EDGE: f32 = 6.0;
 pub const CAPTION_ICON: f32 = 12.0;
-pub const TABLE_HEADER: f32 = 34.0;
-pub const LOGO: f32 = 28.0;
+
+/// Tamaño base del rem. Todas las medidas de la interfaz se escriben con `u()` en
+/// píxeles de diseño (a escala 100 %) y GPUI las multiplica por el rem de la
+/// ventana, que Shell fija según el zoom elegido.
+pub const REM: f32 = 16.0;
+
+/// Medida que sigue al zoom de la interfaz: `u(38.)` mide 38 px al 100 %.
+pub fn u(v: f32) -> gpui::Rems {
+    gpui::rems(v / REM)
+}

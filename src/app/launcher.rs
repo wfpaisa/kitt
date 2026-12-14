@@ -1,0 +1,200 @@
+//! Lanzador del usuario en el directorio de datos XDG.
+use super::assets::APP_ICON_BYTES;
+use std::{
+    env, fs, io,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LauncherStatus {
+    NotInstalled,
+    Installed { exec_ok: bool },
+}
+
+fn data_home() -> io::Result<PathBuf> {
+    env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| env::home_dir().map(|home| home.join(".local/share")))
+        .ok_or_else(|| io::Error::other("No se encontró la carpeta de datos del usuario."))
+}
+
+fn desktop_path(base: &Path) -> PathBuf {
+    base.join("applications/plane-rust-base.desktop")
+}
+
+fn icon_path(base: &Path) -> PathBuf {
+    base.join("icons/hicolor/scalable/apps/plane-rust-base.svg")
+}
+
+pub fn path() -> io::Result<PathBuf> {
+    data_home().map(|base| desktop_path(&base))
+}
+
+fn exec_value(exec: &Path) -> String {
+    // En Exec, %% representa un porcentaje literal.
+    let path = exec.to_string_lossy().replace('%', "%%");
+    if !path.contains([
+        ' ', '\t', '"', '\'', '\\', '>', '<', '~', '|', '&', ';', '$', '*', '?', '#', '(', ')', '`',
+    ]) {
+        return path;
+    }
+    let mut quoted = String::from("\"");
+    for c in path.chars() {
+        // El lector del archivo procesa los escapes antes de analizar Exec.
+        match c {
+            '\\' => quoted.push_str(r"\\\\"),
+            '"' | '$' | '`' => {
+                quoted.push_str(r"\\");
+                quoted.push(c);
+            }
+            _ => quoted.push(c),
+        }
+    }
+    quoted.push('"');
+    quoted
+}
+
+fn desktop_entry(exec: &Path) -> String {
+    let exec = exec_value(exec);
+    format!(
+        "[Desktop Entry]\n\
+Type=Application\n\
+Name=Plane base\n\
+Comment=Base de aplicación de escritorio con GPUI\n\
+Exec={exec}\n\
+Icon=plane-rust-base\n\
+Terminal=false\n\
+Categories=Utility;Development;\n\
+StartupWMClass=plane-rust-base\n"
+    )
+}
+
+fn status_in(base: &Path, exec: &Path) -> LauncherStatus {
+    // Si no se puede leer, Instalar permitirá reintentar y mostrará el error.
+    let Ok(contents) = fs::read_to_string(desktop_path(base)) else {
+        return LauncherStatus::NotInstalled;
+    };
+    let expected = exec_value(exec);
+    let exec_ok = contents
+        .lines()
+        .find_map(|line| line.strip_prefix("Exec="))
+        .is_some_and(|value| value == expected || value == format!("\"{expected}\""));
+    LauncherStatus::Installed { exec_ok }
+}
+
+pub fn status() -> LauncherStatus {
+    match (data_home(), env::current_exe()) {
+        (Ok(base), Ok(exec)) => status_in(&base, &exec),
+        // Al instalar se informa si falta alguna de las rutas.
+        _ => LauncherStatus::NotInstalled,
+    }
+}
+
+fn install_in(base: &Path, exec: &Path) -> io::Result<PathBuf> {
+    if exec.to_str().is_none_or(|s| s.contains(['\n', '\r'])) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Ruta de ejecutable no válida para el lanzador.",
+        ));
+    }
+    let desktop = desktop_path(base);
+    let icon = icon_path(base);
+    for (path, bytes) in [
+        (&icon, APP_ICON_BYTES),
+        (&desktop, desktop_entry(exec).as_bytes()),
+    ] {
+        if let Some(dir) = path.parent() {
+            fs::create_dir_all(dir)?;
+        }
+        fs::write(path, bytes)?;
+    }
+    Ok(desktop)
+}
+
+pub fn install() -> io::Result<PathBuf> {
+    let base = data_home()?;
+    let desktop = install_in(&base, &env::current_exe()?)?;
+    // La base de datos es opcional y el escritorio puede regenerarla.
+    let _ = Command::new("update-desktop-database")
+        .arg(base.join("applications"))
+        .status();
+    Ok(desktop)
+}
+
+fn uninstall_in(base: &Path) -> io::Result<()> {
+    for path in [desktop_path(base), icon_path(base)] {
+        match fs::remove_file(path) {
+            Ok(()) => (),
+            // También permite quitar una instalación incompleta.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => (),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
+}
+
+pub fn uninstall() -> io::Result<()> {
+    uninstall_in(&data_home()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        APP_ICON_BYTES, LauncherStatus, desktop_entry, icon_path, install_in, status_in,
+        uninstall_in,
+    };
+    use std::{env, fs, io, path::Path};
+
+    #[test]
+    fn desktop_entry_quotes_paths() {
+        let entry = desktop_entry(Path::new("/opt/Plane base/plane"));
+        assert_eq!(
+            entry,
+            "[Desktop Entry]
+Type=Application
+Name=Plane base
+Comment=Base de aplicación de escritorio con GPUI
+Exec=\"/opt/Plane base/plane\"
+Icon=plane-rust-base
+Terminal=false
+Categories=Utility;Development;
+StartupWMClass=plane-rust-base
+"
+        );
+        assert!(desktop_entry(Path::new("/opt/plane")).contains("\nExec=/opt/plane\n"));
+    }
+
+    #[test]
+    fn install_update_uninstall() -> io::Result<()> {
+        let base = env::temp_dir().join(format!("plane-launcher-{}", std::process::id()));
+        fs::create_dir(&base)?;
+        let exec = Path::new("/opt/Plane base/plane");
+        let moved = Path::new("/opt/plane");
+        assert_eq!(status_in(&base, exec), LauncherStatus::NotInstalled);
+        let file = install_in(&base, exec)?;
+        assert_eq!(file, base.join("applications/plane-rust-base.desktop"));
+        assert_eq!(fs::read_to_string(&file)?, desktop_entry(exec));
+        assert_eq!(
+            fs::read(base.join("icons/hicolor/scalable/apps/plane-rust-base.svg"))?,
+            APP_ICON_BYTES
+        );
+        assert_eq!(
+            status_in(&base, exec),
+            LauncherStatus::Installed { exec_ok: true }
+        );
+        assert_eq!(
+            status_in(&base, moved),
+            LauncherStatus::Installed { exec_ok: false }
+        );
+        install_in(&base, moved)?;
+        assert_eq!(
+            status_in(&base, moved),
+            LauncherStatus::Installed { exec_ok: true }
+        );
+        uninstall_in(&base)?;
+        assert!(!file.try_exists()? && !icon_path(&base).try_exists()?);
+        fs::remove_dir_all(base)
+    }
+}

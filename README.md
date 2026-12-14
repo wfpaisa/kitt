@@ -1,25 +1,62 @@
 # plane-rust-base
 
-Proyecto base en Rust con [GPUI](https://crates.io/crates/gpui) (el framework de Zed)
-con tema oscuro y claro, barra lateral, barra de título
-propia con bordes para redimensionar, y blur de GNOME detrás de la ventana.
+Base de escritorio en Rust con [GPUI 0.3](https://crates.io/crates/gpui),
+barra lateral plegable, barra de título propia y ventanas redimensionables.
+La primera vez se abre **Componentes**, una galería interactiva de controles,
+formularios, diálogos y avisos. En esa página, `Ctrl+K` enfoca el buscador de
+pedidos. En **Ajustes** puedes personalizar la ventana e instalar el lanzador.
 
-Por qué GPUI y cómo rindió frente a egui y Dioxus: [docs/benchmark](docs/benchmark/README.md).
+## Compilar y ejecutar
 
-## Correr
-
-Necesita Rust 1.100.1 (lo fija `rust-toolchain.toml`).
+El proyecto fija Rust 1.100.1 en `rust-toolchain.toml`. Con las dependencias
+en la caché local, compila y verifica el proyecto desde la raíz.
 
 ```sh
-cargo build --release
-GPUI_DEVICE_ID=0x2c05 ./target/release/plane-rust-base
+cargo build --release --offline
+cargo clippy --release --offline --all-targets
+cargo test --release --offline
 ```
 
-| Variable | Efecto |
+Para abrir la aplicación desde una sesión gráfica, ejecuta
+`./target/release/plane-rust-base`.
+
+| Variable opcional | Efecto |
 |---|---|
-| `GPUI_DEVICE_ID=0x2c05` | Usa la RTX 5070 Ti. Sin ella, GPUI elige la Intel integrada que reporta GNOME. |
-| `PLANE_BLUR=0` | Fondo opaco, sin blur. El blur cuesta fps durante el scroll rápido. |
-| `BENCH_AUTOSCROLL=1` | Recorre la lista 10 s y deja la medición en `results/`. |
+| `GPUI_DEVICE_ID=0x2c05` | Selecciona la RTX 5070 Ti en el equipo de desarrollo. Sin la variable, GPUI elige la GPU. |
+| `PLANE_BLUR=0` | Fuerza el fondo opaco durante la sesión y deshabilita el interruptor de desenfoque. Conserva la preferencia guardada. |
+
+## Preferencias
+
+Los cambios de tema, acento y desenfoque se aplican al momento. La aplicación
+también recuerda la página activa, si la barra está plegada y qué grupos están
+abiertos. Guarda los cambios mediante un archivo temporal y un cambio de nombre
+en la misma carpeta.
+
+La ruta es `$XDG_CONFIG_HOME/plane-rust-base/prefs.json`. Si la variable no
+contiene una ruta absoluta, se usa `~/.config/plane-rust-base/prefs.json`.
+Puedes copiar la ruta desde **Ajustes → Preferencias**.
+
+Si falta el archivo o está dañado, la aplicación arranca con tema oscuro,
+acento azul, desenfoque activo, barra desplegada, grupo Datos abierto y la
+página Componentes. **Restablecer** pide confirmación antes de aplicar y guardar
+esos valores. El lanzador se conserva.
+
+## Lanzador de escritorio
+
+En **Ajustes → Integración con el escritorio**, pulsa **Instalar** para añadir
+Plane base al menú de aplicaciones del usuario. El lanzador apunta a la ruta
+absoluta del ejecutable en uso. Si cambias el binario de sitio, abre la aplicación
+desde su nueva ubicación y pulsa **Actualizar**.
+
+Se crean dos archivos bajo `$XDG_DATA_HOME` o, en su defecto, `~/.local/share`.
+
+- `applications/plane-rust-base.desktop`
+- `icons/hicolor/scalable/apps/plane-rust-base.svg`
+
+**Quitar** elimina ambos archivos y conserva el ejecutable. Al instalar o
+actualizar, se intenta refrescar el menú con `update-desktop-database`.
+El identificador de la ventana y el nombre del lanzador comparten
+`plane-rust-base` para que GNOME los asocie.
 
 ## Tableta (Wacom)
 
@@ -43,52 +80,55 @@ su `xdg_toplevel`, y Mutter pide el serial del lápiz para empezar el arrastre.
 
 ## Estructura
 
-```
+```text
+assets/
+├── app-icon.svg         avión de papel en color
+├── fonts/               Inter e IBM Plex Mono con sus licencias
+└── icons/               SVG monocromos de HugeIcons
 src/
-├── main.rs              entrada: llama a app::run
-├── app/                 arranque y vista raíz
-│   ├── mod.rs           fuentes, tema, atajos y ventana principal
-│   ├── assets.rs        fuentes embebidas
-│   ├── shell.rs         Shell: marco, barra de título y página activa
-│   └── sidebar.rs       barra lateral: logo, navegación y panel de estado
-├── theme/               tema global, se lee con cx.theme()
-│   ├── mod.rs           Theme (claro/oscuro, blur) y el trait ActiveTheme
-│   ├── palette.rs       colores de cada tema
-│   └── metrics.rs       medidas, radios, tamaños de letra y familias
-├── ui/                  componentes que sirven en cualquier vista
-│   ├── button.rs        botón de ícono y botones redondos de la ventana
-│   ├── icon.rs          glifos de HugeIcons y cruz de cerrar dibujada
-│   ├── icons.rs         codepoints de HugeIcons
-│   └── text.rs          texto seleccionable y copiable con Ctrl+C
-├── input/
-│   └── tablet.rs        lápiz de tableta en Wayland (tablet-v2)
-├── window/              decoraciones propias de la ventana
-│   ├── frame.rs         sombra, esquinas y zonas para redimensionar
-│   └── titlebar.rs      zona de arrastre, cambio de tema y botones
-├── pages/               una carpeta o archivo por página
-│   ├── mod.rs           enum Page (nombre, ícono, subtítulo) y página vacía
-│   └── list/            página de ejemplo: tabla virtualizada de 10.000 filas
-│       ├── mod.rs       ListPage: estado y vista
-│       ├── table.rs     cabecera, filas y celdas
-│       └── data.rs      datos de prueba
-└── bench/               medición del scroll (BENCH_AUTOSCROLL=1)
-    ├── mod.rs           autoscroll y marca del primer cuadro
-    └── stats.rs         fps y percentiles en JSON
+├── main.rs              entrada de la aplicación
+├── app/
+│   ├── mod.rs           arranque, atajos y ventana principal
+│   ├── assets.rs        recursos embebidos
+│   ├── launcher.rs      instalación y estado del lanzador
+│   ├── nav.rs           secciones y grupos del menú
+│   ├── prefs.rs         preferencias en JSON
+│   ├── shell.rs         entidades de las páginas y avisos globales
+│   └── sidebar.rs       barra lateral
+├── pages/
+│   ├── mod.rs           Page y contenido provisional
+│   ├── components/      galería interactiva
+│   └── settings/        apariencia, escritorio y preferencias
+├── ui/                  controles reutilizables, íconos y texto copiable
+│   ├── input.rs         campo de texto y atajos en el contexto TextInput
+│   └── input/           composición, selección y dibujo de la línea
+├── theme/               tema global, paleta y medidas
+├── input/               tableta en Wayland
+└── window/              marco y barra de título
 ```
 
-Reglas de la base:
+### Agregar un ícono
 
-- Los colores salen de `cx.theme().tokens`; no hay colores fijos en las vistas.
-- Lo de `ui/` y `window/` no conoce a ninguna vista: recibe el contexto y devuelve elementos.
-- Cada página con estado propio es una entidad (`Entity<ListPage>`), y `Shell` solo decide cuál mostrar.
-- Para un texto copiable usa `ui::text::selectable(id, texto, cx)` con un id único en la ventana.
+Copia el SVG de `/home/projects/ia/icons/svg` a `assets/icons/` con su
+nombre original. En el bloque `icons!` de `src/ui/icon.rs`, añade una línea
+con la variante y el nombre sin extensión. Por ejemplo, la lupa se declara así.
+
+```rust
+Search => "search-01",
+```
+
+El macro genera la variante, la ruta y los bytes embebidos. Usa
+`icon(Icon::Search, 16., cx.theme().tokens.text_dim)` y asigna el color de
+hover con `group` y `group_hover`. Para el avión de papel se usa
+`img(APP_ICON)`, que conserva los colores del SVG.
 
 ### Agregar una página
 
-1. Suma la variante a `Page` en `src/pages/mod.rs` y completa `label`, `icon` y, si aplica, `subtitle` y `badge`.
-2. Crea su vista en `src/pages/` (una entidad si tiene estado).
-3. Muéstrala en el `match self.page` de `Shell::render` (`src/app/shell.rs`).
+1. Añade una variante a `Page` en `src/pages/mod.rs` y completa su nombre e ícono.
+2. Colócala en `SECTIONS` o `FOOTER` de `src/app/nav.rs`.
+3. Crea la vista en `src/pages/`. Si tiene estado, crea su entidad una vez en `Shell::new`.
+4. Añade el caso correspondiente a `match self.prefs.page` en `Shell::render`.
 
-`assets/fonts` trae Inter, IBM Plex Mono (SIL OFL 1.1, licencias incluidas) y un
-subconjunto de HugeIcons. `docs/referencia` guarda capturas y código usados como
-referencia visual.
+Mantén los controles compartidos en `src/ui/`, independientes de las páginas.
+Lee los colores con `cx.theme().tokens` y usa `ui::text::selectable` con un
+identificador único para los textos de solo lectura.

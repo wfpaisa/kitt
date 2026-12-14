@@ -1,0 +1,392 @@
+//! Campo de una línea adaptado del ejemplo input de GPUI 0.3.
+
+mod editing;
+mod line;
+
+use super::{Icon, icon};
+use crate::theme::{ActiveTheme, RADIUS_MD, u};
+use gpui::{prelude::*, *};
+use line::TextElement;
+use std::ops::Range;
+use unicode_segmentation::UnicodeSegmentation;
+
+actions!(
+    text_input,
+    [
+        Backspace,
+        Delete,
+        Left,
+        Right,
+        SelectLeft,
+        SelectRight,
+        SelectAll,
+        Home,
+        End,
+        Paste,
+        Cut,
+        Copy,
+    ]
+);
+
+pub fn init(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("backspace", Backspace, Some("TextInput")),
+        KeyBinding::new("delete", Delete, Some("TextInput")),
+        KeyBinding::new("left", Left, Some("TextInput")),
+        KeyBinding::new("right", Right, Some("TextInput")),
+        KeyBinding::new("shift-left", SelectLeft, Some("TextInput")),
+        KeyBinding::new("shift-right", SelectRight, Some("TextInput")),
+        KeyBinding::new("ctrl-a", SelectAll, Some("TextInput")),
+        KeyBinding::new("ctrl-v", Paste, Some("TextInput")),
+        KeyBinding::new("ctrl-c", Copy, Some("TextInput")),
+        KeyBinding::new("ctrl-x", Cut, Some("TextInput")),
+        KeyBinding::new("home", Home, Some("TextInput")),
+        KeyBinding::new("end", End, Some("TextInput")),
+    ]);
+}
+
+pub struct TextInput {
+    focus_handle: FocusHandle,
+    content: SharedString,
+    placeholder: SharedString,
+    selected_range: Range<usize>,
+    selection_reversed: bool,
+    marked_range: Option<Range<usize>>,
+    last_layout: Option<ShapedLine>,
+    last_bounds: Option<Bounds<Pixels>>,
+    is_selecting: bool,
+    disabled: bool,
+    error: bool,
+    glyph: Option<Icon>,
+    scroll: Pixels,
+}
+
+impl TextInput {
+    pub fn new(value: &'static str, placeholder: &'static str, cx: &mut Context<Self>) -> Self {
+        Self {
+            focus_handle: cx.focus_handle(),
+            content: value.into(),
+            placeholder: placeholder.into(),
+            selected_range: value.len()..value.len(),
+            selection_reversed: false,
+            marked_range: None,
+            last_layout: None,
+            last_bounds: None,
+            is_selecting: false,
+            disabled: false,
+            error: false,
+            glyph: None,
+            scroll: px(0.),
+        }
+    }
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.glyph = Some(icon);
+        self
+    }
+    pub fn disabled(mut self) -> Self {
+        self.disabled = true;
+        self
+    }
+    pub fn error(mut self) -> Self {
+        self.error = true;
+        self
+    }
+    pub fn value(&self) -> &str {
+        &self.content
+    }
+    fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_range.is_empty() {
+            self.move_to(
+                previous_boundary(&self.content, self.cursor_offset()),
+                window,
+                cx,
+            );
+        } else {
+            self.move_to(self.selected_range.start, window, cx)
+        }
+    }
+
+    fn right(&mut self, _: &Right, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_range.is_empty() {
+            self.move_to(
+                next_boundary(&self.content, self.selected_range.end),
+                window,
+                cx,
+            );
+        } else {
+            self.move_to(self.selected_range.end, window, cx)
+        }
+    }
+
+    fn select_left(&mut self, _: &SelectLeft, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(
+            previous_boundary(&self.content, self.cursor_offset()),
+            window,
+            cx,
+        );
+    }
+
+    fn select_right(&mut self, _: &SelectRight, window: &mut Window, cx: &mut Context<Self>) {
+        self.select_to(
+            next_boundary(&self.content, self.cursor_offset()),
+            window,
+            cx,
+        );
+    }
+
+    fn select_all(&mut self, _: &SelectAll, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(0, window, cx);
+        self.select_to(self.content.len(), window, cx)
+    }
+
+    fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(0, window, cx);
+    }
+
+    fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
+        self.move_to(self.content.len(), window, cx);
+    }
+
+    fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_range.is_empty() {
+            let prev = previous_boundary(&self.content, self.cursor_offset());
+            if self.cursor_offset() == prev {
+                window.play_system_bell();
+                return;
+            }
+            self.select_to(prev, window, cx)
+        }
+        self.replace_text_in_range(None, "", window, cx)
+    }
+
+    fn delete(&mut self, _: &Delete, window: &mut Window, cx: &mut Context<Self>) {
+        if self.selected_range.is_empty() {
+            let next = next_boundary(&self.content, self.cursor_offset());
+            if self.cursor_offset() == next {
+                window.play_system_bell();
+                return;
+            }
+            self.select_to(next, window, cx)
+        }
+        self.replace_text_in_range(None, "", window, cx)
+    }
+
+    fn on_mouse_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        window.focus(&self.focus_handle, cx);
+        self.is_selecting = true;
+        window.request_virtual_keyboard();
+
+        if event.modifiers.shift {
+            self.select_to(self.index_for_mouse_position(event.position), window, cx);
+        } else {
+            self.move_to(self.index_for_mouse_position(event.position), window, cx)
+        }
+    }
+
+    fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _: &mut Context<Self>) {
+        self.is_selecting = false;
+    }
+
+    fn on_mouse_move(
+        &mut self,
+        event: &MouseMoveEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.is_selecting && event.pressed_button == Some(MouseButton::Left) {
+            self.select_to(self.index_for_mouse_position(event.position), window, cx);
+        }
+    }
+
+    fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            self.replace_text_in_range(None, &text.replace(['\r', '\n'], " "), window, cx);
+        }
+    }
+
+    fn copy(&mut self, _: &Copy, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.selected_range.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(
+                self.content[self.selected_range.clone()].to_string(),
+            ));
+        }
+    }
+    fn cut(&mut self, _: &Cut, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.selected_range.is_empty() {
+            cx.write_to_clipboard(ClipboardItem::new_string(
+                self.content[self.selected_range.clone()].to_string(),
+            ));
+            self.replace_text_in_range(None, "", window, cx)
+        }
+    }
+
+    fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.selected_range = offset..offset;
+        self.selection_reversed = false;
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify()
+    }
+
+    fn cursor_offset(&self) -> usize {
+        if self.selection_reversed {
+            self.selected_range.start
+        } else {
+            self.selected_range.end
+        }
+    }
+
+    fn index_for_mouse_position(&self, position: Point<Pixels>) -> usize {
+        if self.content.is_empty() {
+            return 0;
+        }
+
+        let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
+        else {
+            return 0;
+        };
+        if position.y < bounds.top() {
+            return 0;
+        }
+        if position.y > bounds.bottom() {
+            return self.content.len();
+        }
+        line.closest_index_for_x(position.x - bounds.left())
+    }
+
+    fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        (self.selected_range, self.selection_reversed) =
+            extend_selection(&self.selected_range, self.selection_reversed, offset);
+        window.notify_text_selection_changed(&self.focus_handle);
+        cx.notify()
+    }
+}
+
+fn previous_boundary(text: &str, offset: usize) -> usize {
+    text.grapheme_indices(true)
+        .rev()
+        .find_map(|(idx, _)| (idx < offset).then_some(idx))
+        .unwrap_or(0)
+}
+
+fn next_boundary(text: &str, offset: usize) -> usize {
+    text.grapheme_indices(true)
+        .find_map(|(idx, _)| (idx > offset).then_some(idx))
+        .unwrap_or(text.len())
+}
+
+// Shift mantiene fijo el extremo donde empezó la selección.
+fn extend_selection(range: &Range<usize>, reversed: bool, offset: usize) -> (Range<usize>, bool) {
+    let anchor = if reversed { range.end } else { range.start };
+    (anchor.min(offset)..anchor.max(offset), offset < anchor)
+}
+
+impl Render for TextInput {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let t = cx.theme().tokens;
+        let focused = self.focus_handle.is_focused(window);
+        let border = if self.error {
+            t.error
+        } else if focused {
+            t.accent
+        } else {
+            t.border_strong
+        };
+        let ring = if self.error {
+            t.error_soft
+        } else {
+            t.accent_soft
+        };
+        let field = div()
+            .flex()
+            .items_center()
+            .min_w_0()
+            .flex_1()
+            .h(u(38.))
+            .px(u(12.))
+            .gap(u(8.))
+            .rounded(u(RADIUS_MD))
+            .border_1()
+            .border_color(border)
+            .bg(if self.error { t.error_soft } else { t.field })
+            .text_size(u(12.5))
+            .line_height(u(18.))
+            .when(focused, |d| {
+                d.shadow(vec![
+                    BoxShadow::new(px(0.), px(0.), ring.into()).spread_radius(px(3.)),
+                ])
+            })
+            .when_some(self.glyph, |d, g| d.child(icon(g, 16., t.text_dim)));
+        if self.disabled {
+            return field.opacity(0.6).child(super::text::selectable(
+                ("disabled-input", cx.entity_id()),
+                self.content.clone(),
+                cx,
+            ));
+        }
+        field
+            .key_context("TextInput")
+            .track_focus(&self.focus_handle(cx))
+            .cursor(CursorStyle::IBeam)
+            .on_action(cx.listener(Self::backspace))
+            .on_action(cx.listener(Self::delete))
+            .on_action(cx.listener(Self::left))
+            .on_action(cx.listener(Self::right))
+            .on_action(cx.listener(Self::select_left))
+            .on_action(cx.listener(Self::select_right))
+            .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::home))
+            .on_action(cx.listener(Self::end))
+            .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::cut))
+            .on_action(cx.listener(Self::copy))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_move(cx.listener(Self::on_mouse_move))
+            .child(
+                div()
+                    .min_w_0()
+                    .flex_1()
+                    .overflow_hidden()
+                    .child(TextElement { input: cx.entity() }),
+            )
+    }
+}
+
+impl Focusable for TextInput {
+    fn focus_handle(&self, _: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{extend_selection, next_boundary, previous_boundary};
+
+    #[test]
+    fn grapheme_boundaries() {
+        let text = "a\u{301}👩‍💻ñ";
+        let accent = "a\u{301}".len();
+        let emoji = accent + "👩‍💻".len();
+        assert_eq!(next_boundary(text, 0), accent);
+        assert_eq!(next_boundary(text, accent), emoji);
+        assert_eq!(previous_boundary(text, emoji), accent);
+        assert_eq!(previous_boundary(text, accent), 0);
+        assert_eq!(previous_boundary(text, 0), 0);
+        assert_eq!(next_boundary(text, text.len()), text.len());
+    }
+
+    #[test]
+    fn selection_crosses_anchor() {
+        let (left, reversed) = extend_selection(&(4..6), false, 1);
+        assert_eq!(left, 1..4);
+        assert!(reversed);
+        assert_eq!(extend_selection(&left, reversed, 5), (4..5, false));
+        assert_eq!(extend_selection(&left, reversed, 4), (4..4, false));
+    }
+}

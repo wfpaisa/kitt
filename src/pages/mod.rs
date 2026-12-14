@@ -1,50 +1,61 @@
-//! Páginas de la app. Para agregar una: sumar la variante a [`Page`] y su vista en `Shell::render`.
+//! Páginas de la app. Para agregar una: sumar la variante a [`Page`], ubicarla
+//! en la navegación (`app/nav.rs`) y mostrar su vista en `Shell::render`.
 
-pub mod list;
-
-pub use list::ListPage;
+mod components;
+mod settings;
+pub use components::ComponentsPage;
+pub use settings::{ResetPreferences, SettingsPage};
 
 use crate::{
     theme::ActiveTheme,
-    ui::{icons, text::selectable},
+    ui::{Icon, text::selectable},
 };
 use gpui::{prelude::*, *};
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
-    List,
+    Overview,
+    Reports,
     Metrics,
+    #[default]
+    Components,
+    Messages,
     Settings,
+    Help,
 }
 
 impl Page {
-    pub const ALL: [Page; 3] = [Page::List, Page::Metrics, Page::Settings];
-
     pub fn label(self) -> &'static str {
         match self {
-            Page::List => "Lista",
+            Page::Overview => "Resumen",
+            Page::Reports => "Informes",
             Page::Metrics => "Medición",
+            Page::Components => "Componentes",
+            Page::Messages => "Mensajes",
             Page::Settings => "Ajustes",
+            Page::Help => "Documentación",
         }
     }
-    pub fn icon(self) -> &'static str {
+    pub fn icon(self) -> Icon {
         match self {
-            Page::List => icons::LIST_BULLETS,
-            Page::Metrics => icons::GAUGE,
-            Page::Settings => icons::GEAR_SIX,
+            Page::Overview => Icon::Overview,
+            Page::Reports => Icon::Reports,
+            Page::Metrics => Icon::Metrics,
+            Page::Components => Icon::Components,
+            Page::Messages => Icon::Messages,
+            Page::Settings => Icon::Settings,
+            Page::Help => Icon::Help,
         }
     }
     /// Línea bajo el título en la barra de título.
     pub fn subtitle(self) -> Option<&'static str> {
-        match self {
-            Page::List => Some("10.000 filas"),
-            _ => None,
-        }
+        None
     }
-    /// Etiqueta pequeña a la derecha en la barra lateral.
+    /// Contador a la derecha en la barra lateral (avisos sin leer, por ejemplo).
     pub fn badge(self) -> Option<&'static str> {
         match self {
-            Page::List => Some("10k"),
+            Page::Messages => Some("3"),
             _ => None,
         }
     }

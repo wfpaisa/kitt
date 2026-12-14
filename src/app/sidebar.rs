@@ -1,154 +1,396 @@
-//! Barra lateral: logo, navegación entre páginas y panel de estado.
+//! Barra lateral: marca, buscador, navegación por secciones y accesos de abajo.
+//! Se pliega a una columna de íconos con el botón de la esquina.
 
-use super::{APP_NAME, shell::Shell};
+use super::{
+    APP_NAME,
+    nav::{self, Entry, Group},
+    shell::Shell,
+};
 use crate::{
     pages::Page,
     theme::*,
-    ui::{icon, icons, text::selectable},
+    ui::{Icon, button::icon_button, icon},
 };
 use gpui::{prelude::*, *};
 
 impl Shell {
-    pub(super) fn sidebar(&self, frame_ms: String, cx: &Context<Self>) -> Div {
+    pub(super) fn sidebar(&self, cx: &Context<Self>) -> Div {
         let theme = cx.theme();
         let t = theme.tokens;
-        let mut side = div()
+        let side = div()
             .flex_none()
-            .w(px(SIDEBAR))
             .h_full()
             .flex()
             .flex_col()
             .bg(theme.glass(t.sidebar))
-            .px(px(14.))
-            .py(px(16.))
-            .gap(px(4.))
             .border_r_1()
             .border_color(t.border)
-            .child(brand(cx))
-            .child(section_label("NAVEGACIÓN", t));
-        for page in Page::ALL {
-            side = side.child(self.nav_item(page, cx));
+            .py(u(18.));
+        if self.prefs.sidebar_collapsed {
+            side.w(u(SIDEBAR_RAIL)).items_center().child(self.rail(cx))
+        } else {
+            side.w(u(SIDEBAR)).px(u(16.)).child(self.expanded(cx))
         }
-        side.child(div().flex_1()).child(self.status(frame_ms, cx))
     }
 
-    fn nav_item(&self, page: Page, cx: &Context<Self>) -> Stateful<Div> {
-        let t = cx.theme().tokens;
-        let active = page == self.page;
-        div()
-            .id(page.label())
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .px(px(14.))
-            .h(px(NAV_ITEM))
-            .rounded(px(RADIUS_MD))
-            .cursor_pointer()
-            .font_weight(FontWeight::MEDIUM)
-            .when(active, |d| d.bg(t.accent_soft).text_color(t.accent_ink))
-            .when(!active, |d| {
-                d.text_color(t.text_dim)
-                    .hover(move |d| d.bg(t.hover).text_color(t.text))
-            })
-            .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
-            .child(icon(page.icon(), ICON))
-            .child(div().flex_1().child(page.label()))
-            .when_some(page.badge(), |d, badge| {
-                d.child(
-                    div()
-                        .font_family(FONT_MONO)
-                        .text_size(px(FONT_XS))
-                        .bg(if active { t.accent_soft } else { t.surface_alt })
-                        .rounded_full()
-                        .px(px(6.))
-                        .py(px(2.))
-                        .child(badge),
-                )
-            })
-    }
+    // ----- barra abierta -----
 
-    fn status(&self, frame_ms: String, cx: &Context<Self>) -> Div {
+    fn expanded(&self, cx: &Context<Self>) -> Div {
         let t = cx.theme().tokens;
-        let selected = self.list.read(cx).selected_count();
-        div()
-            .rounded(px(RADIUS_LG))
-            .bg(t.surface)
-            .border_1()
-            .border_color(t.border)
+        let mut body = div()
+            .flex_1()
+            .min_h_0()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .p(px(12.))
-            .text_size(px(FONT_SM))
+            .child(self.brand(cx))
+            .child(search_field(t));
+        for section in nav::SECTIONS {
+            body = body.child(section_label(section.label, t));
+            for entry in section.entries {
+                body = match entry {
+                    Entry::Page(page) => body.child(self.nav_row(*page, cx)),
+                    Entry::Group(group) => body.child(self.group(group, cx)),
+                };
+            }
+        }
+        body.child(div().flex_1())
+            .children(nav::FOOTER.iter().map(|page| self.nav_row(*page, cx)))
+            .child(logout_row(false, cx))
+    }
+
+    fn brand(&self, cx: &Context<Self>) -> Div {
+        div()
+            .flex()
+            .items_center()
+            .gap(u(10.))
+            .pl(u(6.))
+            .mb(u(20.))
+            .child(img(super::APP_ICON).flex_none().size(u(AVATAR)))
             .child(
                 div()
-                    .flex()
-                    .justify_between()
-                    .items_center()
-                    .child(selectable("ft-label", "Frame time", cx))
-                    .child(
-                        selectable("ft-value", frame_ms, cx)
-                            .font_family(FONT_MONO)
-                            .text_color(t.accent_ink),
-                    ),
+                    .flex_1()
+                    .text_size(u(FONT_MD))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(APP_NAME),
             )
-            .child(
+            .child(self.collapse_button(cx))
+    }
+
+    fn collapse_button(&self, cx: &Context<Self>) -> Stateful<Div> {
+        icon_button("sidebar-toggle", Icon::Sidebar, cx).on_click(cx.listener(|this, _, _, cx| {
+            this.prefs.sidebar_collapsed = !this.prefs.sidebar_collapsed;
+            this.save_navigation(cx);
+        }))
+    }
+
+    /// Fila de una página: ícono, nombre y contador opcional.
+    fn nav_row(&self, page: Page, cx: &Context<Self>) -> Stateful<Div> {
+        let t = cx.theme().tokens;
+        let active = page == self.prefs.page;
+        nav_item(
+            ElementId::Name(format!("nav-{}", page.label()).into()),
+            active,
+            t,
+        )
+        .gap(u(12.))
+        .px(u(12.))
+        .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
+        .child(nav_icon(page.icon(), active, t))
+        .child(div().flex_1().child(page.label()))
+        .when_some(page.badge(), |d, badge| d.child(badge_pill(badge, t)))
+    }
+
+    /// Entrada que se despliega, con sus páginas unidas por una línea en árbol.
+    fn group(&self, group: &'static Group, cx: &Context<Self>) -> Div {
+        let t = cx.theme().tokens;
+        let open = self.prefs.open_groups.contains(group.id);
+        let header = nav_item(
+            ElementId::Name(format!("group-{}", group.id).into()),
+            false,
+            t,
+        )
+        .gap(u(12.))
+        .px(u(12.))
+        .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(group.id, cx)))
+        .child(icon(group.icon, ICON_NAV, t.text))
+        .child(div().flex_1().child(group.label))
+        .child(icon(
+            if open {
+                Icon::ChevronUp
+            } else {
+                Icon::ChevronDown
+            },
+            ICON,
+            t.text_dim,
+        ));
+        let last = group.pages.len().saturating_sub(1);
+        div().flex().flex_col().child(header).when(open, |d| {
+            d.children(group.pages.iter().enumerate().map(|(i, &page)| {
+                let active = page == self.prefs.page;
                 div()
                     .flex()
-                    .gap(px(4.))
-                    .text_color(t.text_dim)
-                    .child(selectable("sel-label", "Filas seleccionadas:", cx))
+                    .h(u(NAV_ITEM))
+                    // La línea cae bajo el centro del ícono del grupo.
+                    .pl(u(12. + ICON_NAV / 2. - 0.5))
+                    .child(tree_branch(i == last, t))
                     .child(
-                        selectable("sel-value", selected.to_string(), cx).font_family(FONT_MONO),
-                    ),
+                        nav_item(
+                            ElementId::Name(format!("nav-{}", page.label()).into()),
+                            active,
+                            t,
+                        )
+                        .flex_1()
+                        .h(u(NAV_ITEM - 4.))
+                        .my(u(2.))
+                        .px(u(12.))
+                        .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
+                        .child(page.label()),
+                    )
+            }))
+        })
+    }
+
+    // ----- barra plegada -----
+
+    fn rail(&self, cx: &Context<Self>) -> Div {
+        let t = cx.theme().tokens;
+        let mut rail = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(u(6.))
+            .child(self.collapse_button(cx))
+            .child(
+                rail_button("rail-search".into(), false, t)
+                    .mt(u(14.))
+                    .bg(t.surface_alt)
+                    .child(icon(Icon::Search, ICON_NAV, t.text_dim)),
+            );
+        for section in nav::SECTIONS {
+            rail = rail.child(rail_dot(t));
+            for entry in section.entries {
+                rail = rail.child(self.rail_entry(entry, cx));
+            }
+        }
+        rail.child(div().flex_1())
+            .children(nav::FOOTER.iter().map(|&page| {
+                rail_button(
+                    format!("rail-{}", page.label()).into(),
+                    page == self.prefs.page,
+                    t,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
+                .child(nav_icon(page.icon(), page == self.prefs.page, t))
+            }))
+            .child(logout_row(true, cx))
+    }
+
+    fn rail_entry(&self, entry: &'static Entry, cx: &Context<Self>) -> Stateful<Div> {
+        let t = cx.theme().tokens;
+        match entry {
+            Entry::Page(page) => {
+                let page = *page;
+                rail_button(
+                    format!("rail-{}", page.label()).into(),
+                    page == self.prefs.page,
+                    t,
+                )
+                .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
+                .child(nav_icon(page.icon(), page == self.prefs.page, t))
+            }
+            // Un grupo se marca si contiene la página activa; al tocarlo abre la barra.
+            Entry::Group(group) => rail_button(
+                format!("rail-{}", group.id).into(),
+                group.pages.contains(&self.prefs.page),
+                t,
             )
+            .on_click(cx.listener(move |this, _, _, cx| {
+                this.prefs.sidebar_collapsed = false;
+                this.prefs.open_groups.insert(group.id.to_owned());
+                this.save_navigation(cx);
+            }))
+            .child(nav_icon(
+                group.icon,
+                group.pages.contains(&self.prefs.page),
+                t,
+            )),
+        }
+    }
+
+    fn toggle_group(&mut self, id: &'static str, cx: &mut Context<Self>) {
+        if !self.prefs.open_groups.remove(id) {
+            self.prefs.open_groups.insert(id.to_owned());
+        }
+        self.save_navigation(cx);
     }
 }
 
-fn brand(cx: &App) -> Div {
-    let t = cx.theme().tokens;
+fn nav_icon(glyph: Icon, active: bool, t: Tokens) -> Svg {
+    icon(glyph, ICON_NAV, if active { t.accent_ink } else { t.text })
+}
+
+/// Base de las filas de navegación: alto fijo, esquinas redondeadas y estados.
+fn nav_item(id: ElementId, active: bool, t: Tokens) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex()
+        .items_center()
+        .h(u(NAV_ITEM))
+        .rounded(u(RADIUS_MD))
+        .cursor_pointer()
+        .when(active, |d| {
+            d.bg(t.accent_soft)
+                .text_color(t.accent_ink)
+                .font_weight(FontWeight::MEDIUM)
+        })
+        .when(!active, |d| {
+            d.text_color(t.text).hover(move |d| d.bg(t.hover))
+        })
+}
+
+fn rail_button(id: ElementId, active: bool, t: Tokens) -> Stateful<Div> {
+    div()
+        .id(id)
+        .flex_none()
+        .size(u(NAV_ITEM))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(u(RADIUS_MD))
+        .cursor_pointer()
+        .when(active, |d| d.bg(t.accent_soft).text_color(t.accent_ink))
+        .when(!active, |d| {
+            d.text_color(t.text).hover(move |d| d.bg(t.hover))
+        })
+}
+
+/// Punto que separa las secciones en la barra plegada.
+fn rail_dot(t: Tokens) -> Div {
+    div()
+        .flex_none()
+        .size(u(4.))
+        .my(u(12.))
+        .rounded_full()
+        .bg(t.text_faint)
+}
+
+/// Campo de búsqueda con el atajo a la derecha. Por ahora es solo visual.
+fn search_field(t: Tokens) -> Div {
     div()
         .flex()
         .items_center()
-        .gap(px(12.))
-        .px(px(6.))
-        .mb(px(24.))
+        .gap(u(10.))
+        .h(u(SEARCH_FIELD))
+        .px(u(12.))
+        .mb(u(8.))
+        .rounded(u(RADIUS_MD))
+        .bg(t.surface_alt)
+        .border_1()
+        .border_color(t.border)
+        .text_color(t.text_dim)
+        .child(icon(Icon::Search, ICON_NAV, t.text_dim))
+        .child(div().flex_1().child("Buscar"))
         .child(
             div()
-                .size(px(LOGO))
-                .rounded(px(RADIUS_MD))
-                .bg(t.accent)
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(white())
-                .child(icon(icons::AIRPLANE_TILT, 18.)),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .child(
-                    selectable("app-name", APP_NAME, cx)
-                        .text_size(px(FONT_MD))
-                        .font_weight(FontWeight::SEMIBOLD),
-                )
-                .child(
-                    selectable("app-sub", "lista de 10.000 filas", cx)
-                        .text_size(px(FONT_XS))
-                        .text_color(t.text_faint),
-                ),
+                .px(u(6.))
+                .py(u(2.))
+                .rounded(u(RADIUS_SM))
+                .bg(t.hover)
+                .font_family(FONT_MONO)
+                .text_size(u(FONT_XS))
+                .child("Ctrl K"),
         )
 }
 
-/// Título de sección en mayúsculas con espaciado entre letras.
+/// Título de sección en mayúsculas, con letras espaciadas.
 fn section_label(label: &'static str, t: Tokens) -> Div {
     div()
         .flex()
-        .gap(px(0.66))
-        .text_size(px(FONT_XS))
+        .gap(u(1.2))
+        .px(u(12.))
+        .mt(u(16.))
+        .mb(u(6.))
+        .text_size(u(FONT_XS))
         .text_color(t.text_faint)
         .font_weight(FontWeight::SEMIBOLD)
-        .mb(px(4.))
-        .children(label.chars().map(|c| div().child(c.to_string())))
+        .children(
+            label
+                .to_uppercase()
+                .chars()
+                .map(|c| div().child(c.to_string())),
+        )
+}
+
+/// Contador redondo, en el color de los avisos.
+fn badge_pill(label: &'static str, t: Tokens) -> Div {
+    div()
+        .flex_none()
+        .min_w(u(20.))
+        .h(u(20.))
+        .px(u(5.))
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(t.error_soft)
+        .text_color(t.error)
+        .text_size(u(FONT_XS))
+        .font_weight(FontWeight::MEDIUM)
+        .child(label)
+}
+
+/// Rama del árbol de un grupo: línea vertical y codo redondeado hacia la página.
+/// En la última página la línea termina en el codo. Se arma con bordes.
+fn tree_branch(last: bool, t: Tokens) -> Div {
+    let color = t.border_strong;
+    let elbow = div()
+        .absolute()
+        .left_0()
+        .top_0()
+        .w(u(18.))
+        .h(u(NAV_ITEM / 2.))
+        .border_l_1()
+        .border_b_1()
+        .border_color(color)
+        .rounded_bl(u(8.));
+    div()
+        .relative()
+        .flex_none()
+        .w(u(22.))
+        .h_full()
+        .child(elbow)
+        .when(!last, |d| {
+            d.child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top_0()
+                    .w(u(1.))
+                    .h_full()
+                    .bg(color),
+            )
+        })
+}
+
+/// «Salir» en rojo; cierra la app.
+fn logout_row(rail: bool, cx: &App) -> Stateful<Div> {
+    let t = cx.theme().tokens;
+    let row = div()
+        .id(if rail { "rail-logout" } else { "logout" })
+        .flex()
+        .items_center()
+        .h(u(NAV_ITEM))
+        .rounded(u(RADIUS_MD))
+        .cursor_pointer()
+        .text_color(t.error)
+        .hover(move |d| d.bg(t.error_soft))
+        .on_click(|_, _, cx| cx.quit())
+        .child(icon(Icon::Logout, ICON_NAV, t.error));
+    if rail {
+        row.flex_none().w(u(NAV_ITEM)).justify_center()
+    } else {
+        row.gap(u(12.)).px(u(12.)).child("Salir")
+    }
 }

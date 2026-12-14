@@ -1,37 +1,76 @@
-use crate::theme::FONT_ICONS;
+//! Una sola lista para las rutas y los recursos embebidos.
+
+use crate::theme::u;
 use gpui::{prelude::*, *};
 
-/// Glifo de HugeIcons (ver [`super::icons`]) del tamaño dado.
-pub fn icon(glyph: &'static str, size: f32) -> Div {
-    div()
-        .font_family(FONT_ICONS)
-        .font_weight(FontWeight::NORMAL)
-        .text_size(px(size))
-        .line_height(px(size))
-        .child(glyph)
+macro_rules! icons {
+    ($($variant:ident => $file:literal),+ $(,)?) => {
+        #[derive(Clone, Copy)]
+        pub enum Icon { $($variant),+ }
+
+        impl Icon {
+            pub const fn path(self) -> &'static str {
+                match self {
+                    $(Self::$variant => concat!("icons/", $file, ".svg")),+
+                }
+            }
+        }
+
+        pub const ICON_FILES: &[(&str, &[u8])] = &[
+            $((Icon::$variant.path(),
+               include_bytes!(concat!("../../assets/icons/", $file, ".svg")))),+
+        ];
+    };
 }
 
-/// Cruz del botón cerrar dibujada con trazos, como el `window-close` de GNOME:
-/// fina, de puntas redondas y centrada. Toma el color del texto del padre.
-pub fn close_glyph(size: f32) -> impl IntoElement {
-    canvas(
-        |_, _, _| (),
-        move |bounds, _, window, _| {
-            let color = window.text_style().color;
-            let c = bounds.center();
-            let h = px(size * 0.36);
-            let mut path = PathBuilder::stroke(px(1.5));
-            if let PathStyle::Stroke(options) = &mut path.style {
-                options.line_cap = LineCap::Round;
-            }
-            path.move_to(point(c.x - h, c.y - h));
-            path.line_to(point(c.x + h, c.y + h));
-            path.move_to(point(c.x + h, c.y - h));
-            path.line_to(point(c.x - h, c.y + h));
-            if let Ok(path) = path.build() {
-                window.paint_path(path, color);
-            }
-        },
-    )
-    .size(px(size))
+icons! {
+    Search => "search-01",
+    Sidebar => "sidebar-left",
+    Overview => "dashboard-square-01",
+    Components => "cube",
+    Data => "pie-chart",
+    Reports => "left-to-right-list-bullet",
+    Metrics => "dashboard-speed-01",
+    Messages => "message-01",
+    Settings => "settings-02",
+    Help => "book-open-01",
+    Logout => "logout-03",
+    ChevronDown => "arrow-down-01",
+    ChevronUp => "arrow-up-01",
+    ChevronRight => "arrow-right-01",
+    Close => "cancel-01",
+    Minus => "minus-sign",
+    Square => "square",
+    Restore => "minimize-screen",
+    Sun => "sun-01",
+    Moon => "moon-02",
+    Info => "information-circle",
+    Success => "checkmark-circle-02",
+    Warning => "alert-02",
+    CancelCircle => "cancel-circle",
+    AlertCircle => "alert-circle",
+    Tick => "tick-02",
+    Copy => "copy-01",
+    Add => "add-01",
+    Delete => "delete-02",
+    Edit => "edit-02",
+    Paint => "paint-board",
+    Blur => "blur",
+    Rocket => "rocket-01",
+    Star => "star",
+    Notification => "notification-03",
+    Filter => "filter",
+    User => "user",
+    Mail => "mail-01",
+    Calendar => "calendar-03",
+    Download => "download-04",
+    Reset => "refresh-01",
+}
+
+pub fn icon(icon: Icon, size: f32, color: Rgba) -> Svg {
+    svg()
+        .path(icon.path())
+        .flex_none()
+        .size(u(size))
+        .text_color(color)
 }

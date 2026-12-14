@@ -3,5 +3,5 @@
 mod frame;
 mod titlebar;
 
-pub use frame::frame;
+pub use frame::{PanelArea, frame, panel_area};
 pub use titlebar::{DragState, titlebar};
