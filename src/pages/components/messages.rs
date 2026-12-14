@@ -1,9 +1,8 @@
 //! Avisos, notificaciones y diálogos de ejemplo.
-use super::{ComponentsPage, Dialog, column, group, pair, row};
+use super::{ComponentsAnchor, ComponentsPage, Dialog, column, pair, row};
 use crate::ui::{
     alert::{Tone, alert},
     button::Button,
-    card::card,
     dialog::dialog,
     toast,
 };
@@ -14,53 +13,53 @@ impl ComponentsPage {
         let alerts = column()
             .child(alert(
                 Tone::Info,
-                "Sincronización programada",
-                "Los datos se actualizarán esta noche a las 03:00.",
+                "components.messages.sync.title",
+                "components.messages.sync.help",
                 cx,
             ))
             .child(alert(
                 Tone::Ok,
-                "Todo correcto",
-                "El informe se exportó sin incidencias.",
+                "components.messages.ok.title",
+                "components.messages.ok.help",
                 cx,
             ))
             .child(alert(
                 Tone::Warning,
-                "Cuota al 74 %",
-                "Quedan 258 mil eventos este mes.",
+                "components.messages.quota.title",
+                "components.messages.quota.help",
                 cx,
             ))
             .child(alert(
                 Tone::Error,
-                "Pago rechazado",
-                "Revisa el método de pago del cliente.",
+                "components.messages.payment.title",
+                "components.messages.payment.help",
                 cx,
             ));
         let notices = row().children(
             [
                 (
-                    "Éxito",
+                    "components.messages.success",
                     Tone::Ok,
-                    "Cambios guardados",
-                    "El informe se actualizó correctamente.",
+                    "components.messages.saved",
+                    "components.messages.updated",
                 ),
                 (
-                    "Info",
+                    "components.messages.info",
                     Tone::Info,
-                    "Sincronización en curso",
-                    "Terminará en menos de un minuto.",
+                    "components.messages.syncing",
+                    "components.messages.soon",
                 ),
                 (
-                    "Aviso",
+                    "common.warning",
                     Tone::Warning,
-                    "Cuota casi agotada",
-                    "Quedan 258 mil eventos este mes.",
+                    "components.messages.low",
+                    "components.messages.quota.help",
                 ),
                 (
-                    "Error",
+                    "common.error",
                     Tone::Error,
-                    "No se pudo exportar",
-                    "Revisa la conexión e inténtalo de nuevo.",
+                    "components.messages.failed",
+                    "components.messages.retry",
                 ),
             ]
             .into_iter()
@@ -71,34 +70,20 @@ impl ComponentsPage {
         );
         let dialogs = row()
             .child(
-                Button::new("open-dialog", "Abrir")
+                Button::new("open-dialog", "components.messages.open")
                     .primary()
                     .on_click(cx.listener(|this, _, w, cx| this.open(Dialog::Details, w, cx))),
             )
             .child(
-                Button::new("open-delete", "Borrar…")
+                Button::new("open-delete", "components.messages.delete")
                     .on_click(cx.listener(|this, _, w, cx| this.open(Dialog::Delete, w, cx))),
             );
-        group(
-            "Mensajes",
-            "Avisos fijos, notificaciones y confirmaciones.",
-            cx,
-        )
-        .child(card(
-            "Avisos",
-            "Mensajes de estado dentro del contenido.",
-            alerts,
-            cx,
-        ))
-        .child(pair(
-            card(
-                "Toast",
-                "Cierra el aviso o espera cuatro segundos.",
-                notices,
-                cx,
-            ),
-            card("Diálogo", "Pulsa Escape para volver.", dialogs, cx),
-        ))
+        self.group(ComponentsAnchor::Messages, cx)
+            .child(self.card(ComponentsAnchor::Alerts, alerts, cx))
+            .child(pair(
+                self.card(ComponentsAnchor::Toast, notices, cx),
+                self.card(ComponentsAnchor::Dialog, dialogs, cx),
+            ))
     }
 
     pub(super) fn open(&mut self, kind: Dialog, window: &mut Window, cx: &mut Context<Self>) {
@@ -119,21 +104,21 @@ impl ComponentsPage {
     pub(super) fn modal(&self, kind: Dialog, window: &Window, cx: &Context<Self>) -> Deferred {
         let (title, subtitle, body, confirm) = match kind {
             Dialog::Details => (
-                "Pedido #AR-4821",
-                "Creado el 12 de marzo · Elena Vargas",
-                "El pago de los tres artículos está confirmado y el envío sale mañana.",
-                Button::new("accept", "Aceptar").primary(),
+                "components.form.order",
+                "components.messages.created",
+                "components.messages.shipping",
+                Button::new("accept", "components.messages.accept").primary(),
             ),
             Dialog::Delete => (
-                "¿Borrar las etiquetas del borrador?",
-                "Borrador de ejemplo · 2 etiquetas",
-                "Se quitarán las etiquetas del borrador de ejemplo. Puedes restablecerlas en el formulario.",
-                Button::new("confirm-delete", "Borrar").danger(),
+                "components.messages.confirm",
+                "components.messages.example",
+                "components.messages.restore",
+                Button::new("confirm-delete", "components.messages.remove").danger(),
             ),
         };
         let actions = row()
             .child(
-                Button::new("cancel", "Volver")
+                Button::new("cancel", "components.messages.back")
                     .on_click(cx.listener(|this, _, w, cx| this.close(w, cx))),
             )
             .child(confirm.on_click(cx.listener(move |this, _, w, cx| {
@@ -142,8 +127,8 @@ impl ComponentsPage {
                     toast::push(
                         cx,
                         Tone::Ok,
-                        "Etiquetas eliminadas",
-                        "Se quitaron las etiquetas del ejemplo.",
+                        "components.messages.deleted",
+                        "components.messages.removed",
                     );
                 }
                 this.close(w, cx);

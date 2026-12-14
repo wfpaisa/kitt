@@ -4,12 +4,19 @@
 use super::{
     APP_NAME,
     nav::{self, Entry, Group},
+    search::Hit,
     shell::Shell,
 };
 use crate::{
+    i18n::t as translate,
     pages::Page,
     theme::*,
-    ui::{Icon, button::icon_button, icon, motion},
+    ui::{
+        Icon,
+        accordion::{chevron, collapsible},
+        button::icon_button,
+        icon, motion,
+    },
 };
 use gpui::{prelude::*, *};
 
@@ -66,7 +73,16 @@ impl Shell {
             .flex()
             .flex_col()
             .child(self.brand(cx))
-            .child(search_field(t));
+            .child(
+                div()
+                    .mb(u(8.))
+                    .flex()
+                    .on_key_down(cx.listener(Self::search_key))
+                    .child(self.search.clone()),
+            );
+        if !self.search.read(cx).value().trim().is_empty() {
+            return body.child(self.results(cx));
+        }
         for section in nav::SECTIONS {
             body = body.child(section_label(section.label, t));
             for entry in section.entries {
@@ -79,6 +95,95 @@ impl Shell {
         body.child(div().flex_1())
             .children(nav::FOOTER.iter().map(|page| self.nav_row(*page, cx)))
             .child(logout_row(false, cx))
+    }
+
+    /// Lista que reemplaza al menú mientras se escribe en el buscador.
+    fn results(&self, cx: &Context<Self>) -> Div {
+        let t = cx.theme().tokens;
+        let results = self.search_results(cx);
+        let list = div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .child(section_label("nav.results", t));
+        if results.is_empty() {
+            return list.child(div().px(u(12.)).py(u(6.)).text_color(t.text_dim).child(
+                crate::ui::text::selectable(
+                    "no-results",
+                    translate("nav.no_results").replacen(
+                        "{}",
+                        self.search.read(cx).value().trim(),
+                        1,
+                    ),
+                    cx,
+                ),
+            ));
+        }
+        list.child(
+            div()
+                .id("search-results")
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .overflow_y_scroll()
+                .track_scroll(&self.results_scroll)
+                .children(results.into_iter().enumerate().map(|(i, hit)| {
+                    let page = hit.page();
+                    let picked = i == self.search_pick;
+                    let active = matches!(hit, Hit::Page(_)) && page == self.prefs.page;
+                    let result = nav_item(("result", i).into(), active, t)
+                        .flex_none()
+                        .gap(u(12.))
+                        .px(u(12.))
+                        .when(picked && !active, |d| d.bg(t.hover))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            this.open_result(hit, window, cx)
+                        }));
+                    match hit {
+                        Hit::Page(page) => result
+                            .child(nav_icon(page.icon(), active, t))
+                            .child(div().flex_1().child(page.label()))
+                            .child(
+                                div()
+                                    .text_size(u(FONT_XS))
+                                    .text_color(t.text_faint)
+                                    .when(!picked, |d| d.invisible())
+                                    .child(translate("keys.enter")),
+                            ),
+                        Hit::Item(item) => {
+                            let path = translate("nav.result_path")
+                                .replacen("{}", page.label(), 1)
+                                .replacen("{}", translate(item.section), 1);
+                            result
+                                .h(u(52.))
+                                .child(icon(page.icon(), ICON_NAV, t.text_faint))
+                                .child(
+                                    div()
+                                        .min_w_0()
+                                        .flex_1()
+                                        .flex()
+                                        .flex_col()
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .line_height(u(19.))
+                                                .child(translate(item.label)),
+                                        )
+                                        .child(
+                                            div()
+                                                .truncate()
+                                                .line_height(u(16.))
+                                                .text_size(u(FONT_XS))
+                                                .text_color(t.text_faint)
+                                                .child(path),
+                                        ),
+                                )
+                        }
+                    }
+                })),
+        )
     }
 
     fn brand(&self, cx: &Context<Self>) -> Div {
@@ -111,7 +216,7 @@ impl Shell {
         let t = cx.theme().tokens;
         let active = page == self.prefs.page;
         nav_item(
-            ElementId::Name(format!("nav-{}", page.label()).into()),
+            ElementId::Name(format!("nav-{}", page.label_key()).into()),
             active,
             t,
         )
@@ -136,19 +241,13 @@ impl Shell {
         .px(u(12.))
         .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(group.id, cx)))
         .child(icon(group.icon, ICON_NAV, t.text))
-        .child(div().flex_1().child(group.label))
-        .child(icon(
-            if open {
-                Icon::ChevronUp
-            } else {
-                Icon::ChevronDown
-            },
-            ICON,
-            t.text_dim,
-        ));
+        .child(div().flex_1().child(crate::i18n::t(group.label)))
+        .child(chevron(group.id, open, ICON, t.text_dim));
         let last = group.pages.len().saturating_sub(1);
-        div().flex().flex_col().child(header).when(open, |d| {
-            d.children(group.pages.iter().enumerate().map(|(i, &page)| {
+        let pages = div()
+            .flex()
+            .flex_col()
+            .children(group.pages.iter().enumerate().map(|(i, &page)| {
                 let active = page == self.prefs.page;
                 div()
                     .flex()
@@ -158,7 +257,7 @@ impl Shell {
                     .child(tree_branch(i == last, t))
                     .child(
                         nav_item(
-                            ElementId::Name(format!("nav-{}", page.label()).into()),
+                            ElementId::Name(format!("nav-{}", page.label_key()).into()),
                             active,
                             t,
                         )
@@ -169,8 +268,12 @@ impl Shell {
                         .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
                         .child(page.label()),
                     )
-            }))
-        })
+            }));
+        div().flex().flex_col().child(header).child(collapsible(
+            format!("nav-{}", group.id),
+            open,
+            pages,
+        ))
     }
 
     // ----- barra plegada -----
@@ -189,6 +292,7 @@ impl Shell {
                 rail_button("rail-search".into(), false, t)
                     .mt(u(14.))
                     .bg(t.surface_alt)
+                    .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
                     .child(icon(Icon::Search, ICON_NAV, t.text_dim)),
             );
         for section in nav::SECTIONS {
@@ -200,7 +304,7 @@ impl Shell {
         rail.child(div().flex_1())
             .children(nav::FOOTER.iter().map(|&page| {
                 rail_button(
-                    format!("rail-{}", page.label()).into(),
+                    format!("rail-{}", page.label_key()).into(),
                     page == self.prefs.page,
                     t,
                 )
@@ -216,7 +320,7 @@ impl Shell {
             Entry::Page(page) => {
                 let page = *page;
                 rail_button(
-                    format!("rail-{}", page.label()).into(),
+                    format!("rail-{}", page.label_key()).into(),
                     page == self.prefs.page,
                     t,
                 )
@@ -299,34 +403,6 @@ fn rail_dot(t: Tokens) -> Div {
         .bg(t.text_faint)
 }
 
-/// Campo de búsqueda con el atajo a la derecha. Por ahora es solo visual.
-fn search_field(t: Tokens) -> Div {
-    div()
-        .flex()
-        .items_center()
-        .gap(u(10.))
-        .h(u(SEARCH_FIELD))
-        .px(u(12.))
-        .mb(u(8.))
-        .rounded(u(RADIUS_MD))
-        .bg(t.surface_alt)
-        .border_1()
-        .border_color(t.border)
-        .text_color(t.text_dim)
-        .child(icon(Icon::Search, ICON_NAV, t.text_dim))
-        .child(div().flex_1().child("Buscar"))
-        .child(
-            div()
-                .px(u(6.))
-                .py(u(2.))
-                .rounded(u(RADIUS_SM))
-                .bg(t.hover)
-                .font_family(FONT_MONO)
-                .text_size(u(FONT_XS))
-                .child("Ctrl K"),
-        )
-}
-
 /// Título de sección en mayúsculas, con letras espaciadas.
 fn section_label(label: &'static str, t: Tokens) -> Div {
     div()
@@ -338,12 +414,7 @@ fn section_label(label: &'static str, t: Tokens) -> Div {
         .text_size(u(FONT_XS))
         .text_color(t.text_faint)
         .font_weight(FontWeight::SEMIBOLD)
-        .children(
-            label
-                .to_uppercase()
-                .chars()
-                .map(|c| div().child(c.to_string())),
-        )
+        .child(crate::i18n::t(label).to_uppercase())
 }
 
 /// Contador redondo, en el color de los avisos.
@@ -414,6 +485,6 @@ fn logout_row(rail: bool, cx: &App) -> Stateful<Div> {
     if rail {
         row.flex_none().w(u(NAV_ITEM)).justify_center()
     } else {
-        row.gap(u(12.)).px(u(12.)).child("Salir")
+        row.gap(u(12.)).px(u(12.)).child(crate::i18n::t("nav.quit"))
     }
 }

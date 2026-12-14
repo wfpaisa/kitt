@@ -1,6 +1,7 @@
 //! Componentes reutilizables. No dependen de ninguna vista en particular:
 //! leen el tema global y reciben lo demás como argumentos.
 
+pub mod accordion;
 pub mod alert;
 pub mod button;
 pub mod card;

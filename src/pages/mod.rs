@@ -2,9 +2,12 @@
 //! en la navegación (`app/nav.rs`) y mostrar su vista en `Shell::render`.
 
 mod components;
+mod index;
+use index::Targets;
+pub use index::{Anchor, Item, items};
 mod settings;
 pub use components::ComponentsPage;
-pub use settings::{ResetPreferences, SettingsPage};
+pub use settings::{LanguageChanged, ResetPreferences, SettingsPage};
 
 use crate::{
     theme::ActiveTheme,
@@ -27,14 +30,17 @@ pub enum Page {
 
 impl Page {
     pub fn label(self) -> &'static str {
+        crate::i18n::t(self.label_key())
+    }
+    pub fn label_key(self) -> &'static str {
         match self {
-            Page::Overview => "Resumen",
-            Page::Reports => "Informes",
-            Page::Metrics => "Medición",
-            Page::Components => "Componentes",
-            Page::Messages => "Mensajes",
-            Page::Settings => "Ajustes",
-            Page::Help => "Documentación",
+            Page::Overview => "nav.overview",
+            Page::Reports => "nav.reports",
+            Page::Metrics => "nav.metrics",
+            Page::Components => "nav.components",
+            Page::Messages => "nav.messages",
+            Page::Settings => "nav.settings",
+            Page::Help => "nav.help",
         }
     }
     pub fn icon(self) -> Icon {
@@ -69,5 +75,5 @@ pub fn placeholder(cx: &App) -> Div {
         .items_center()
         .justify_center()
         .text_color(cx.theme().tokens.text_dim)
-        .child(selectable("empty", "Sin contenido", cx))
+        .child(selectable("empty", crate::i18n::t("nav.empty"), cx))
 }

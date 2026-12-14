@@ -62,7 +62,7 @@ pub fn segmented(
                     .border_color(active_rim)
                     .shadow(pill_shadow())
             })
-            .child(label)
+            .child(crate::i18n::t(label))
             .on_click(move |_, w, cx| choose(i, w, cx))
             .into_any_element()
     });

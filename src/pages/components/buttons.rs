@@ -1,11 +1,10 @@
 //! Acciones de la galería.
-use super::{ComponentsPage, Dialog, column, group, pair, row};
+use super::{ComponentsAnchor, ComponentsPage, Dialog, column, pair, row};
 use crate::theme::u;
 use crate::ui::{
     Icon,
     alert::Tone,
     button::{Button, ICON_BUTTON, icon_button, icon_button_filled},
-    card::card,
     toast,
 };
 use gpui::{prelude::*, *};
@@ -16,46 +15,63 @@ impl ComponentsPage {
             .child(
                 row()
                     .child(
-                        Button::new("primary", "Primario")
+                        Button::new("primary", "components.buttons.primary")
                             .primary()
                             .on_click(|_, _, cx| {
-                                toast::push(cx, Tone::Ok, "Acción principal", "Cambios guardados.")
+                                toast::push(
+                                    cx,
+                                    Tone::Ok,
+                                    "components.buttons.action",
+                                    "components.buttons.saved",
+                                )
                             }),
                     )
                     .child(
-                        Button::new("secondary", "Secundario").secondary().on_click(
-                            cx.listener(|this, _, w, cx| this.open(Dialog::Details, w, cx)),
-                        ),
+                        Button::new("secondary", "components.buttons.secondary")
+                            .secondary()
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.open(Dialog::Details, w, cx)),
+                            ),
                     ),
             )
             .child(
                 row()
                     .child(
-                        Button::new("ghost", "Fantasma")
+                        Button::new("ghost", "components.buttons.ghost")
                             .ghost()
                             .on_click(|_, _, cx| {
-                                toast::push(cx, Tone::Info, "Fantasma", "Acción sin fondo.")
+                                toast::push(
+                                    cx,
+                                    Tone::Info,
+                                    "components.buttons.ghost",
+                                    "components.buttons.transparent",
+                                )
                             }),
                     )
                     .child(
-                        Button::new("danger", "Peligro").danger().on_click(
-                            cx.listener(|this, _, w, cx| this.open(Dialog::Delete, w, cx)),
-                        ),
+                        Button::new("danger", "components.buttons.danger")
+                            .danger()
+                            .on_click(
+                                cx.listener(|this, _, w, cx| this.open(Dialog::Delete, w, cx)),
+                            ),
                     )
-                    .child(
-                        Button::new("warning", "Aviso")
-                            .warning()
-                            .on_click(|_, _, cx| {
-                                toast::push(cx, Tone::Warning, "Aviso", "Hay cambios pendientes.")
-                            }),
-                    ),
+                    .child(Button::new("warning", "common.warning").warning().on_click(
+                        |_, _, cx| {
+                            toast::push(
+                                cx,
+                                Tone::Warning,
+                                "common.warning",
+                                "components.buttons.pending",
+                            )
+                        },
+                    )),
             )
-            .child(row().child(Button::new("disabled", "Deshabilitado").disabled()));
+            .child(row().child(Button::new("disabled", "components.buttons.disabled").disabled()));
         let icons = column()
             .child(
                 row()
                     .child(
-                        Button::new("new", "Nuevo")
+                        Button::new("new", "components.buttons.new")
                             .primary()
                             .icon(Icon::Add)
                             .on_click(cx.listener(|this, _, _, cx| {
@@ -64,36 +80,49 @@ impl ComponentsPage {
                                 toast::push(
                                     cx,
                                     Tone::Ok,
-                                    "Nuevo borrador",
-                                    "Se restablecieron las etiquetas.",
+                                    "components.buttons.draft",
+                                    "components.buttons.restored",
                                 );
                             })),
                     )
                     .child(
-                        Button::new("export", "Exportar")
+                        Button::new("export", "components.orders.export")
                             .icon(Icon::Download)
                             .on_click(|_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string(
-                                    "Pedido,Cliente,Estado\nAR-4821,Elena Vargas,Pagado".into(),
+                                    crate::i18n::t("components.buttons.csv").into(),
                                 ));
                                 toast::push(
                                     cx,
                                     Tone::Ok,
-                                    "Exportación CSV",
-                                    "Datos copiados al portapapeles.",
+                                    "components.buttons.export",
+                                    "components.buttons.copied",
                                 );
                             }),
                     )
-                    .child(Button::new("small", "Sm").small().on_click(|_, _, cx| {
-                        toast::push(cx, Tone::Info, "Botón pequeño", "Altura de 32 px.")
-                    })),
+                    .child(
+                        Button::new("small", "components.buttons.small")
+                            .small()
+                            .on_click(|_, _, cx| {
+                                toast::push(
+                                    cx,
+                                    Tone::Info,
+                                    "components.buttons.size",
+                                    "components.buttons.height",
+                                )
+                            }),
+                    ),
             )
             .child(
                 row()
                     .child(
                         icon_button_filled("edit", Icon::Edit, cx).on_click(cx.listener(
                             |this, _, window, cx| {
-                                this.form_anchor.scroll_to(window, cx);
+                                this.targets.scroll_to(
+                                    super::Anchor::Components(ComponentsAnchor::Fields),
+                                    window,
+                                    cx,
+                                );
                                 window.focus(&this.email.focus_handle(cx), cx);
                             },
                         )),
@@ -103,7 +132,12 @@ impl ComponentsPage {
                             .size(u(ICON_BUTTON))
                             .on_click(|_, _, cx| {
                                 cx.write_to_clipboard(ClipboardItem::new_string("#AR-4821".into()));
-                                toast::push(cx, Tone::Ok, "Pedido copiado", "#AR-4821");
+                                toast::push(
+                                    cx,
+                                    Tone::Ok,
+                                    "components.buttons.order_copied",
+                                    "#AR-4821".to_owned(),
+                                );
                             }),
                     )
                     .child(
@@ -114,19 +148,9 @@ impl ComponentsPage {
                             ),
                     ),
             );
-        group(
-            "Botones",
-            "Acciones principales, secundarias y de riesgo.",
-            cx,
-        )
-        .child(pair(
-            card("Variantes", "Color y énfasis de cada acción.", variants, cx),
-            card(
-                "Con ícono y tamaños",
-                "Acciones con texto o solo con ícono.",
-                icons,
-                cx,
-            ),
+        self.group(ComponentsAnchor::Buttons, cx).child(pair(
+            self.card(ComponentsAnchor::Variants, variants, cx),
+            self.card(ComponentsAnchor::Icons, icons, cx),
         ))
     }
 }

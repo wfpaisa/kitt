@@ -43,7 +43,13 @@ pub fn alert(tone: Tone, title: &'static str, text: &'static str, cx: &App) -> D
                 .flex()
                 .flex_wrap()
                 .gap_x(u(5.))
-                .child(selectable(title, title, cx).font_weight(FontWeight::SEMIBOLD))
-                .child(selectable(format!("alert-{title}"), text, cx)),
+                .child(
+                    selectable(title, crate::i18n::t(title), cx).font_weight(FontWeight::SEMIBOLD),
+                )
+                .child(selectable(
+                    format!("alert-{title}"),
+                    crate::i18n::t(text),
+                    cx,
+                )),
         )
 }

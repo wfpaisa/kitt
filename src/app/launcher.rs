@@ -17,7 +17,7 @@ fn data_home() -> io::Result<PathBuf> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .or_else(|| env::home_dir().map(|home| home.join(".local/share")))
-        .ok_or_else(|| io::Error::other("No se encontró la carpeta de datos del usuario."))
+        .ok_or_else(|| io::Error::other(crate::i18n::t("settings.launcher.directory")))
 }
 
 fn desktop_path(base: &Path) -> PathBuf {
@@ -58,11 +58,12 @@ fn exec_value(exec: &Path) -> String {
 
 fn desktop_entry(exec: &Path) -> String {
     let exec = exec_value(exec);
+    let comment = crate::i18n::t("settings.launcher.comment");
     format!(
         "[Desktop Entry]\n\
 Type=Application\n\
 Name=Plane base\n\
-Comment=Base de aplicación de escritorio con GPUI\n\
+Comment={comment}\n\
 Exec={exec}\n\
 Icon=plane-rust-base\n\
 Terminal=false\n\
@@ -96,7 +97,7 @@ fn install_in(base: &Path, exec: &Path) -> io::Result<PathBuf> {
     if exec.to_str().is_none_or(|s| s.contains(['\n', '\r'])) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
-            "Ruta de ejecutable no válida para el lanzador.",
+            crate::i18n::t("settings.launcher.invalid"),
         ));
     }
     let desktop = desktop_path(base);

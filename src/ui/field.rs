@@ -18,7 +18,7 @@ pub fn field(
         .flex_col()
         .gap(u(7.))
         .child(
-            selectable(label, label, cx)
+            selectable(label, crate::i18n::t(label), cx)
                 .text_size(u(FONT_XS))
                 .line_height(u(14.))
                 .font_weight(FontWeight::BOLD)
@@ -35,7 +35,7 @@ pub fn field(
                     .text_color(if error { t.error } else { t.text_faint })
                     .when(error, |d| d.child(icon(Icon::AlertCircle, 14., t.error)))
                     .child(
-                        selectable(format!("hint-{label}"), hint, cx)
+                        selectable(format!("hint-{label}"), crate::i18n::t(hint), cx)
                             .min_w_0()
                             .flex_1(),
                     ),

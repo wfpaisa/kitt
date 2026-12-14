@@ -11,6 +11,21 @@ use std::{f32::consts::TAU, time::Duration};
 /// La combinación cambió (o se quitó).
 pub struct ShortcutChanged;
 
+#[derive(Clone, Copy)]
+enum ShortcutError {
+    Invalid,
+    Taken(&'static str),
+}
+impl ShortcutError {
+    fn message(self) -> String {
+        use crate::i18n::t;
+        match self {
+            Self::Invalid => t("keys.invalid").into(),
+            Self::Taken(name) => t("keys.taken").replacen("{}", t(name), 1),
+        }
+    }
+}
+
 pub struct ShortcutRecorder {
     name: &'static str,
     default: Vec<SharedString>,
@@ -19,7 +34,7 @@ pub struct ShortcutRecorder {
     /// Teclas que se ven mientras se graba, con si siguen pulsadas.
     held: Vec<(SharedString, bool)>,
     saved: bool,
-    error: Option<SharedString>,
+    error: Option<ShortcutError>,
     /// Sube con cada combinación nueva para que sus teclas vuelvan a entrar.
     round: u32,
     focus: FocusHandle,
@@ -118,7 +133,7 @@ impl ShortcutRecorder {
         }
         let function = is_function_key(&keystroke.key);
         if !(m.control || m.alt || m.platform || function) {
-            self.error = Some("Usa una tecla con Ctrl, Alt o Super, o una tecla de función".into());
+            self.error = Some(ShortcutError::Invalid);
             cx.notify();
             return;
         }
@@ -131,7 +146,7 @@ impl ShortcutRecorder {
                 .map(|o| o.read(cx).name)
         });
         if let Some(name) = taken {
-            self.error = Some(format!("Esa combinación ya es la de «{name}»").into());
+            self.error = Some(ShortcutError::Taken(name));
             cx.notify();
             return;
         }
@@ -184,22 +199,36 @@ fn is_function_key(key: &str) -> bool {
     key.len() > 1 && key.starts_with('f') && key[1..].chars().all(|c| c.is_ascii_digit())
 }
 
-/// Lo que se imprime en la tecla, a partir del nombre que da GPUI.
+// La combinación se compara por su clave estable, incluso al cambiar de idioma.
+const NAMED_KEYS: &[(&str, &str)] = &[
+    ("space", "keys.space"),
+    ("enter", "keys.enter"),
+    ("delete", "keys.delete"),
+    ("tab", "keys.tab"),
+    ("pageup", "keys.pageup"),
+    ("pagedown", "keys.pagedown"),
+    ("home", "keys.home"),
+    ("end", "keys.end"),
+];
+
+fn display_cap(label: SharedString) -> SharedString {
+    if let Some((_, key)) = NAMED_KEYS.iter().find(|(_, key)| *key == label.as_ref()) {
+        crate::i18n::t(key).into()
+    } else {
+        label
+    }
+}
+
 fn key_cap(key: &str) -> SharedString {
+    if let Some((_, id)) = NAMED_KEYS.iter().find(|(name, _)| *name == key) {
+        return (*id).into();
+    }
     match key {
-        "space" => "Espacio".into(),
-        "enter" => "Enter".into(),
         "backspace" => "⌫".into(),
-        "delete" => "Supr".into(),
-        "tab" => "Tab".into(),
         "left" => "←".into(),
         "right" => "→".into(),
         "up" => "↑".into(),
         "down" => "↓".into(),
-        "pageup" => "RePág".into(),
-        "pagedown" => "AvPág".into(),
-        "home" => "Inicio".into(),
-        "end" => "Fin".into(),
         "-" => "−".into(),
         _ if is_function_key(key) => key.to_uppercase().into(),
         _ => {
@@ -313,7 +342,7 @@ fn keycap(id: SharedString, label: SharedString, down: bool, cx: &App) -> impl I
                             .line_height(u(14.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(m.ink)
-                            .child(label),
+                            .child(display_cap(label)),
                     ),
             )
         },
@@ -407,7 +436,7 @@ impl Render for ShortcutRecorder {
                 face.child(
                     div()
                         .font_weight(FontWeight::MEDIUM)
-                        .child("Pulsa las teclas…"),
+                        .child(crate::i18n::t("keys.prompt")),
                 )
             } else {
                 face.child(tray(caps(&mut self.held.iter().cloned(), cx), cx))
@@ -418,8 +447,13 @@ impl Render for ShortcutRecorder {
                 .gap(u(6.))
                 .text_size(u(FONT_SM))
                 .text_color(t.text_faint)
-                .child(keycap("key-esc".into(), "Esc".into(), false, cx))
-                .child("para cancelar");
+                .child(keycap(
+                    "key-esc".into(),
+                    crate::i18n::t("keys.escape").into(),
+                    false,
+                    cx,
+                ))
+                .child(crate::i18n::t("keys.cancel"));
             ("rec", face.child(esc).into_any_element())
         } else if self.saved {
             let face = div()
@@ -435,7 +469,7 @@ impl Render for ShortcutRecorder {
                 .flex()
                 .items_center()
                 .text_color(t.text_faint)
-                .child("Desactivado");
+                .child(crate::i18n::t("keys.disabled"));
             ("off", face.into_any_element())
         } else {
             let keys = caps(&mut self.keys.iter().map(|k| (k.clone(), false)), cx);
@@ -487,14 +521,16 @@ impl Render for ShortcutRecorder {
                 let default = self.default.clone();
                 d.child(
                     icon_button("restore-shortcut", Icon::Reset, cx)
-                        .tooltip(|_, cx| cx.new(|_| super::tooltip::Tooltip("Restaurar")).into())
+                        .tooltip(|_, cx| cx.new(|_| super::tooltip::Tooltip("keys.restore")).into())
                         .on_click(cx.listener(move |this, _, _, cx| this.set(default.clone(), cx))),
                 )
             })
             .when(!self.keys.is_empty() && !recording && !custom, |d| {
                 d.child(
                     icon_button("clear-shortcut", Icon::Delete, cx)
-                        .tooltip(|_, cx| cx.new(|_| super::tooltip::Tooltip("Quitar")).into())
+                        .tooltip(|_, cx| {
+                            cx.new(|_| super::tooltip::Tooltip("common.remove")).into()
+                        })
                         .on_click(cx.listener(|this, _, _, cx| this.set(Vec::new(), cx))),
                 )
             });
@@ -504,12 +540,12 @@ impl Render for ShortcutRecorder {
             .items_end()
             .gap(u(4.))
             .child(actions)
-            .when_some(self.error.clone(), |d, error| {
+            .when_some(self.error, |d, error| {
                 d.child(
                     div()
                         .text_size(u(FONT_SM))
                         .text_color(t.error)
-                        .child(error)
+                        .child(error.message())
                         .with_animation("shortcut-error", motion::enter(200), |d, p| d.opacity(p)),
                 )
             })
@@ -524,7 +560,7 @@ mod tests {
     fn caps_print_like_a_keyboard() {
         for (key, cap) in [
             ("k", "K"),
-            ("space", "Espacio"),
+            ("space", "keys.space"),
             ("backspace", "⌫"),
             ("left", "←"),
             ("f5", "F5"),

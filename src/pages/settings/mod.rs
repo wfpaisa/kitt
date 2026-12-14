@@ -1,4 +1,7 @@
 //! Ajustes de la ventana, el escritorio y las preferencias.
+mod index;
+use super::{Anchor, Targets};
+pub use index::{ITEMS, SettingsAnchor};
 mod appearance;
 mod integration;
 
@@ -12,10 +15,18 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 
+use crate::{
+    i18n::{self, Lang},
+    ui::select::{Select, Selected},
+};
+pub struct LanguageChanged(pub Lang);
+impl EventEmitter<LanguageChanged> for SettingsPage {}
 pub struct ResetPreferences;
 
 pub struct SettingsPage {
+    language: Entity<Select>,
     scroll: ScrollHandle,
+    targets: Targets,
     allow_blur: bool,
     launcher: LauncherStatus,
     confirming: bool,
@@ -25,9 +36,26 @@ pub struct SettingsPage {
 impl EventEmitter<ResetPreferences> for SettingsPage {}
 
 impl SettingsPage {
+    pub fn reveal(&mut self, anchor: SettingsAnchor, window: &mut Window, cx: &mut Context<Self>) {
+        self.targets
+            .reveal(Anchor::Settings(anchor), window, cx, |page| {
+                &mut page.targets
+            });
+    }
+
     pub fn new(allow_blur: bool, cx: &mut Context<Self>) -> Self {
+        let scroll = ScrollHandle::new();
         Self {
-            scroll: ScrollHandle::new(),
+            language: {
+                let language = cx.new(Select::languages);
+                cx.subscribe(&language, |_, _, choice: &Selected, cx| {
+                    cx.emit(LanguageChanged(Lang::ALL[choice.0]))
+                })
+                .detach();
+                language
+            },
+            targets: Targets::new(&scroll, ITEMS),
+            scroll,
             allow_blur,
             launcher: launcher::status(),
             confirming: false,
@@ -39,8 +67,8 @@ impl SettingsPage {
     fn preferences(&self, cx: &Context<Self>) -> Div {
         let path = prefs::path()
             .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "Carpeta de configuración no disponible".into());
-        let reset = Button::new("reset", "Restablecer")
+            .unwrap_or_else(|| i18n::t("settings.preferences.unavailable").into());
+        let reset = Button::new("reset", "common.reset")
             .danger()
             .on_click(cx.listener(|this, _, window, cx| {
                 this.previous = window.focused(cx);
@@ -48,19 +76,26 @@ impl SettingsPage {
                 window.focus(&this.focus, cx);
                 cx.notify();
             }));
-        section(
-            "Preferencias",
+        self.section(
+            "settings.preferences.title",
             vec![
-                row("Archivo", path_text("prefs-path", path, cx), div(), cx),
-                row(
-                    "Restablecer preferencias",
-                    description(
-                        "reset-help",
-                        "Recupera la apariencia y la navegación iniciales.",
+                (
+                    SettingsAnchor::File,
+                    row(
+                        "settings.preferences.file",
+                        path_text("prefs-path", path, cx),
+                        div(),
                         cx,
                     ),
-                    reset,
-                    cx,
+                ),
+                (
+                    SettingsAnchor::Reset,
+                    row(
+                        "settings.preferences.reset.title",
+                        description("reset-help", "settings.preferences.reset.help", cx),
+                        reset,
+                        cx,
+                    ),
                 ),
             ],
             cx,
@@ -80,11 +115,11 @@ impl SettingsPage {
             .flex()
             .gap(u(10.))
             .child(
-                Button::new("cancel-reset", "Cancelar")
+                Button::new("cancel-reset", "common.cancel")
                     .on_click(cx.listener(|this, _, w, cx| this.cancel(w, cx))),
             )
             .child(
-                Button::new("confirm-reset", "Restablecer")
+                Button::new("confirm-reset", "common.reset")
                     .danger()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.confirming = false;
@@ -95,9 +130,9 @@ impl SettingsPage {
             );
         let cancel = cx.processor(|this, (), w, cx| this.cancel(w, cx));
         dialog(
-            "¿Restablecer las preferencias?",
-            "Tema, acento, desenfoque y barra lateral",
-            "Se restaurarán el tema, el acento, el desenfoque y la barra lateral. Volverás a Componentes. El lanzador se conservará.",
+            "settings.preferences.reset.confirm",
+            "settings.preferences.reset.summary",
+            "settings.preferences.reset.body",
             footer,
             &self.focus,
             move |w, cx| cancel((), w, cx),
@@ -108,7 +143,7 @@ impl SettingsPage {
 }
 
 fn description(id: &'static str, text: &'static str, cx: &App) -> Stateful<Div> {
-    selectable(id, text, cx)
+    selectable(id, crate::i18n::t(text), cx)
         .text_color(cx.theme().tokens.text_dim)
         .text_size(u(FONT_SM))
 }
@@ -135,41 +170,46 @@ fn row(title: &'static str, detail: impl IntoElement, control: impl IntoElement,
                 .flex()
                 .flex_col()
                 .gap(u(4.))
-                .child(selectable(title, title, cx).font_weight(FontWeight::SEMIBOLD))
+                .child(
+                    selectable(title, crate::i18n::t(title), cx).font_weight(FontWeight::SEMIBOLD),
+                )
                 .child(detail),
         )
         .child(div().flex_none().child(control))
 }
 
-fn section(title: &'static str, rows: Vec<Div>, cx: &App) -> Div {
-    let t = cx.theme().tokens;
-    div()
-        .flex()
-        .flex_col()
-        .flex_none()
-        .gap(u(12.))
-        .child(
-            selectable(format!("settings-{title}"), title, cx)
-                .text_size(u(FONT_LG))
-                .line_height(u(24.))
-                .font_weight(FontWeight::SEMIBOLD),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .rounded(u(RADIUS_LG))
-                .bg(t.surface)
-                .border_1()
-                .border_color(t.border)
-                .children(
-                    rows.into_iter()
-                        .enumerate()
-                        .map(|(i, d)| d.when(i > 0, |d| d.border_t_1().border_color(t.border))),
-                ),
-        )
+impl SettingsPage {
+    fn section(&self, title: &'static str, rows: Vec<(SettingsAnchor, Div)>, cx: &App) -> Div {
+        let t = cx.theme().tokens;
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .gap(u(12.))
+            .child(
+                selectable(format!("settings-{title}"), crate::i18n::t(title), cx)
+                    .text_size(u(FONT_LG))
+                    .line_height(u(24.))
+                    .font_weight(FontWeight::SEMIBOLD),
+            )
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .rounded(u(RADIUS_LG))
+                    .bg(t.surface)
+                    .border_1()
+                    .border_color(t.border)
+                    .children(rows.into_iter().enumerate().map(|(i, (anchor, d))| {
+                        self.targets.mark(
+                            Anchor::Settings(anchor),
+                            d.when(i > 0, |d| d.border_t_1().border_color(t.border)),
+                            cx,
+                        )
+                    })),
+            )
+    }
 }
-
 impl Render for SettingsPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let content = div()

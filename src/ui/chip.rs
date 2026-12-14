@@ -24,7 +24,7 @@ pub fn chip(label: &'static str, selected: bool, cx: &App) -> Stateful<Div> {
         .text_color(t.text_dim)
         .when(selected, |d| d.bg(t.accent_soft).text_color(t.accent_ink))
         .hover(move |s| s.text_color(t.text))
-        .child(label)
+        .child(crate::i18n::t(label))
 }
 
 pub fn removable(
@@ -35,7 +35,11 @@ pub fn removable(
     let t = cx.theme().tokens;
     pill()
         .bg(t.surface_alt)
-        .child(selectable(format!("tag-{label}"), label, cx))
+        .child(selectable(
+            format!("tag-{label}"),
+            crate::i18n::t(label),
+            cx,
+        ))
         .child(
             div()
                 .id(label)
@@ -61,8 +65,9 @@ pub fn badge(label: &'static str, tone: Option<Tone>, cx: &App) -> Div {
             (ink, bg)
         }
     };
-    pill()
-        .text_color(ink)
-        .bg(bg)
-        .child(selectable(format!("badge-{label}"), label, cx))
+    pill().text_color(ink).bg(bg).child(selectable(
+        format!("badge-{label}"),
+        crate::i18n::t(label),
+        cx,
+    ))
 }

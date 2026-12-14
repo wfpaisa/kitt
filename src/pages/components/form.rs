@@ -1,9 +1,8 @@
 //! Campos y controles de selección.
-use super::{ComponentsPage, STATES, column, group, pair, row};
+use super::{ComponentsAnchor, ComponentsPage, STATES, column, pair, row};
 use crate::ui::{
     alert::Tone,
     button::Button,
-    card::card,
     chip::{badge, chip, removable},
     field::field,
     motion,
@@ -19,36 +18,56 @@ use gpui::{prelude::*, *};
 
 impl ComponentsPage {
     pub(super) fn form(&self, cx: &Context<Self>) -> Div {
-        let select = field("Estado del pedido", self.select.clone(), "", false, cx);
-        let choices =
-            column()
-                .child(row().child(checkbox(
-                    "Recordarme",
+        let select = self.mark(
+            ComponentsAnchor::Status,
+            field("components.form.status", self.select.clone(), "", false, cx),
+            cx,
+        );
+        let choices = column()
+            .child(self.mark(
+                ComponentsAnchor::Remember,
+                row().child(checkbox(
+                    "components.form.remember",
                     self.remember,
                     cx.listener(|this, _, _, cx| {
                         this.remember = !this.remember;
                         cx.notify();
                     }),
                     cx,
-                )))
-                .child(
-                    row().children(["Mensual", "Anual"].into_iter().enumerate().map(
-                        |(i, label)| {
-                            radio(
-                                label,
-                                self.annual == (i == 1),
-                                cx.listener(move |this, _, _, cx| {
-                                    this.annual = i == 1;
-                                    cx.notify();
-                                }),
+                )),
+                cx,
+            ))
+            .child(
+                row().children(
+                    ["components.form.monthly", "components.form.annual"]
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, label)| {
+                            self.mark(
+                                if i == 0 {
+                                    ComponentsAnchor::Monthly
+                                } else {
+                                    ComponentsAnchor::Annual
+                                },
+                                row().child(radio(
+                                    label,
+                                    self.annual == (i == 1),
+                                    cx.listener(move |this, _, _, cx| {
+                                        this.annual = i == 1;
+                                        cx.notify();
+                                    }),
+                                    cx,
+                                )),
                                 cx,
                             )
-                        },
-                    )),
-                )
-                .child(switch(
+                        }),
+                ),
+            )
+            .child(self.mark(
+                ComponentsAnchor::Weekly,
+                row().child(switch(
                     "weekly",
-                    "Informe semanal",
+                    "components.form.weekly",
                     self.weekly,
                     true,
                     cx.listener(|this, _, _, cx| {
@@ -56,10 +75,17 @@ impl ComponentsPage {
                         cx.notify();
                     }),
                     cx,
-                ));
+                )),
+                cx,
+            ));
         let period = segmented(
             "period",
-            &["Día", "Semana", "Mes", "Año"],
+            &[
+                "components.form.day",
+                "components.form.week",
+                "components.form.month",
+                "components.form.year",
+            ],
             self.period,
             cx.processor(|this, i, _, cx| {
                 this.period = i;
@@ -67,49 +93,34 @@ impl ComponentsPage {
             }),
             cx,
         );
-        group(
-            "Formulario",
-            "Entradas, controles de selección y estados.",
-            cx,
-        )
-        .child(
-            card(
-                "Campos de texto",
-                "Edita los valores o selecciona texto para copiarlo.",
-                self.fields(cx),
-                cx,
-            )
-            .id("form-fields")
-            .anchor_scroll(Some(self.form_anchor.clone())),
-        )
-        .child(pair(
-            card("Select", "Filtra los pedidos por estado.", select, cx),
-            card("Selección", "Preferencias de la cuenta.", choices, cx),
-        ))
-        .child(pair(
-            card(
-                "Segmentado",
-                "Periodo del informe.",
-                div().flex().flex_col().gap(u(14.)).child(period).child(
-                    // El texto nuevo entra con un fundido corto, subiendo 4 px.
-                    div()
-                        .text_color(cx.theme().tokens.text_dim)
-                        .child(selectable("period-text", PERIOD_TEXT[self.period], cx))
-                        .with_animation(
-                            ("period-text", self.period),
-                            motion::enter(220),
-                            |d, p| d.opacity(p).relative().top(u(4. * (1. - p))),
-                        ),
+        self.group(ComponentsAnchor::Form, cx)
+            .child(self.card(ComponentsAnchor::Fields, self.fields(cx), cx))
+            .child(pair(
+                self.card(ComponentsAnchor::Select, select, cx),
+                self.card(ComponentsAnchor::Choices, choices, cx),
+            ))
+            .child(pair(
+                self.card(
+                    ComponentsAnchor::Period,
+                    div().flex().flex_col().gap(u(14.)).child(period).child(
+                        // El texto nuevo entra con un fundido corto, subiendo 4 px.
+                        div()
+                            .text_color(cx.theme().tokens.text_dim)
+                            .child(selectable(
+                                "period-text",
+                                crate::i18n::t(PERIOD_TEXT[self.period]),
+                                cx,
+                            ))
+                            .with_animation(
+                                ("period-text", self.period),
+                                motion::enter(220),
+                                |d, p| d.opacity(p).relative().top(u(4. * (1. - p))),
+                            ),
+                    ),
+                    cx,
                 ),
-                cx,
-            ),
-            card(
-                "Chips y estados",
-                "Activa filtros o quita etiquetas.",
-                self.chips(cx),
-                cx,
-            ),
-        ))
+                self.card(ComponentsAnchor::Chips, self.chips(cx), cx),
+            ))
     }
 
     fn fields(&self, cx: &Context<Self>) -> Div {
@@ -119,7 +130,7 @@ impl ComponentsPage {
             .gap(u(8.))
             .child(self.search.clone())
             .child(
-                Button::new("find-order", "Buscar")
+                Button::new("find-order", "common.search")
                     .primary()
                     .on_click(cx.listener(|this, _, _, cx| {
                         let query = this.search.read(cx).value().trim();
@@ -129,13 +140,18 @@ impl ComponentsPage {
                             && this.state <= 1;
                         let filter = STATES[this.state].0;
                         if found {
-                            toast::push(cx, Tone::Ok, "Pedido #AR-4821", "Elena Vargas · Pagado");
+                            toast::push(
+                                cx,
+                                Tone::Ok,
+                                "components.form.order",
+                                "components.form.customer",
+                            );
                         } else {
                             toast::push(
                                 cx,
                                 Tone::Info,
-                                "Sin resultados",
-                                format!("No hay coincidencias en «{filter}»."),
+                                "components.form.empty",
+                                toast::Body::Template("components.form.no_match", filter),
                             );
                         }
                     })),
@@ -146,47 +162,62 @@ impl ComponentsPage {
                     .flex()
                     .items_start()
                     .gap(u(16.))
-                    .child(field(
-                        "Correo del cliente",
-                        self.email.clone(),
-                        "Enviaremos la factura a esta dirección.",
-                        false,
+                    .child(self.mark(
+                        ComponentsAnchor::Email,
+                        field(
+                            "components.form.email.title",
+                            self.email.clone(),
+                            "components.form.email.help",
+                            false,
+                            cx,
+                        ),
                         cx,
                     ))
-                    .child(field(
-                        "Correo con error",
-                        self.invalid.clone(),
-                        "Introduce un dominio completo.",
-                        true,
+                    .child(self.mark(
+                        ComponentsAnchor::Invalid,
+                        field(
+                            "components.form.invalid.title",
+                            self.invalid.clone(),
+                            "components.form.invalid.help",
+                            true,
+                            cx,
+                        ),
                         cx,
                     ))
-                    .child(field(
-                        "Identificador",
-                        self.account.clone(),
-                        "Se asigna al crear la cuenta.",
-                        false,
+                    .child(self.mark(
+                        ComponentsAnchor::Id,
+                        field(
+                            "components.form.id.title",
+                            self.account.clone(),
+                            "components.form.id.help",
+                            false,
+                            cx,
+                        ),
                         cx,
                     )),
             )
-            .child(
-                div()
-                    .flex()
-                    .child(field("Buscar pedido", search, "", false, cx)),
-            )
+            .child(div().flex().child(self.mark(
+                ComponentsAnchor::Search,
+                field("components.form.search", search, "", false, cx),
+                cx,
+            )))
     }
 
     fn chips(&self, cx: &Context<Self>) -> Div {
-        let filters = row().children(["Pagados", "Pendientes"].into_iter().enumerate().map(
-            |(i, label)| {
-                chip(label, self.filters[i], cx).on_click(cx.listener(move |this, _, _, cx| {
-                    this.filters[i] = !this.filters[i];
-                    cx.notify();
-                }))
-            },
-        ));
+        let filters = row().children(
+            ["components.orders.paid", "components.orders.pending"]
+                .into_iter()
+                .enumerate()
+                .map(|(i, label)| {
+                    chip(label, self.filters[i], cx).on_click(cx.listener(move |this, _, _, cx| {
+                        this.filters[i] = !this.filters[i];
+                        cx.notify();
+                    }))
+                }),
+        );
         let tags = row()
             .children(
-                ["Bogotá", "Prioridad alta"]
+                ["components.form.location", "components.form.priority"]
                     .into_iter()
                     .enumerate()
                     .filter(|(i, _)| self.tags[*i])
@@ -203,7 +234,7 @@ impl ComponentsPage {
             )
             .when(self.tags != [true, true], |d| {
                 d.child(
-                    Button::new("restore-tags", "Restablecer")
+                    Button::new("restore-tags", "common.reset")
                         .ghost()
                         .small()
                         .on_click(cx.listener(|this, _, _, cx| {
@@ -214,19 +245,19 @@ impl ComponentsPage {
             });
         column().child(filters).child(tags).child(
             row()
-                .child(badge("Borrador", None, cx))
-                .child(badge("En curso", Some(Tone::Info), cx))
-                .child(badge("Listo", Some(Tone::Ok), cx))
-                .child(badge("Aviso", Some(Tone::Warning), cx))
-                .child(badge("Error", Some(Tone::Error), cx)),
+                .child(badge("components.form.draft", None, cx))
+                .child(badge("components.form.active", Some(Tone::Info), cx))
+                .child(badge("components.form.ready", Some(Tone::Ok), cx))
+                .child(badge("common.warning", Some(Tone::Warning), cx))
+                .child(badge("common.error", Some(Tone::Error), cx)),
         )
     }
 }
 
 /// Lo que muestra cada opción del segmentado.
 const PERIOD_TEXT: [&str; 4] = [
-    "Ventas y visitas de hoy, actualizadas cada cinco minutos.",
-    "Los últimos siete días comparados con la semana anterior.",
-    "El mes en curso, con la proyección hasta el cierre.",
-    "Los doce meses del año, con el total acumulado.",
+    "components.form.day.help",
+    "components.form.week.help",
+    "components.form.month.help",
+    "components.form.year.help",
 ];

@@ -4,7 +4,7 @@ mod editing;
 mod line;
 
 use super::{Icon, icon};
-use crate::theme::{ActiveTheme, RADIUS_MD, u};
+use crate::theme::*;
 use gpui::{prelude::*, *};
 use line::TextElement;
 use std::ops::Range;
@@ -45,10 +45,13 @@ pub fn init(cx: &mut App) {
     ]);
 }
 
+/// El texto cambió al escribir, borrar, pegar o cortar.
+pub struct InputChanged;
+
 pub struct TextInput {
     focus_handle: FocusHandle,
     content: SharedString,
-    placeholder: SharedString,
+    placeholder: &'static str,
     selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
@@ -58,15 +61,21 @@ pub struct TextInput {
     disabled: bool,
     error: bool,
     glyph: Option<Icon>,
+    /// Tecla de atajo que se muestra a la derecha mientras está vacío.
+    hint: Option<SharedString>,
+    /// Estilo del buscador de la barra lateral: más alto y sobre la barra.
+    nav: bool,
     scroll: Pixels,
 }
+
+impl EventEmitter<InputChanged> for TextInput {}
 
 impl TextInput {
     pub fn new(value: &'static str, placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
             focus_handle: cx.focus_handle(),
             content: value.into(),
-            placeholder: placeholder.into(),
+            placeholder,
             selected_range: value.len()..value.len(),
             selection_reversed: false,
             marked_range: None,
@@ -76,6 +85,8 @@ impl TextInput {
             disabled: false,
             error: false,
             glyph: None,
+            hint: None,
+            nav: false,
             scroll: px(0.),
         }
     }
@@ -90,6 +101,23 @@ impl TextInput {
     pub fn error(mut self) -> Self {
         self.error = true;
         self
+    }
+    pub fn hint(mut self, keys: &'static str) -> Self {
+        self.hint = Some(keys.into());
+        self
+    }
+    pub fn nav(mut self) -> Self {
+        self.nav = true;
+        self
+    }
+    /// Reemplaza el texto y deja el cursor al final.
+    pub fn set_value(&mut self, value: &str, cx: &mut Context<Self>) {
+        self.content = value.to_owned().into();
+        self.selected_range = value.len()..value.len();
+        self.marked_range = None;
+        self.scroll = px(0.);
+        cx.emit(InputChanged);
+        cx.notify();
     }
     pub fn value(&self) -> &str {
         &self.content
@@ -306,21 +334,33 @@ impl Render for TextInput {
             .items_center()
             .min_w_0()
             .flex_1()
-            .h(u(38.))
+            .h(u(if self.nav { SEARCH_FIELD } else { 38. }))
             .px(u(12.))
-            .gap(u(8.))
+            .gap(u(if self.nav { 10. } else { 8. }))
             .rounded(u(RADIUS_MD))
             .border_1()
-            .border_color(border)
-            .bg(if self.error { t.error_soft } else { t.field })
-            .text_size(u(12.5))
+            .border_color(if self.nav && !focused {
+                t.border
+            } else {
+                border
+            })
+            .bg(if self.error {
+                t.error_soft
+            } else if self.nav {
+                t.surface_alt
+            } else {
+                t.field
+            })
+            .text_size(u(if self.nav { FONT_BODY } else { 12.5 }))
             .line_height(u(18.))
             .when(focused, |d| {
                 d.shadow(vec![
                     BoxShadow::new(px(0.), px(0.), ring.into()).spread_radius(px(3.)),
                 ])
             })
-            .when_some(self.glyph, |d, g| d.child(icon(g, 16., t.text_dim)));
+            .when_some(self.glyph, |d, g| {
+                d.child(icon(g, if self.nav { ICON_NAV } else { 16. }, t.text_dim))
+            });
         if self.disabled {
             return field.opacity(0.6).child(super::text::selectable(
                 ("disabled-input", cx.entity_id()),
@@ -354,6 +394,23 @@ impl Render for TextInput {
                     .flex_1()
                     .overflow_hidden()
                     .child(TextElement { input: cx.entity() }),
+            )
+            .when_some(
+                self.hint.clone().filter(|_| self.content.is_empty()),
+                |d, keys| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .px(u(6.))
+                            .py(u(2.))
+                            .rounded(u(RADIUS_SM))
+                            .bg(t.hover)
+                            .font_family(FONT_MONO)
+                            .text_size(u(FONT_XS))
+                            .text_color(t.text_dim)
+                            .child(keys),
+                    )
+                },
             )
     }
 }

@@ -1,0 +1,41 @@
+use crate::pages::{Anchor, Item, Page, index::destinations};
+
+destinations! {
+    Components, ComponentsAnchor,
+    "components.buttons.title" => {
+        Buttons => ("components.buttons.title", Some("components.buttons.help"), "buttons"),
+        Variants => ("components.buttons.variants.title", Some("components.buttons.variants.help"), "buttons.variants"),
+        Icons => ("components.buttons.icons.title", Some("components.buttons.icons.help"), "buttons.icons"),
+    }
+    "components.form.title" => {
+        Form => ("components.form.title", Some("components.form.help"), "form"),
+        Fields => ("components.form.fields.title", Some("components.form.fields.help"), "form.fields"),
+        Email => ("components.form.email.title", Some("components.form.email.help"), "form.email"),
+        Invalid => ("components.form.invalid.title", Some("components.form.invalid.help"), "form.invalid"),
+        Id => ("components.form.id.title", Some("components.form.id.help"), "form.id"),
+        Search => ("components.form.search", None, "form.search"),
+        Select => ("components.form.select.title", Some("components.form.select.help"), "form.select"),
+        Status => ("components.form.status", None, "form.status"),
+        Choices => ("components.form.choices.title", Some("components.form.choices.help"), "form.choices"),
+        Remember => ("components.form.remember", None, "form.remember"),
+        Monthly => ("components.form.monthly", None, "form.monthly"),
+        Annual => ("components.form.annual", None, "form.annual"),
+        Weekly => ("components.form.weekly", None, "form.weekly"),
+        Period => ("components.form.period.title", Some("components.form.period.help"), "form.period"),
+        Chips => ("components.form.chips.title", Some("components.form.chips.help"), "form.chips"),
+    }
+    "nav.messages" => {
+        Messages => ("nav.messages", Some("components.messages.help"), "messages"),
+        Alerts => ("components.messages.alerts.title", Some("components.messages.alerts.help"), "messages.alerts"),
+        Toast => ("components.messages.toast.title", Some("components.messages.toast.help"), "messages.toast"),
+        Dialog => ("components.messages.dialog.title", Some("components.messages.dialog.help"), "messages.dialog"),
+    }
+    "components.misc.title" => {
+        Misc => ("components.misc.title", Some("components.misc.help"), "misc"),
+        Progress => ("components.misc.progress.title", Some("components.misc.progress.help"), "misc.progress"),
+        Identity => ("components.misc.identity.title", Some("components.misc.identity.help"), "misc.identity"),
+        Shortcuts => ("components.misc.shortcuts.title", Some("components.misc.shortcuts.help"), "misc.shortcuts"),
+        Tooltip => ("components.misc.tooltip.title", Some("components.misc.tooltip.help"), "misc.tooltip"),
+        Faq => ("components.misc.faq.title", Some("components.misc.faq.help"), "misc.faq"),
+    }
+}

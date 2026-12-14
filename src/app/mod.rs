@@ -4,6 +4,7 @@ mod assets;
 pub mod launcher;
 mod nav;
 pub mod prefs;
+mod search;
 mod shell;
 mod sidebar;
 
@@ -27,6 +28,7 @@ pub fn run() {
             input::init(cx);
             toast::init(cx);
             let prefs = prefs::Prefs::load();
+            crate::i18n::set(prefs.lang);
             let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
             let blur = allow_blur && prefs.blur;
             Theme::init(cx, prefs.appearance, prefs.accent, blur, prefs.scale);

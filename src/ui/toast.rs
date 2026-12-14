@@ -13,11 +13,36 @@ pub struct Toasts {
     items: Vec<Notice>,
 }
 
+use crate::i18n::t as translate;
+pub enum Body {
+    Key(&'static str),
+    Template(&'static str, &'static str),
+    Literal(String),
+}
+impl From<&'static str> for Body {
+    fn from(key: &'static str) -> Self {
+        Self::Key(key)
+    }
+}
+impl From<String> for Body {
+    fn from(value: String) -> Self {
+        Self::Literal(value)
+    }
+}
+impl Body {
+    fn render(&self) -> SharedString {
+        match self {
+            Self::Key(key) => translate(key).into(),
+            Self::Template(key, value) => translate(key).replacen("{}", translate(value), 1).into(),
+            Self::Literal(value) => value.clone().into(),
+        }
+    }
+}
 struct Notice {
     id: usize,
     tone: Tone,
-    title: SharedString,
-    text: SharedString,
+    title: &'static str,
+    text: Body,
 }
 
 pub fn init(cx: &mut App) {
@@ -29,19 +54,14 @@ pub fn stack(cx: &App) -> Entity<Toasts> {
     cx.global::<Stack>().0.clone()
 }
 
-pub fn push(
-    cx: &mut App,
-    tone: Tone,
-    title: impl Into<SharedString>,
-    text: impl Into<SharedString>,
-) {
+pub fn push(cx: &mut App, tone: Tone, title: &'static str, text: impl Into<Body>) {
     stack(cx).update(cx, |this, cx| {
         let id = this.next_id;
         this.next_id += 1;
         this.items.push(Notice {
             id,
             tone,
-            title: title.into(),
+            title,
             text: text.into(),
         });
         cx.notify();
@@ -89,11 +109,11 @@ impl Toasts {
                             .flex()
                             .flex_col()
                             .child(
-                                selectable(("toast-title", id), n.title.clone(), cx)
+                                selectable(("toast-title", id), translate(n.title), cx)
                                     .font_weight(FontWeight::SEMIBOLD),
                             )
                             .child(
-                                selectable(("toast-body", id), n.text.clone(), cx)
+                                selectable(("toast-body", id), n.text.render(), cx)
                                     .text_size(u(FONT_SM)),
                             ),
                     )

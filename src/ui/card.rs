@@ -28,11 +28,11 @@ pub fn card(
                 .border_b_1()
                 .border_color(t.border)
                 .child(
-                    selectable(format!("card-{title}"), title, cx)
+                    selectable(format!("card-{title}"), crate::i18n::t(title), cx)
                         .font_weight(FontWeight::SEMIBOLD),
                 )
                 .child(
-                    selectable(format!("desc-{title}"), description, cx)
+                    selectable(format!("desc-{title}"), crate::i18n::t(description), cx)
                         .text_size(u(FONT_SM))
                         .text_color(t.text_dim),
                 ),

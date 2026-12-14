@@ -15,10 +15,14 @@ pub fn progress(label: &'static str, percent: u8, cx: &App) -> Div {
             div()
                 .flex()
                 .justify_between()
-                .child(selectable(label, label, cx))
+                .child(selectable(label, crate::i18n::t(label), cx))
                 .child(
-                    selectable(format!("pct-{label}"), format!("{percent} %"), cx)
-                        .text_color(t.text_dim),
+                    selectable(
+                        format!("pct-{label}"),
+                        crate::i18n::t("common.percent").replacen("{}", &percent.to_string(), 1),
+                        cx,
+                    )
+                    .text_color(t.text_dim),
                 ),
         )
         .child(

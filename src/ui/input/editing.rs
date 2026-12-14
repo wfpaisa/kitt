@@ -1,6 +1,6 @@
 //! Rangos UTF-16 y composición de texto del sistema.
 
-use super::{Range, TextInput};
+use super::{InputChanged, Range, TextInput};
 use gpui::{Bounds, Context, EntityInputHandler, Pixels, UTF16Selection, Window, point};
 
 impl TextInput {
@@ -124,6 +124,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
         self.marked_range.take();
         window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(InputChanged);
         cx.notify();
     }
 
@@ -162,6 +163,7 @@ impl EntityInputHandler for TextInput {
         self.selection_reversed = false;
 
         window.notify_text_input_changed(&self.focus_handle);
+        cx.emit(InputChanged);
         cx.notify();
     }
 

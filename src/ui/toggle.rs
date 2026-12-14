@@ -14,7 +14,7 @@ fn choice(label: &'static str, indicator: impl IntoElement, cx: &App) -> Div {
         .text_size(u(14.))
         .hover(move |s| s.text_color(t.text))
         .child(indicator)
-        .child(label)
+        .child(crate::i18n::t(label))
 }
 
 /// Caja de una casilla o un radio como la nativa de planer (`accent-color`):

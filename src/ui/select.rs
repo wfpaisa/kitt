@@ -4,11 +4,13 @@ use crate::theme::*;
 use gpui::{prelude::*, *};
 use std::{cell::Cell, rc::Rc};
 
+use crate::i18n::{self, Lang};
 pub struct Selected(pub usize);
 
 pub struct Select {
     options: &'static [(&'static str, bool)],
     selected: usize,
+    native: bool,
     open: bool,
     focus: FocusHandle,
     bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -24,12 +26,24 @@ impl Select {
         Self {
             options,
             selected,
+            native: false,
             open: false,
             focus: cx.focus_handle(),
             bounds: Default::default(),
         }
     }
 
+    pub fn languages(cx: &mut Context<Self>) -> Self {
+        static NAMES: std::sync::LazyLock<[(&str, bool); 5]> =
+            std::sync::LazyLock::new(|| Lang::ALL.map(|lang| (lang.native_name(), true)));
+        Self {
+            native: true,
+            ..Self::new(&*NAMES, i18n::current() as usize, cx)
+        }
+    }
+    fn label(&self, key: &'static str) -> &'static str {
+        if self.native { key } else { i18n::t(key) }
+    }
     pub fn close(&mut self, cx: &mut Context<Self>) {
         self.open = false;
         cx.notify();
@@ -93,7 +107,7 @@ impl Select {
                                     }),
                                 )
                             })
-                            .child(label)
+                            .child(self.label(label))
                             .when(active, |d| d.child(icon(Icon::Tick, 16., t.accent_ink)))
                     }),
             );
@@ -117,7 +131,10 @@ impl Render for Select {
         let t = cx.theme().tokens;
         let bounds = self.bounds.clone();
         let open = self.open;
-        let label = self.options.get(self.selected).map_or("Elegir…", |o| o.0);
+        let label = self
+            .options
+            .get(self.selected)
+            .map_or_else(|| i18n::t("common.choose"), |o| self.label(o.0));
         let control = Control::new(cx);
         let (fill_hover, edge_hover) = (control.fill_hover, control.edge_hover);
         let button = div()

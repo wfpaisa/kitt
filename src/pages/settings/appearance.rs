@@ -1,5 +1,6 @@
 //! El tema se aplica en la ventana y se guarda desde Shell.
-use super::{SettingsPage, description, row, section};
+use super::SettingsAnchor;
+use super::{SettingsPage, description, row};
 use crate::{
     theme::*,
     ui::{
@@ -13,9 +14,9 @@ impl SettingsPage {
         let theme = cx.theme();
         let mode = theme_choices(cx);
         let reason = if self.allow_blur {
-            "Deja ver el escritorio desenfocado detrás de la ventana."
+            "settings.appearance.blur.help"
         } else {
-            "Desactivado al iniciar con PLANE_BLUR=0."
+            "settings.appearance.blur.disabled"
         };
         let blur = switch(
             "blur",
@@ -25,37 +26,53 @@ impl SettingsPage {
             |_, _, cx| Theme::set_blur(cx, !cx.theme().blur),
             cx,
         );
-        section(
-            "Apariencia",
+        self.section(
+            "settings.appearance.title",
             vec![
-                row(
-                    "Tema",
-                    description("mode-help", "Cómo se ve la ventana.", cx),
-                    mode,
-                    cx,
-                ),
-                row(
-                    "Tamaño de la interfaz",
-                    description(
-                        "scale-help",
-                        "Agranda o achica todo: texto, controles y espacios. \
-                         También con Ctrl + y Ctrl −; Ctrl 0 vuelve a 100 %.",
+                (
+                    SettingsAnchor::Language,
+                    row(
+                        "settings.appearance.language.title",
+                        description("language-help", "settings.appearance.language.help", cx),
+                        div().w(u(180.)).child(self.language.clone()),
                         cx,
                     ),
-                    scale_stepper(cx),
-                    cx,
                 ),
-                row(
-                    "Color de acento",
-                    description("accent-help", "Se usa en botones y selecciones.", cx),
-                    swatches(cx),
-                    cx,
+                (
+                    SettingsAnchor::Theme,
+                    row(
+                        "settings.appearance.theme.title",
+                        description("mode-help", "settings.appearance.theme.help", cx),
+                        mode,
+                        cx,
+                    ),
                 ),
-                row(
-                    "Desenfoque de fondo",
-                    description("blur-help", reason, cx),
-                    blur,
-                    cx,
+                (
+                    SettingsAnchor::Scale,
+                    row(
+                        "settings.appearance.scale.title",
+                        description("scale-help", "settings.appearance.scale.help", cx),
+                        scale_stepper(cx),
+                        cx,
+                    ),
+                ),
+                (
+                    SettingsAnchor::Accent,
+                    row(
+                        "settings.appearance.accent.title",
+                        description("accent-help", "settings.appearance.accent.help", cx),
+                        swatches(cx),
+                        cx,
+                    ),
+                ),
+                (
+                    SettingsAnchor::Blur,
+                    row(
+                        "settings.appearance.blur.title",
+                        description("blur-help", reason, cx),
+                        blur,
+                        cx,
+                    ),
                 ),
             ],
             cx,
@@ -104,12 +121,15 @@ fn swatches(cx: &App) -> Div {
 fn theme_choices(cx: &App) -> Div {
     let theme = cx.theme();
     div().flex().gap(u(12.)).children(
-        [(Appearance::Light, "Claro"), (Appearance::Dark, "Oscuro")]
-            .into_iter()
-            .map(|(appearance, name)| {
-                let selected = theme.appearance == appearance;
-                theme_tile(appearance, name, selected, theme.tokens, theme.accent)
-            }),
+        [
+            (Appearance::Light, "settings.appearance.theme.light"),
+            (Appearance::Dark, "settings.appearance.theme.dark"),
+        ]
+        .into_iter()
+        .map(|(appearance, name)| {
+            let selected = theme.appearance == appearance;
+            theme_tile(appearance, name, selected, theme.tokens, theme.accent)
+        }),
     )
 }
 
@@ -196,7 +216,7 @@ fn theme_tile(
                 .text_color(if selected { t.text } else { t.text_dim })
                 .when(selected, |d| d.font_weight(FontWeight::SEMIBOLD))
                 .when(selected, |d| d.child(icon(Icon::Tick, 14., t.accent_ink)))
-                .child(name),
+                .child(crate::i18n::t(name)),
         )
 }
 
@@ -224,7 +244,11 @@ fn scale_stepper(cx: &App) -> Div {
                 .flex()
                 .justify_center()
                 .font_weight(FontWeight::SEMIBOLD)
-                .child(selectable("scale-value", format!("{scale} %"), cx)),
+                .child(selectable(
+                    "scale-value",
+                    crate::i18n::t("common.percent").replacen("{}", &scale.to_string(), 1),
+                    cx,
+                )),
         )
         .child(step(
             "scale-up",

@@ -16,6 +16,7 @@ use std::{
 #[derive(Debug, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default = "Prefs::initial")]
 pub struct Prefs {
+    pub lang: crate::i18n::Lang,
     pub appearance: Appearance,
     pub accent: AccentId,
     pub blur: bool,
@@ -38,6 +39,7 @@ impl Prefs {
     /// Conserva el desenfoque y el grupo Datos abiertos al arrancar.
     pub fn initial() -> Self {
         Self {
+            lang: crate::i18n::Lang::detect(),
             blur: true,
             scale: 100,
             open_groups: nav::OPEN_GROUPS.iter().map(|id| (*id).to_owned()).collect(),
@@ -83,6 +85,7 @@ mod tests {
     #[test]
     fn json_round_trip() -> serde_json::Result<()> {
         let prefs = Prefs {
+            lang: crate::i18n::Lang::Fr,
             appearance: Appearance::Light,
             accent: AccentId::Violet,
             blur: false,
@@ -116,6 +119,7 @@ mod tests {
     #[test]
     fn missing_and_extra_keys() -> serde_json::Result<()> {
         let prefs: Prefs = serde_json::from_str(r#"{"sidebar_collapsed":true,"extra":42}"#)?;
+        assert_eq!(prefs.lang, crate::i18n::Lang::detect());
         assert!(prefs.sidebar_collapsed && prefs.blur);
         assert!(prefs.open_groups.contains("data"));
         assert_eq!(prefs.page, Page::Components);

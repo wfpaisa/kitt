@@ -1,6 +1,7 @@
 //! Punto de entrada. La app se arma en [`app::run`].
 
 mod app;
+mod i18n;
 mod input;
 mod pages;
 mod theme;

@@ -1,11 +1,15 @@
 //! Vista raíz: marco de la ventana, barra lateral, barra de título y la página activa.
 
-use super::{background, prefs::Prefs};
+use super::{background, prefs::Prefs, search};
 use crate::{
     input::tablet,
-    pages::{self, ComponentsPage, Page, ResetPreferences, SettingsPage},
+    pages::{self, ComponentsPage, LanguageChanged, Page, ResetPreferences, SettingsPage},
     theme::{ActiveTheme, FONT_BODY, FONT_UI, Theme, u},
-    ui::{text, toast},
+    ui::{
+        Icon,
+        input::{InputChanged, TextInput},
+        text, toast,
+    },
     window::{self, DragState},
 };
 use gpui::{prelude::*, *};
@@ -16,6 +20,11 @@ pub struct Shell {
     settings: Entity<SettingsPage>,
     pub(super) prefs: Prefs,
     drag: DragState,
+    /// Buscador de páginas y contenido de la barra lateral.
+    pub(super) search: Entity<TextInput>,
+    /// Resultado marcado con las flechas; Enter lo abre.
+    pub(super) search_pick: usize,
+    pub(super) results_scroll: ScrollHandle,
 }
 
 impl Shell {
@@ -29,11 +38,25 @@ impl Shell {
         window.focus(&focus, cx);
         tablet::attach(window, cx);
         let settings = cx.new(|cx| SettingsPage::new(allow_blur, cx));
+        cx.subscribe(&settings, |this, _, change: &LanguageChanged, cx| {
+            crate::i18n::set(change.0);
+            this.prefs.lang = change.0;
+            this.prefs.save();
+            this.search_pick = 0;
+            this.results_scroll.set_offset(Default::default());
+            // La selección previa puede exceder la longitud del texto traducido.
+            cx.set_global(text::TextSelection::default());
+            cx.refresh_windows();
+        })
+        .detach();
         cx.subscribe_in(
             &settings,
             window,
             move |this, _, _: &ResetPreferences, window, cx| {
-                this.prefs = Prefs::initial();
+                this.prefs = Prefs {
+                    lang: this.prefs.lang,
+                    ..Prefs::initial()
+                };
                 let blur = allow_blur && this.prefs.blur;
                 window.set_background_appearance(background(blur));
                 // El observador del tema guarda también la navegación restablecida.
@@ -63,7 +86,22 @@ impl Shell {
             window.refresh();
         })
         .detach();
+        let search = cx.new(|cx| {
+            TextInput::new("", "common.search", cx)
+                .icon(Icon::Search)
+                .hint("Ctrl K")
+                .nav()
+        });
+        cx.subscribe(&search, |this, _, _: &InputChanged, cx| {
+            this.search_pick = 0;
+            this.results_scroll.set_offset(Default::default());
+            cx.notify();
+        })
+        .detach();
         Self {
+            search,
+            search_pick: 0,
+            results_scroll: ScrollHandle::new(),
             focus,
             settings,
             components: cx.new(ComponentsPage::new),
@@ -74,6 +112,75 @@ impl Shell {
 
     pub(super) fn save_navigation(&self, cx: &mut Context<Self>) {
         self.prefs.save();
+        cx.notify();
+    }
+
+    /// Abre la barra si está plegada y pone el cursor en el buscador.
+    pub(super) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.prefs.sidebar_collapsed {
+            self.prefs.sidebar_collapsed = false;
+            self.save_navigation(cx);
+        }
+        window.focus(&self.search.focus_handle(cx), cx);
+    }
+
+    pub(super) fn search_results(&self, cx: &App) -> Vec<search::Hit> {
+        search::find(self.search.read(cx).value())
+    }
+
+    /// Vacía el buscador y devuelve el foco a la ventana.
+    pub(super) fn close_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.search.update(cx, |s, cx| s.set_value("", cx));
+        window.focus(&self.focus, cx);
+    }
+
+    /// Teclas del buscador: flechas para moverse, Enter abre, Escape cierra.
+    pub(super) fn search_key(
+        &mut self,
+        event: &KeyDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let results = self.search_results(cx);
+        match event.keystroke.key.as_str() {
+            "down" if !results.is_empty() => {
+                self.search_pick = (self.search_pick + 1) % results.len();
+                self.results_scroll.scroll_to_item(self.search_pick);
+            }
+            "up" if !results.is_empty() => {
+                self.search_pick = (self.search_pick + results.len() - 1) % results.len();
+                self.results_scroll.scroll_to_item(self.search_pick);
+            }
+            "enter" => {
+                if let Some(&hit) = results.get(self.search_pick) {
+                    self.open_result(hit, window, cx);
+                }
+            }
+            "escape" => self.close_search(window, cx),
+            _ => return,
+        }
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    pub(super) fn open_result(
+        &mut self,
+        hit: search::Hit,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_search(window, cx);
+        self.select_page(hit.page(), cx);
+        if let search::Hit::Item(item) = hit {
+            match item.anchor {
+                pages::Anchor::Settings(anchor) => self
+                    .settings
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::Components(anchor) => self
+                    .components
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+            }
+        }
         cx.notify();
     }
 
@@ -140,6 +247,13 @@ impl Render for Shell {
                 {
                     this.components
                         .update(cx, |page, cx| page.focus_search(window, cx));
+                    cx.stop_propagation();
+                } else if key.key == "k"
+                    && key.modifiers.control
+                    && !key.modifiers.alt
+                    && !key.modifiers.shift
+                {
+                    this.focus_search(window, cx);
                     cx.stop_propagation();
                 }
             }))

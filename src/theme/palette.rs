@@ -58,14 +58,14 @@ pub enum AccentId {
 
 impl AccentId {
     pub const OPTIONS: [(Self, &'static str); 8] = [
-        (Self::Blue, "Azul"),
-        (Self::Violet, "Violeta"),
-        (Self::Pink, "Rosa"),
-        (Self::Red, "Rojo"),
-        (Self::Orange, "Naranja"),
-        (Self::Green, "Verde"),
-        (Self::Turquoise, "Turquesa"),
-        (Self::Graphite, "Grafito"),
+        (Self::Blue, "accent.blue"),
+        (Self::Violet, "accent.violet"),
+        (Self::Pink, "accent.pink"),
+        (Self::Red, "accent.red"),
+        (Self::Orange, "accent.orange"),
+        (Self::Green, "accent.green"),
+        (Self::Turquoise, "accent.turquoise"),
+        (Self::Graphite, "accent.graphite"),
     ];
 
     pub fn color(self) -> Rgba {

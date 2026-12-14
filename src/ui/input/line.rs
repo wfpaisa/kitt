@@ -56,7 +56,11 @@ impl Element for TextElement {
 
         let (display_text, text_color) = if content.is_empty() {
             (
-                input.placeholder.clone(),
+                if input.placeholder.is_empty() {
+                    SharedString::default()
+                } else {
+                    crate::i18n::t(input.placeholder).into()
+                },
                 cx.theme().tokens.text_faint.into(),
             )
         } else {

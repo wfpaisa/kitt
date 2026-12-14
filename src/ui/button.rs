@@ -330,6 +330,6 @@ impl RenderOnce for Button {
                     i.group_hover(self.id, move |s| s.text_color(hover_ink))
                 }))
             })
-            .child(self.label)
+            .child(crate::i18n::t(self.label))
     }
 }

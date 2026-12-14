@@ -1,5 +1,6 @@
 //! Estado y acciones del lanzador de escritorio.
-use super::{SettingsPage, description, path_text, row, section};
+use super::SettingsAnchor;
+use super::{SettingsPage, description, path_text, row};
 use crate::theme::u;
 use crate::{
     app::{
@@ -19,36 +20,35 @@ impl SettingsPage {
     fn change_launcher(&mut self, cx: &mut Context<Self>) {
         let result = match self.launcher {
             LauncherStatus::Installed { exec_ok: true } => {
-                launcher::uninstall().map(|_| "Lanzador eliminado")
+                launcher::uninstall().map(|_| "settings.launcher.removed")
             }
             LauncherStatus::Installed { exec_ok: false } => {
-                launcher::install().map(|_| "Lanzador actualizado")
+                launcher::install().map(|_| "settings.launcher.updated")
             }
-            LauncherStatus::NotInstalled => launcher::install().map(|_| "Lanzador instalado"),
+            LauncherStatus::NotInstalled => {
+                launcher::install().map(|_| "settings.launcher.installed")
+            }
         };
         self.refresh_launcher(cx);
         match result {
-            Ok(title) => toast::push(cx, Tone::Ok, title, "Se actualizó el menú de aplicaciones."),
-            Err(e) => toast::push(
-                cx,
-                Tone::Error,
-                "No se pudo modificar el lanzador",
-                e.to_string(),
-            ),
+            Ok(title) => toast::push(cx, Tone::Ok, title, "settings.launcher.success"),
+            Err(e) => toast::push(cx, Tone::Error, "settings.launcher.error", e.to_string()),
         }
     }
 
     pub(super) fn integration(&self, cx: &Context<Self>) -> Div {
         let (state, button) = match self.launcher {
-            LauncherStatus::NotInstalled => {
-                ("No instalado", Button::new("install", "Instalar").primary())
-            }
-            LauncherStatus::Installed { exec_ok: true } => {
-                ("Instalado", Button::new("remove", "Quitar"))
-            }
+            LauncherStatus::NotInstalled => (
+                "settings.launcher.absent",
+                Button::new("install", "settings.launcher.install").primary(),
+            ),
+            LauncherStatus::Installed { exec_ok: true } => (
+                "settings.launcher.present",
+                Button::new("remove", "common.remove"),
+            ),
             LauncherStatus::Installed { exec_ok: false } => (
-                "Apunta a otro binario",
-                Button::new("update", "Actualizar").primary(),
+                "settings.launcher.stale",
+                Button::new("update", "settings.launcher.update").primary(),
             ),
         };
         let path = launcher::path()
@@ -67,10 +67,14 @@ impl SettingsPage {
             .pl(u(20.))
             .child(img(APP_ICON).size(u(40.)).flex_none())
             .child(
-                row("Lanzador de la aplicación", detail, action, cx)
+                row("settings.launcher.title", detail, action, cx)
                     .flex_1()
                     .min_w_0(),
             );
-        section("Integración con el escritorio", vec![launcher], cx)
+        self.section(
+            "settings.launcher.section",
+            vec![(SettingsAnchor::Launcher, launcher)],
+            cx,
+        )
     }
 }

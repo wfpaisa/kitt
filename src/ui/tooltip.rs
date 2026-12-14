@@ -18,6 +18,6 @@ impl Render for Tooltip {
             .shadow_md()
             .px(u(10.))
             .py(u(6.))
-            .child(selectable("tooltip", self.0, cx))
+            .child(selectable("tooltip", crate::i18n::t(self.0), cx))
     }
 }

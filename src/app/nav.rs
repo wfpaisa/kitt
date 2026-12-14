@@ -24,13 +24,13 @@ pub struct Group {
 
 pub const SECTIONS: &[Section] = &[
     Section {
-        label: "Menú principal",
+        label: "nav.section.main",
         entries: &[
             Entry::Page(Page::Overview),
             Entry::Page(Page::Components),
             Entry::Group(Group {
                 id: "data",
-                label: "Datos",
+                label: "nav.group.data",
                 icon: Icon::Data,
                 pages: &[Page::Reports, Page::Metrics],
             }),
@@ -38,7 +38,7 @@ pub const SECTIONS: &[Section] = &[
         ],
     },
     Section {
-        label: "Ajustes",
+        label: "nav.settings",
         entries: &[Entry::Page(Page::Settings)],
     },
 ];

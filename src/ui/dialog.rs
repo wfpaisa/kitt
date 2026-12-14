@@ -70,14 +70,14 @@ pub fn dialog(
                 .gap(u(6.))
                 .min_w_0()
                 .child(
-                    selectable("dialog-title", title, cx)
+                    selectable("dialog-title", crate::i18n::t(title), cx)
                         .text_size(u(FONT_LG))
                         .line_height(u(24.))
                         .font_weight(FontWeight::BOLD),
                 )
                 .when(!subtitle.is_empty(), |d| {
                     d.child(
-                        selectable("dialog-subtitle", subtitle, cx)
+                        selectable("dialog-subtitle", crate::i18n::t(subtitle), cx)
                             .text_size(u(FONT_SM))
                             .text_color(t.text_dim),
                     )
@@ -107,7 +107,7 @@ pub fn dialog(
                 .text_size(u(FONT_BODY))
                 .line_height(u(21.))
                 .text_color(t.text_dim)
-                .child(selectable("dialog-text", text, cx)),
+                .child(selectable("dialog-text", crate::i18n::t(text), cx)),
         )
         .child(
             div()
