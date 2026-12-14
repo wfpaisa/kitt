@@ -3,7 +3,8 @@ use super::{ComponentsAnchor, ComponentsPage, Dialog, column, pair, row};
 use crate::{
     theme::*,
     ui::{
-        Icon, accordion::accordion, button::icon_button, progress::progress, text::selectable,
+        Icon, accordion::accordion, alert::Tone, breadcrumbs::breadcrumbs, button::Button,
+        button::icon_button, dot::with_dot, loading, progress::progress, text::selectable,
         tooltip::Tooltip,
     },
 };
@@ -59,6 +60,43 @@ impl ComponentsPage {
                 .tooltip(|_, cx| cx.new(|_| Tooltip("components.misc.details")).into())
                 .on_click(cx.listener(|this, _, w, cx| this.open(Dialog::Details, w, cx))),
         );
+        let activity = row()
+            .gap(u(16.))
+            .child(loading::spinner(28., cx))
+            .child(loading::dots(cx))
+            .child(
+                selectable("loading", crate::i18n::t("loading.label"), cx)
+                    .text_color(t.text_dim)
+                    .body(FONT_BODY, 18., cx),
+            );
+        let dots = row().gap(u(16.)).children(
+            [
+                ("dots.ok", Tone::Ok),
+                ("dots.warning", Tone::Warning),
+                ("common.error", Tone::Error),
+            ]
+            .map(|(label, tone)| with_dot(Button::new(label, label).secondary(), tone, cx)),
+        );
+        let labels = super::PATH.map(crate::i18n::t);
+        let path = row()
+            .justify_between()
+            .child(breadcrumbs(
+                "folders",
+                &labels[..self.depth],
+                cx.processor(|s, i: usize, _, cx| {
+                    s.depth = i + 1;
+                    cx.notify()
+                }),
+                cx,
+            ))
+            .child(
+                icon_button("reset-path", Icon::Refresh, cx)
+                    .tooltip(|_, cx| cx.new(|_| Tooltip("breadcrumbs.reset")).into())
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.depth = super::PATH.len();
+                        cx.notify()
+                    })),
+            );
         self.group(ComponentsAnchor::Misc, cx)
             .child(pair(
                 self.card(ComponentsAnchor::Progress, bars, cx),
@@ -67,6 +105,18 @@ impl ComponentsPage {
             .child(pair(
                 self.card(ComponentsAnchor::Shortcuts, self.shortcut_list(cx), cx),
                 self.card(ComponentsAnchor::Tooltip, tip, cx),
+            ))
+            .child(pair(
+                self.card(ComponentsAnchor::Loading, activity, cx),
+                self.card(ComponentsAnchor::Dots, dots, cx),
+            ))
+            .child(pair(
+                self.card(ComponentsAnchor::Breadcrumbs, path, cx),
+                self.card(
+                    ComponentsAnchor::Actions,
+                    row().child(self.actions.clone()),
+                    cx,
+                ),
             ))
             .child(
                 self.card(

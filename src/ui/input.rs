@@ -1,14 +1,16 @@
 //! Campo de una línea adaptado del ejemplo input de GPUI 0.3.
 
+mod edit_ops;
 mod editing;
 mod line;
+
+use edit_ops::*;
 
 use super::{Icon, icon};
 use crate::theme::*;
 use gpui::{prelude::*, *};
 use line::TextElement;
 use std::ops::Range;
-use unicode_segmentation::UnicodeSegmentation;
 
 actions!(
     text_input,
@@ -29,51 +31,66 @@ actions!(
 );
 
 pub fn init(cx: &mut App) {
-    cx.bind_keys([
-        KeyBinding::new("backspace", Backspace, Some("TextInput")),
-        KeyBinding::new("delete", Delete, Some("TextInput")),
-        KeyBinding::new("left", Left, Some("TextInput")),
-        KeyBinding::new("right", Right, Some("TextInput")),
-        KeyBinding::new("shift-left", SelectLeft, Some("TextInput")),
-        KeyBinding::new("shift-right", SelectRight, Some("TextInput")),
-        KeyBinding::new("ctrl-a", SelectAll, Some("TextInput")),
-        KeyBinding::new("ctrl-v", Paste, Some("TextInput")),
-        KeyBinding::new("ctrl-c", Copy, Some("TextInput")),
-        KeyBinding::new("ctrl-x", Cut, Some("TextInput")),
-        KeyBinding::new("home", Home, Some("TextInput")),
-        KeyBinding::new("end", End, Some("TextInput")),
-    ]);
+    for context in ["TextInput", "TextArea"] {
+        cx.bind_keys([
+            KeyBinding::new("backspace", Backspace, Some(context)),
+            KeyBinding::new("delete", Delete, Some(context)),
+            KeyBinding::new("left", Left, Some(context)),
+            KeyBinding::new("right", Right, Some(context)),
+            KeyBinding::new("shift-left", SelectLeft, Some(context)),
+            KeyBinding::new("shift-right", SelectRight, Some(context)),
+            KeyBinding::new("ctrl-a", SelectAll, Some(context)),
+            KeyBinding::new("ctrl-v", Paste, Some(context)),
+            KeyBinding::new("ctrl-c", Copy, Some(context)),
+            KeyBinding::new("ctrl-x", Cut, Some(context)),
+            KeyBinding::new("home", Home, Some(context)),
+            KeyBinding::new("end", End, Some(context)),
+        ]);
+    }
+    super::textarea::init(cx);
 }
 
 /// El texto cambió al escribir, borrar, pegar o cortar.
 pub struct InputChanged;
 
-pub struct TextInput {
-    focus_handle: FocusHandle,
-    content: SharedString,
+pub type TextInput = Editor<false>;
+pub struct Editor<const MULTI: bool> {
+    pub(super) area: Option<Box<super::textarea::Layout>>,
+    pub(super) rows: (usize, usize),
+    pub(super) limit: Option<usize>,
+    pub(super) reveal: bool,
+    /// En un salto visual, el mismo índice puede cerrar una fila o abrir la siguiente.
+    pub(super) downstream: bool,
+    pub(super) focus_handle: FocusHandle,
+    pub(super) content: SharedString,
     placeholder: &'static str,
-    selected_range: Range<usize>,
+    pub(super) selected_range: Range<usize>,
     selection_reversed: bool,
     marked_range: Option<Range<usize>>,
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
-    disabled: bool,
-    error: bool,
+    pub(super) disabled: bool,
+    pub(super) error: bool,
     glyph: Option<Icon>,
     /// Tecla de atajo que se muestra a la derecha mientras está vacío.
     hint: Option<SharedString>,
     /// Estilo del buscador de la barra lateral: más alto y sobre la barra.
     nav: bool,
-    scroll: Pixels,
+    pub(super) scroll: Pixels,
 }
 
-impl EventEmitter<InputChanged> for TextInput {}
+impl<const MULTI: bool> EventEmitter<InputChanged> for Editor<MULTI> {}
 
-impl TextInput {
+impl<const MULTI: bool> Editor<MULTI> {
     pub fn new(value: &'static str, placeholder: &'static str, cx: &mut Context<Self>) -> Self {
         Self {
-            focus_handle: cx.focus_handle(),
+            area: None,
+            rows: (3, 8),
+            limit: None,
+            reveal: true,
+            downstream: false,
+            focus_handle: cx.focus_handle().tab_stop(MULTI),
             content: value.into(),
             placeholder,
             selected_range: value.len()..value.len(),
@@ -90,10 +107,7 @@ impl TextInput {
             scroll: px(0.),
         }
     }
-    pub fn icon(mut self, icon: Icon) -> Self {
-        self.glyph = Some(icon);
-        self
-    }
+
     pub fn disabled(mut self) -> Self {
         self.disabled = true;
         self
@@ -106,14 +120,7 @@ impl TextInput {
         self.error = true;
         self
     }
-    pub fn hint(mut self, keys: &'static str) -> Self {
-        self.hint = Some(keys.into());
-        self
-    }
-    pub fn nav(mut self) -> Self {
-        self.nav = true;
-        self
-    }
+
     /// Reemplaza el texto y deja el cursor al final.
     pub fn set_value(&mut self, value: &str, cx: &mut Context<Self>) {
         self.sync_value(value, cx);
@@ -121,6 +128,10 @@ impl TextInput {
     }
     /// Sincroniza desde el control sin volver a emitir el cambio.
     pub(super) fn sync_value(&mut self, value: &str, cx: &mut Context<Self>) {
+        let value = self.limit.map_or(value, |n| prefix(value, n));
+        self.reveal = true;
+        self.area = None;
+        self.downstream = false;
         self.content = value.to_owned().into();
         self.selected_range = value.len()..value.len();
         self.marked_range = None;
@@ -129,6 +140,28 @@ impl TextInput {
     }
     pub fn value(&self) -> &str {
         &self.content
+    }
+    pub(super) fn bind(&self, field: Div, cx: &Context<Self>) -> Div {
+        field
+            .key_context(if MULTI { "TextArea" } else { "TextInput" })
+            .track_focus(&self.focus_handle(cx))
+            .cursor(CursorStyle::IBeam)
+            .on_action(cx.listener(Self::backspace))
+            .on_action(cx.listener(Self::delete))
+            .on_action(cx.listener(Self::left))
+            .on_action(cx.listener(Self::right))
+            .on_action(cx.listener(Self::select_left))
+            .on_action(cx.listener(Self::select_right))
+            .on_action(cx.listener(Self::select_all))
+            .on_action(cx.listener(Self::home))
+            .on_action(cx.listener(Self::end))
+            .on_action(cx.listener(Self::paste))
+            .on_action(cx.listener(Self::cut))
+            .on_action(cx.listener(Self::copy))
+            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+            .on_mouse_move(cx.listener(Self::on_mouse_move))
     }
     fn left(&mut self, _: &Left, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected_range.is_empty() {
@@ -176,13 +209,22 @@ impl TextInput {
     }
 
     fn home(&mut self, _: &Home, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(0, window, cx);
+        self.move_to(self.edge(false), window, cx);
+        self.downstream = true;
     }
 
     fn end(&mut self, _: &End, window: &mut Window, cx: &mut Context<Self>) {
-        self.move_to(self.content.len(), window, cx);
+        self.move_to(self.edge(true), window, cx);
     }
 
+    fn edge(&self, end: bool) -> usize {
+        if let Some(area) = &self.area {
+            return area
+                .edge(self.cursor_offset(), self.downstream, end)
+                .min(self.content.len());
+        }
+        if end { self.content.len() } else { 0 }
+    }
     fn backspace(&mut self, _: &Backspace, window: &mut Window, cx: &mut Context<Self>) {
         if self.selected_range.is_empty() {
             let prev = previous_boundary(&self.content, self.cursor_offset());
@@ -222,6 +264,9 @@ impl TextInput {
         } else {
             self.move_to(self.index_for_mouse_position(event.position), window, cx)
         }
+        if let Some(area) = &self.area {
+            self.downstream = area.is_downstream(self.cursor_offset(), event.position)
+        }
     }
 
     fn on_mouse_up(&mut self, _: &MouseUpEvent, _window: &mut Window, _: &mut Context<Self>) {
@@ -236,11 +281,23 @@ impl TextInput {
     ) {
         if self.is_selecting && event.pressed_button == Some(MouseButton::Left) {
             self.select_to(self.index_for_mouse_position(event.position), window, cx);
+            if let Some(area) = &self.area {
+                self.downstream = area.is_downstream(self.cursor_offset(), event.position)
+            }
         }
     }
 
     fn paste(&mut self, _: &Paste, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+            if MULTI {
+                self.replace_text_in_range(
+                    None,
+                    &text.replace("\r\n", "\n").replace('\r', "\n"),
+                    window,
+                    cx,
+                );
+                return;
+            }
             self.replace_text_in_range(None, &text.replace(['\r', '\n'], " "), window, cx);
         }
     }
@@ -261,14 +318,16 @@ impl TextInput {
         }
     }
 
-    fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn move_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.downstream = offset < self.cursor_offset();
         self.selected_range = offset..offset;
         self.selection_reversed = false;
+        self.reveal = true;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify()
     }
 
-    fn cursor_offset(&self) -> usize {
+    pub(super) fn cursor_offset(&self) -> usize {
         if self.selection_reversed {
             self.selected_range.start
         } else {
@@ -281,6 +340,9 @@ impl TextInput {
             return 0;
         }
 
+        if let Some(area) = &self.area {
+            return area.index(position).min(self.content.len());
+        }
         let (Some(bounds), Some(line)) = (self.last_bounds.as_ref(), self.last_layout.as_ref())
         else {
             return 0;
@@ -294,31 +356,29 @@ impl TextInput {
         line.closest_index_for_x(position.x - bounds.left())
     }
 
-    fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+    pub(super) fn select_to(&mut self, offset: usize, window: &Window, cx: &mut Context<Self>) {
+        self.downstream = offset < self.cursor_offset();
         (self.selected_range, self.selection_reversed) =
             extend_selection(&self.selected_range, self.selection_reversed, offset);
+        self.reveal = true;
         window.notify_text_selection_changed(&self.focus_handle);
         cx.notify()
     }
 }
 
-fn previous_boundary(text: &str, offset: usize) -> usize {
-    text.grapheme_indices(true)
-        .rev()
-        .find_map(|(idx, _)| (idx < offset).then_some(idx))
-        .unwrap_or(0)
-}
-
-fn next_boundary(text: &str, offset: usize) -> usize {
-    text.grapheme_indices(true)
-        .find_map(|(idx, _)| (idx > offset).then_some(idx))
-        .unwrap_or(text.len())
-}
-
-// Shift mantiene fijo el extremo donde empezó la selección.
-fn extend_selection(range: &Range<usize>, reversed: bool, offset: usize) -> (Range<usize>, bool) {
-    let anchor = if reversed { range.end } else { range.start };
-    (anchor.min(offset)..anchor.max(offset), offset < anchor)
+impl TextInput {
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.glyph = Some(icon);
+        self
+    }
+    pub fn hint(mut self, keys: &'static str) -> Self {
+        self.hint = Some(keys.into());
+        self
+    }
+    pub fn nav(mut self) -> Self {
+        self.nav = true;
+        self
+    }
 }
 
 impl Render for TextInput {
@@ -342,7 +402,7 @@ impl Render for TextInput {
             .items_center()
             .min_w_0()
             .flex_1()
-            .h(u(if self.nav { SEARCH_FIELD } else { 38. }))
+            .h(u(if self.nav { SEARCH_FIELD } else { FIELD }))
             .px(u(12.))
             .gap(u(if self.nav { 10. } else { 8. }))
             .rounded(u(RADIUS_MD))
@@ -376,26 +436,7 @@ impl Render for TextInput {
                 cx,
             ));
         }
-        field
-            .key_context("TextInput")
-            .track_focus(&self.focus_handle(cx))
-            .cursor(CursorStyle::IBeam)
-            .on_action(cx.listener(Self::backspace))
-            .on_action(cx.listener(Self::delete))
-            .on_action(cx.listener(Self::left))
-            .on_action(cx.listener(Self::right))
-            .on_action(cx.listener(Self::select_left))
-            .on_action(cx.listener(Self::select_right))
-            .on_action(cx.listener(Self::select_all))
-            .on_action(cx.listener(Self::home))
-            .on_action(cx.listener(Self::end))
-            .on_action(cx.listener(Self::paste))
-            .on_action(cx.listener(Self::cut))
-            .on_action(cx.listener(Self::copy))
-            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
-            .on_mouse_move(cx.listener(Self::on_mouse_move))
+        self.bind(field, cx)
             .child(
                 div()
                     .min_w_0()
@@ -423,9 +464,64 @@ impl Render for TextInput {
     }
 }
 
-impl Focusable for TextInput {
+impl<const MULTI: bool> Focusable for Editor<MULTI> {
     fn focus_handle(&self, _: &App) -> FocusHandle {
         self.focus_handle.clone()
+    }
+}
+
+impl<const MULTI: bool> Editor<MULTI> {
+    pub(super) fn runs(&self, style: &TextStyle, cx: &App) -> (SharedString, Vec<TextRun>) {
+        let content = self.content.clone();
+        let (display_text, text_color) = if content.is_empty() {
+            (
+                if self.placeholder.is_empty() {
+                    SharedString::default()
+                } else {
+                    crate::i18n::t(self.placeholder).into()
+                },
+                cx.theme().tokens.text_faint.into(),
+            )
+        } else {
+            (content, style.color)
+        };
+
+        let run = TextRun {
+            len: display_text.len(),
+            font: style.font(),
+            color: text_color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let runs = if let Some(marked_range) = self.marked_range.as_ref() {
+            vec![
+                TextRun {
+                    len: marked_range.start,
+                    ..run.clone()
+                },
+                TextRun {
+                    len: marked_range.end - marked_range.start,
+                    underline: Some(UnderlineStyle {
+                        color: Some(run.color),
+                        thickness: px(1.0),
+                        wavy: false,
+                    }),
+                    ..run.clone()
+                },
+                TextRun {
+                    len: display_text.len() - marked_range.end,
+                    ..run
+                },
+            ]
+            .into_iter()
+            .filter(|run| run.len > 0)
+            .collect()
+        } else {
+            vec![run]
+        };
+
+        (display_text, runs)
     }
 }
 

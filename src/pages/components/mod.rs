@@ -12,13 +12,53 @@ use crate::{
     theme::*,
     ui::{
         Icon,
+        alert::Tone,
+        date::{Date, DateChanged, DatePicker},
         input::TextInput,
+        menu::{ActionMenu, MenuAction, MenuItem},
+        rating::{Rating, RatingChanged},
         select::{Select, Selected},
         shortcut::ShortcutRecorder,
+        slider::Slider,
         text::selectable,
+        textarea::TextArea,
+        toast,
     },
 };
 use gpui::{prelude::*, *};
+
+const ACTIONS: &[MenuItem] = &[
+    MenuItem {
+        label: "actions.edit",
+        icon: Icon::Edit,
+        danger: false,
+        separator: false,
+    },
+    MenuItem {
+        label: "actions.duplicate",
+        icon: Icon::Copy,
+        danger: false,
+        separator: false,
+    },
+    MenuItem {
+        label: "components.orders.export",
+        icon: Icon::Download,
+        danger: false,
+        separator: false,
+    },
+    MenuItem {
+        label: "actions.delete",
+        icon: Icon::Delete,
+        danger: true,
+        separator: true,
+    },
+];
+const PATH: [&str; 4] = [
+    "breadcrumbs.home",
+    "nav.group.data",
+    "nav.reports",
+    "breadcrumbs.sales",
+];
 
 const STATES: &[(&str, bool)] = &[
     ("components.orders.all", true),
@@ -37,6 +77,14 @@ pub struct ComponentsPage {
     scroll: ScrollHandle,
     targets: Targets,
 
+    date: Entity<DatePicker>,
+    delivery: Date,
+    notes: Entity<TextArea>,
+    slider: Entity<Slider>,
+    rating: Entity<Rating>,
+    stars: u8,
+    actions: Entity<ActionMenu>,
+    depth: usize,
     email: Entity<TextInput>,
     invalid: Entity<TextInput>,
     account: Entity<TextInput>,
@@ -80,6 +128,8 @@ impl ComponentsPage {
 
     pub fn focus_search(&self, window: &mut Window, cx: &mut Context<Self>) {
         if self.dialog.is_none() {
+            self.date.update(cx, |s, cx| s.close(window, cx));
+            self.actions.update(cx, |s, cx| s.close(window, cx));
             for field in [&self.select, &self.country] {
                 field.update(cx, |select, cx| select.close(window, cx));
             }
@@ -89,7 +139,35 @@ impl ComponentsPage {
         }
     }
 
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &Window, cx: &mut Context<Self>) -> Self {
+        let delivery = Date {
+            year: 2026,
+            month: 12,
+            day: 18,
+        };
+        let date = cx.new(|cx| DatePicker::new(Some(delivery), cx));
+        cx.subscribe(&date, |s, _, event: &DateChanged, cx| {
+            s.delivery = event.0;
+            cx.notify()
+        })
+        .detach();
+        let rating = cx.new(|cx| Rating::new(4, 5, cx));
+        let stars = rating.read(cx).value();
+        cx.subscribe(&rating, |s, _, event: &RatingChanged, cx| {
+            s.stars = event.0;
+            cx.notify()
+        })
+        .detach();
+        let actions = cx.new(|cx| ActionMenu::new("actions.label", ACTIONS, cx));
+        cx.subscribe_in(&actions, window, |s, _, event: &MenuAction, w, cx| {
+            let item = &ACTIONS[event.0];
+            if item.danger {
+                s.open(Dialog::Delete, w, cx)
+            } else {
+                toast::push(cx, Tone::Info, "actions.label", item.label)
+            }
+        })
+        .detach();
         let state = 1;
         let select = cx.new(|cx| Select::new(STATES, state, cx));
         cx.subscribe(&select, |this, _, event: &Selected, cx| {
@@ -117,6 +195,22 @@ impl ComponentsPage {
         }
         let scroll = ScrollHandle::new();
         Self {
+            date,
+            delivery,
+            rating,
+            stars,
+            actions,
+            depth: PATH.len(),
+            notes: cx.new(|cx| {
+                TextArea::new("", "notes.placeholder", cx)
+                    .rows(3, 6)
+                    .limit(280)
+            }),
+            slider: cx.new(|cx| {
+                Slider::new(0., 2000., 50., 1200., cx)
+                    .label("slider.amount")
+                    .format(form::amount)
+            }),
             shortcuts,
             targets: Targets::new(&scroll, ITEMS),
             scroll,

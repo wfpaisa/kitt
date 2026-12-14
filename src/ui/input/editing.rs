@@ -1,49 +1,9 @@
 //! Rangos UTF-16 y composición de texto del sistema.
 
-use super::{InputChanged, Range, TextInput};
+use super::{Editor, InputChanged, Range};
 use gpui::{Bounds, Context, EntityInputHandler, Pixels, UTF16Selection, Window, point};
 
-impl TextInput {
-    fn offset_from_utf16(&self, offset: usize) -> usize {
-        let mut utf8_offset = 0;
-        let mut utf16_count = 0;
-
-        for ch in self.content.chars() {
-            if utf16_count >= offset {
-                break;
-            }
-            utf16_count += ch.len_utf16();
-            utf8_offset += ch.len_utf8();
-        }
-
-        utf8_offset
-    }
-
-    fn offset_to_utf16(&self, offset: usize) -> usize {
-        let mut utf16_offset = 0;
-        let mut utf8_count = 0;
-
-        for ch in self.content.chars() {
-            if utf8_count >= offset {
-                break;
-            }
-            utf8_count += ch.len_utf8();
-            utf16_offset += ch.len_utf16();
-        }
-
-        utf16_offset
-    }
-
-    fn range_to_utf16(&self, range: &Range<usize>) -> Range<usize> {
-        self.offset_to_utf16(range.start)..self.offset_to_utf16(range.end)
-    }
-
-    fn range_from_utf16(&self, range_utf16: &Range<usize>) -> Range<usize> {
-        self.offset_from_utf16(range_utf16.start)..self.offset_from_utf16(range_utf16.end)
-    }
-}
-
-impl EntityInputHandler for TextInput {
+impl<const MULTI: bool> EntityInputHandler for Editor<MULTI> {
     fn text_for_range(
         &mut self,
         range_utf16: Range<usize>,
@@ -74,6 +34,7 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        self.reveal = true;
         self.selected_range = self.range_from_utf16(&range_utf16);
         self.selection_reversed = false;
         window.notify_text_selection_changed(&self.focus_handle);
@@ -117,6 +78,10 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
+        let new_text = self.limited(&range, new_text);
+        self.reveal = true;
+        self.area = None;
+        self.downstream = false;
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
                 .into();
@@ -142,6 +107,10 @@ impl EntityInputHandler for TextInput {
             .or(self.marked_range.clone())
             .unwrap_or(self.selected_range.clone());
 
+        let new_text = self.limited(&range, new_text);
+        self.reveal = true;
+        self.area = None;
+        self.downstream = false;
         self.content =
             (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..])
                 .into();
@@ -174,6 +143,10 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<Bounds<Pixels>> {
+        if MULTI {
+            let range = self.range_from_utf16(&range_utf16);
+            return self.area.as_ref()?.rects(range).into_iter().next();
+        }
         let last_layout = self.last_layout.as_ref()?;
         if last_layout.text != self.content {
             return None;
@@ -198,6 +171,14 @@ impl EntityInputHandler for TextInput {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<Bounds<Pixels>> {
+        if MULTI {
+            let range = self.range_from_utf16(&range_utf16);
+            return self
+                .area
+                .as_ref()
+                .map(|layout| layout.rects(range))
+                .unwrap_or_default();
+        }
         self.bounds_for_range(range_utf16, bounds, window, cx)
             .into_iter()
             .collect()
@@ -209,6 +190,9 @@ impl EntityInputHandler for TextInput {
         _window: &mut Window,
         _cx: &mut Context<Self>,
     ) -> Option<usize> {
+        if MULTI {
+            return Some(self.offset_to_utf16(self.index_for_mouse_position(point)));
+        }
         let line_point = self.last_bounds?.localize(&point)?;
         let last_layout = self.last_layout.as_ref()?;
 

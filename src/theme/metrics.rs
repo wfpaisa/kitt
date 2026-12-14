@@ -20,6 +20,8 @@ pub const FONT_MD: f32 = 15.0;
 pub const FONT_LG: f32 = 18.0;
 
 pub const CONTROL: f32 = 30.0;
+/// Alto de los campos de texto y fecha.
+pub const FIELD: f32 = 38.0;
 pub const ICON: f32 = 16.0;
 pub const SIDEBAR: f32 = 264.0;
 /// Barra lateral plegada: solo íconos.

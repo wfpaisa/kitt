@@ -8,6 +8,20 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
 
 ## Sin publicar
 
+### Agregado
+
+- Componentes en `src/ui/`: selector de fecha (`date`), área de texto
+  (`textarea`), `slider`, valoración (`rating`), indicador de estado
+  (`dot::with_dot`), ruta (`breadcrumbs`), menú de acciones (`menu`) y
+  cargando (`loading::spinner`, `loading::dots`), con su demo en la galería.
+- `FIELD` en `theme::metrics`: alto común de los campos (38 px).
+
+### Cambiado
+
+- `TextInput` pasa a ser un alias de `Editor<false>`, que comparte la edición
+  con `TextArea` (`Editor<true>`). Su API pública no cambia.
+- `ComponentsPage::new` recibe también la ventana.
+
 ## 0.1.0
 
 Primera versión publicada del base.

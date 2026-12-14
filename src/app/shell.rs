@@ -111,7 +111,7 @@ impl Shell {
             results_scroll: ScrollHandle::new(),
             focus,
             settings,
-            components: cx.new(ComponentsPage::new),
+            components: cx.new(|cx| ComponentsPage::new(window, cx)),
             prefs,
             drag: DragState::default(),
         }

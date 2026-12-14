@@ -11,13 +11,25 @@ use crate::ui::{
     toggle::{checkbox, radio, switch},
 };
 use crate::{
-    theme::{ActiveTheme, u},
+    theme::{ActiveTheme, TypeStyle, u},
     ui::text::selectable,
 };
 use gpui::{prelude::*, *};
 
 impl ComponentsPage {
     pub(super) fn form(&self, cx: &Context<Self>) -> Div {
+        let delivery = crate::i18n::t("date.delivery").replace("{}", &self.delivery.format());
+        let summary = if self.stars == 0 {
+            crate::i18n::t("rating.empty").to_string()
+        } else {
+            crate::i18n::t("rating.summary").replace("{}", &self.stars.to_string())
+        };
+        let date = column()
+            .child(div().w(u(220.)).child(self.date.clone()))
+            .child(selectable("delivery", delivery, cx).body(crate::theme::FONT_BODY, 18., cx));
+        let rating = column()
+            .child(row().child(self.rating.clone()))
+            .child(selectable("rating", summary, cx).body(crate::theme::FONT_BODY, 18., cx));
         let select = self.mark(
             ComponentsAnchor::Status,
             field("components.form.status", self.select.clone(), "", false, cx),
@@ -131,6 +143,18 @@ impl ComponentsPage {
                     cx,
                 ),
                 self.card(ComponentsAnchor::Chips, self.chips(cx), cx),
+            ))
+            .child(pair(
+                self.card(ComponentsAnchor::Date, date, cx),
+                self.card(
+                    ComponentsAnchor::Notes,
+                    field("notes.label", self.notes.clone(), "", false, cx),
+                    cx,
+                ),
+            ))
+            .child(pair(
+                self.card(ComponentsAnchor::Slider, self.slider.clone(), cx),
+                self.card(ComponentsAnchor::Rating, rating, cx),
             ))
     }
 
@@ -272,3 +296,21 @@ const PERIOD_TEXT: [&str; 4] = [
     "components.form.month.help",
     "components.form.year.help",
 ];
+
+pub(super) fn amount(value: f32) -> String {
+    let mut digits = (value.round() as u64).to_string();
+    for i in (1..digits.len()).rev().skip(2).step_by(3) {
+        digits.insert(i, '.')
+    }
+    format!("${digits}")
+}
+#[cfg(test)]
+mod tests {
+    use super::amount;
+    #[test]
+    fn thousands() {
+        assert_eq!(amount(0.), "$0");
+        assert_eq!(amount(1200.), "$1.200");
+        assert_eq!(amount(1234567.), "$1.234.567");
+    }
+}

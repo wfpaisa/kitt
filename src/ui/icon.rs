@@ -24,6 +24,8 @@ macro_rules! icons {
 }
 
 icons! {
+    ArrowLeft => "arrow-left-01",
+    Spinner => "loading-03",
     Search => "search-01",
     ColorPicker => "color-picker",
     Sidebar => "sidebar-left",
@@ -74,4 +76,11 @@ pub fn icon(icon: Icon, size: f32, color: Rgba) -> Svg {
         .flex_none()
         .size(u(size))
         .text_color(color)
+}
+
+#[allow(non_upper_case_globals)]
+impl Icon {
+    pub const ArrowRight: Self = Self::ChevronRight;
+    pub const ArrowDown: Self = Self::ChevronDown;
+    pub const Refresh: Self = Self::Reset;
 }
