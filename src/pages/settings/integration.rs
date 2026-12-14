@@ -17,15 +17,14 @@ impl SettingsPage {
         cx.notify();
     }
 
-    fn change_launcher(&mut self, cx: &mut Context<Self>) {
-        let result = match self.launcher {
-            LauncherStatus::Installed { exec_ok: true } => {
-                launcher::uninstall().map(|_| "settings.launcher.removed")
-            }
-            LauncherStatus::Installed { exec_ok: false } => {
+    /// Instala o actualiza el lanzador y su ícono; `uninstall` quita los dos.
+    fn change_launcher(&mut self, uninstall: bool, cx: &mut Context<Self>) {
+        let result = match (uninstall, self.launcher) {
+            (true, _) => launcher::uninstall().map(|_| "settings.launcher.removed"),
+            (false, LauncherStatus::Installed { .. }) => {
                 launcher::install().map(|_| "settings.launcher.updated")
             }
-            LauncherStatus::NotInstalled => {
+            (false, LauncherStatus::NotInstalled) => {
                 launcher::install().map(|_| "settings.launcher.installed")
             }
         };
@@ -37,20 +36,20 @@ impl SettingsPage {
     }
 
     pub(super) fn integration(&self, cx: &Context<Self>) -> Div {
+        // Instalar o actualizar es la acción principal; desinstalar se
+        // ofrece siempre que haya algo instalado.
         let (state, button) = match self.launcher {
             LauncherStatus::NotInstalled => (
                 "settings.launcher.absent",
-                Button::new("install", "settings.launcher.install").primary(),
+                Some(Button::new("install", "settings.launcher.install").primary()),
             ),
-            LauncherStatus::Installed { exec_ok: true } => (
-                "settings.launcher.present",
-                Button::new("remove", "common.remove"),
-            ),
+            LauncherStatus::Installed { exec_ok: true } => ("settings.launcher.present", None),
             LauncherStatus::Installed { exec_ok: false } => (
                 "settings.launcher.stale",
-                Button::new("update", "settings.launcher.update").primary(),
+                Some(Button::new("update", "settings.launcher.update").primary()),
             ),
         };
+        let installed = matches!(self.launcher, LauncherStatus::Installed { .. });
         let path = launcher::path()
             .map(|p| p.display().to_string())
             .unwrap_or_else(|e| e.to_string());
@@ -60,7 +59,20 @@ impl SettingsPage {
             .gap(u(3.))
             .child(description("launcher-status", state, cx))
             .child(path_text("launcher-path", path, cx));
-        let action = button.on_click(cx.listener(|this, _, _, cx| this.change_launcher(cx)));
+        let action = div()
+            .flex()
+            .gap(u(8.))
+            .when(installed, |d| {
+                d.child(
+                    Button::new("uninstall", "settings.launcher.uninstall")
+                        .on_click(cx.listener(|this, _, _, cx| this.change_launcher(true, cx))),
+                )
+            })
+            .when_some(button, |d, button| {
+                d.child(
+                    button.on_click(cx.listener(|this, _, _, cx| this.change_launcher(false, cx))),
+                )
+            });
         let launcher = div()
             .flex()
             .items_center()

@@ -118,11 +118,25 @@ fn install_in(base: &Path, exec: &Path) -> io::Result<PathBuf> {
 pub fn install() -> io::Result<PathBuf> {
     let base = data_home()?;
     let desktop = install_in(&base, &env::current_exe()?)?;
-    // La base de datos es opcional y el escritorio puede regenerarla.
+    refresh(&base);
+    Ok(desktop)
+}
+
+/// Avisa al escritorio que cambiaron el lanzador y el ícono. Las dos cachés
+/// son opcionales: si faltan las herramientas, el escritorio las regenera.
+fn refresh(base: &Path) {
     let _ = Command::new("update-desktop-database")
         .arg(base.join("applications"))
         .status();
-    Ok(desktop)
+    // Si la carpeta tiene caché de íconos y no se regenera, GNOME no ve el
+    // ícono nuevo. Sin caché, los íconos se buscan en disco y no hace falta.
+    let hicolor = base.join("icons/hicolor");
+    if hicolor.join("icon-theme.cache").exists() {
+        let _ = Command::new("gtk-update-icon-cache")
+            .args(["--force", "--ignore-theme-index", "--quiet"])
+            .arg(&hicolor)
+            .status();
+    }
 }
 
 fn uninstall_in(base: &Path) -> io::Result<()> {
@@ -138,7 +152,10 @@ fn uninstall_in(base: &Path) -> io::Result<()> {
 }
 
 pub fn uninstall() -> io::Result<()> {
-    uninstall_in(&data_home()?)
+    let base = data_home()?;
+    uninstall_in(&base)?;
+    refresh(&base);
+    Ok(())
 }
 
 #[cfg(test)]

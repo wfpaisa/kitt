@@ -126,7 +126,7 @@ su `xdg_toplevel`, y Mutter pide el serial del lápiz para empezar el arrastre.
 
 ```text
 assets/
-├── app-icon.svg         avión de papel en color
+├── app-icon.svg         vista 3D en blanco sobre azul
 ├── fonts/               Inter e IBM Plex Mono con sus licencias
 └── icons/               SVG monocromos de HugeIcons
 src/
@@ -167,7 +167,7 @@ Search => "search-01",
 
 El macro genera la variante, la ruta y los bytes embebidos. Usa
 `icon(Icon::Search, 16., cx.theme().tokens.text_dim)` y asigna el color de
-hover con `group` y `group_hover`. Para el avión de papel se usa
+hover con `group` y `group_hover`. Para el ícono de la app se usa
 `img(APP_ICON)`, que conserva los colores del SVG.
 
 ### Agregar una página

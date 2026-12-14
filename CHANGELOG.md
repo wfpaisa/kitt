@@ -15,6 +15,8 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
   (`dot::with_dot`), ruta (`breadcrumbs`), menú de acciones (`menu`) y
   cargando (`loading::spinner`, `loading::dots`), con su demo en la galería.
 - `FIELD` en `theme::metrics`: alto común de los campos (38 px).
+- Botón «Desinstalar» en el lanzador de los ajustes, visible siempre que haya
+  algo instalado; quita el `.desktop` y el ícono.
 
 ### Cambiado
 
@@ -24,6 +26,8 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
 - Valoración: las estrellas elegidas son sólidas (`Icon::StarFilled`) y sin
   recuadro de foco. Slider: la pista no brilla al enfocarla y la perilla
   lleva un aro del color de la tarjeta, con halo solo al enfocarla o arrastrarla.
+- El ícono de la aplicación es `three-d-view` de HugeIcons en blanco sobre el
+  fondo azul.
 
 ### Corregido
 
@@ -32,11 +36,15 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
 - Las fuentes variables se dibujaban siempre con su grosor por defecto en
   Linux. Se parchea `gpui_renderer_wgpu` 0.3.0 en `vendor/` hasta que GPUI
   publique el arreglo (ver `vendor/README.md`).
+- Al instalar o desinstalar el lanzador se regenera la caché de íconos del
+  usuario si existe; antes GNOME podía no mostrar el ícono instalado.
 
 ### Migración
 
 - Un derivado que tenga su propio `[patch.crates-io]` en `Cargo.toml` debe
   juntar las dos secciones en una al traer este cambio.
+- `assets/app-icon.svg` es de cada derivado: si `just base-update` choca ahí,
+  conserva el tuyo (`git checkout --ours assets/app-icon.svg`).
 
 ## 0.1.0
 

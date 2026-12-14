@@ -116,6 +116,7 @@ pub const STRINGS: &[(&str, &str)] = &[
         "No se pudo modificar el lanzador",
     ),
     ("settings.launcher.absent", "No instalado"),
+    ("settings.launcher.uninstall", "Desinstalar"),
     ("settings.launcher.install", "Instalar"),
     ("settings.launcher.present", "Instalado"),
     ("common.remove", "Quitar"),
