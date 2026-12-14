@@ -6,11 +6,14 @@ use std::borrow::Cow;
 
 pub fn load_fonts(cx: &mut App) {
     let fonts: Vec<Cow<'static, [u8]>> = vec![
+        // Los cinco grosores que ofrecen los ajustes de tipografía (300 a 700).
+        Cow::Borrowed(include_bytes!("../../assets/fonts/inter/Inter-Light.ttf")),
         Cow::Borrowed(include_bytes!("../../assets/fonts/inter/Inter-Regular.ttf")),
         Cow::Borrowed(include_bytes!("../../assets/fonts/inter/Inter-Medium.ttf")),
         Cow::Borrowed(include_bytes!(
             "../../assets/fonts/inter/Inter-SemiBold.ttf"
         )),
+        Cow::Borrowed(include_bytes!("../../assets/fonts/inter/Inter-Bold.ttf")),
         Cow::Borrowed(include_bytes!(
             "../../assets/fonts/ibm-plex-mono/IBMPlexMono-Regular.ttf"
         )),

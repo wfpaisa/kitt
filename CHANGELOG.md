@@ -25,6 +25,11 @@ Cada versión tiene hasta cuatro grupos: **Agregado**, **Cambiado**,
   recuadro de foco. Slider: la pista no brilla al enfocarla y la perilla
   lleva un aro del color de la tarjeta, con halo solo al enfocarla o arrastrarla.
 
+### Corregido
+
+- Los grosores 300 y 700 de la tipografía no se veían con Inter: se
+  embeben `Inter-Light` e `Inter-Bold`.
+
 ## 0.1.0
 
 Primera versión publicada del base.
