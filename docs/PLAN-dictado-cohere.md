@@ -68,3 +68,12 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Unificar la barra de dictado con el widget de lectura. Usar el acento y la fuente guardados en Kitt, incluir Inter en el AppImage y mostrar tiempo, modo y onda de audio. Verificar en Xvfb la nueva posición del botón y los modos manual y automático.
 
 - [x] Separar Texto a voz y Voz a texto en la barra lateral. Añadir selección de micrófono, idioma, posición, onda y temporizador al panel de dictado. Verificado en Xvfb el indicador arriba con onda y temporizador ocultos.
+
+### Ajustes de la prueba de escritorio
+
+- [x] Enumerar los puertos de entrada y permitir elegir la pantalla del indicador manual.
+- [x] Implementar la barra de una línea con cinco barras y controles al pasar el puntero.
+- [x] Añadir el icono de bandeja con fondo rojo y el modo automático sin barra durante la captura.
+- [x] Ampliar la búsqueda del campo editable y comprobar el avance del cursor.
+- [ ] Probar con `just instalar-dev` los dos monitores, Mic frente y Mic atrás, la restauración del puerto, la bandeja y la inserción en el editor de uso diario.
+- [ ] Ejecutar las pruebas actualizadas y generar el AppImage tras validar los cambios.

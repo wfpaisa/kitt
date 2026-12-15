@@ -4,14 +4,15 @@ Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPU
 
 ## Dictado local en el AppImage
 
-Con el AppImage de dictado abierto, coloca el cursor en un campo de texto y pulsa **Super + Alt + D** o ejecuta `kitt dictar` desde un atajo del escritorio. Espera a que la barra indique «Escuchando». La onda responde al volumen del micrófono. El texto gris puede cambiar.
+Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** o haz clic en el icono de dictado de la bandeja. El fondo rojo indica una sesión activa. Repite el atajo o el clic para detener la captura.
 
-- **Manual**. Pulsa ↓ para detener e insertar. Para revisar antes de insertar, repite el atajo y pasa el puntero por el texto para ver la frase completa.
-- **Automático**. Activa **Voz a texto → Dictado → Insertar al dictar** antes de iniciar la sesión. Las palabras que se mantienen en dos transcripciones sucesivas se insertan con un margen de dos palabras. Pulsa ■ para terminar. Si hay una corrección tardía, revisa la frase antes de copiarla.
-- **Cancelar**. Pulsa ×. Lo ya escrito se conserva.
-- **Solo copiar**. Si AT-SPI no puede verificar el campo o cambian el foco, la selección o la posición del cursor, usa el botón de copia y pega antes de cerrar. La copia explícita sustituye el portapapeles.
+- **Manual**. La barra muestra la onda, el tiempo y la transcripción. El texto gris puede cambiar. Pasa el puntero por la barra para mostrar **Insertar** y **×**. Insertar termina la captura y escribe el texto. Para revisarlo primero, detén la captura con el atajo.
+- **Automático**. Activa **Voz a texto → Dictado → Insertar al dictar**. La barra permanece oculta mientras se escriben las palabras confirmadas en el campo inicial. La confirmación compara dos transcripciones y reserva las últimas dos palabras hasta que se estabilizan o termina la frase.
+- **Destino**. Kitt usa el cursor de escritura. Si AT-SPI no identifica un campo editable, el modo automático avisa y no graba. El modo manual permite copiar. Si cambia el foco o se mueve el cursor durante la inserción, Kitt detiene el envío y ofrece el texto pendiente para revisar. Solo el botón de copia sustituye el portapapeles.
 
-En **Voz a texto → Dictado** puedes cambiar el atajo, el micrófono y el idioma. En la sección **Indicador** puedes colocar la barra arriba o abajo y mostrar u ocultar la onda y el tiempo transcurrido. Los cambios se aplican al iniciar el siguiente dictado. El idioma inicial es español. En `settings.json`, `dictation_language` acepta códigos como `es`, `en` o `auto`. Con `dictation_device` vacío se usa la entrada predeterminada de PulseAudio o PipeWire Pulse. El dictado no añade grabaciones al historial de lectura.
+En **Voz a texto → Dictado** puedes elegir el atajo, el idioma y el micrófono. Si eliges un puerto de la tarjeta de audio, Kitt cambia esa entrada del sistema durante la captura y restaura la anterior si el puerto sigue siendo el mismo. Con **Predeterminado del sistema** se respeta la entrada actual.
+
+En **Indicador** puedes seleccionar el monitor de la barra manual, colocarla arriba o abajo y mostrar u ocultar la onda y el tiempo. El monitor activo sigue al puntero al iniciar la sesión. Los ajustes se aplican al siguiente dictado. El audio y el texto no se añaden al historial de lectura.
 
 ### Probar cambios sin empaquetar
 
