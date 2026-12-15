@@ -4,9 +4,11 @@ Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPU
 
 ## Dictado local en el AppImage
 
-Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** o haz clic en el icono de dictado de la bandeja. Mientras se prepara el dictado, el fondo parpadea en amarillo. Se pone rojo al recibir audio del micrófono. Repite el atajo o el clic para detener la captura.
+Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** para empezar directamente. También puedes abrir **Voz a texto** con un clic en el icono de dictado de la bandeja y pulsar el micrófono. Mientras se prepara el dictado, el fondo parpadea en amarillo. Se pone rojo al recibir audio del micrófono. Durante la captura, repite el atajo o haz clic en la bandeja para terminar.
 
-- **Con indicador**. La barra se mantiene centrada y crece de 160 a 600 píxeles según el texto. La onda atenúa el ruido de fondo. Pasa el puntero por la barra para ver **Copiar**, **Insertar** y **×**. Repetir el atajo o pulsar **Insertar** termina el dictado, procesa el último fragmento e inserta el texto. **Copiar** termina la captura y guarda el texto en el portapapeles. **×** cancela.
+El widget de **Voz a texto** permite copiar el último dictado, cambiar **Ocultar indicador** y abrir los ajustes de dictado. La vista previa muestra solo una parte si el texto es largo. **Copiar** guarda el texto completo en el portapapeles. Kitt conserva el último dictado en memoria hasta que lo sustituye otro o se cierra la aplicación.
+
+- **Con indicador**. La barra se mantiene centrada y crece de 160 a 480 píxeles según el texto. Los botones se despliegan en 77 píxeles adicionales al pasar el puntero. La onda atenúa el ruido de fondo. Pasa el puntero por la barra para ver **Copiar**, **Insertar** y **×**. Repetir el atajo o pulsar **Insertar** termina el dictado, procesa el último fragmento e inserta el texto. **Copiar** termina la captura, guarda el texto en el portapapeles y cierra la barra. **×** cancela.
 - **Sin indicador**. Activa **Voz a texto → Dictado → Ocultar indicador**. Kitt escribe en el cursor del campo inicial en cuanto una palabra coincide en dos transcripciones sucesivas, incluso si es la última. Al terminar la frase se entrega lo que falte.
 - **Destino**. Kitt usa el cursor de escritura. Si AT-SPI no identifica un campo editable, el modo automático avisa y no graba. El modo manual permite copiar. Si cambia el foco o se mueve el cursor durante la inserción, Kitt detiene el envío y ofrece el texto pendiente para revisar. Solo el botón de copia sustituye el portapapeles.
 

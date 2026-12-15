@@ -80,7 +80,7 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 
 ### Segunda revisión del indicador
 
-- [x] Suavizar el nivel visual y limitar el ancho centrado entre 160 y 600 píxeles.
+- [x] Suavizar el nivel visual y limitar el ancho centrado entre 160 y 480 píxeles.
 - [x] Separar Copiar e Insertar y finalizar con inserción al repetir el atajo.
 - [x] Renombrar la opción a Ocultar indicador y confirmar la última palabra estable sin esperar palabras adicionales.
 - [ ] Validar en desarrollo la onda, el ancho máximo, el segundo atajo, la copia y el cierre de frases cortas.
@@ -90,3 +90,10 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Distinguir carga con fondo amarillo intermitente, captura en rojo y reposo sin fondo.
 - [x] Usar los nombres y el orden de GNOME. Verificar con GDK la correspondencia de HDMI-2 con el Dell de 24″ y DP-4 con el de 27″.
 - [ ] Validar el parpadeo y la selección en la interfaz de desarrollo.
+
+### Widget de Voz a texto y crecimiento de la barra
+
+- [x] Animar el crecimiento de la barra centrada en 200 ms sin redimensionar la ventana. Reservar 77 píxeles adicionales para las acciones.
+- [x] Usar copy-01.svg y transferir el texto al proceso principal para cerrar la barra al copiar.
+- [x] Abrir el widget de dictado desde la bandeja, mostrar el último texto en memoria y ofrecer copia completa, micrófono y ajustes.
+- [ ] Validar con `just instalar-dev` el foco al iniciar desde el widget, el portapapeles tras cerrar la barra y la transición al dictar textos largos.
