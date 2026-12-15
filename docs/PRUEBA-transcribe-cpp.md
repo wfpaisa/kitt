@@ -1,5 +1,7 @@
 # Prueba de transcribe.cpp para el dictado
 
+[Resultados de la prueba local del 15 de diciembre de 2026](RESULTADOS-transcribe-cpp.md)
+
 Este documento resume qué vamos a medir antes de decidir si el dictado deja
 LibTorch y el Python de CUDA por [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)
 con Vulkan. La prueba se hace fuera de este repositorio y no cambia Kitt.
