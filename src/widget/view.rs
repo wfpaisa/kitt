@@ -1,6 +1,6 @@
 use super::{
-    Action, BORDER, Card, FOOTER, GAP, OPTION, OPTIONS, PADDING, PROGRESS, Popup, REVEAL, SCALE,
-    TOP, Translation, View, close,
+    Action, BORDER, Card, FOOTER, GAP, PADDING, PROGRESS, Popup, REVEAL, SCALE, TOP, Translation,
+    View, close,
     model::{Rate, change_rate, initials, relative_time, seek_position},
     scaled,
 };
@@ -383,48 +383,36 @@ fn wave_height(index: usize) -> f32 {
         * (0.55 + 0.45 * (i * 2.8).cos().powi(2))
 }
 
-// Fila de una opción del widget: título, explicación breve y su interruptor.
-fn option_row(
+fn option_icon(
     id: &'static str,
-    title: &'static str,
-    detail: &'static str,
-    on: bool,
+    glyph: Icon,
+    active: bool,
+    tooltip: &'static str,
     change: fn(&mut Settings),
     cx: &Context<Card>,
-) -> Div {
+) -> Stateful<Div> {
     row()
-        .h(scaled(OPTION))
-        .px(scaled(12.))
-        .gap(scaled(10.))
+        .id(id)
+        .cursor_pointer()
+        .size(scaled(34.))
+        .rounded_full()
+        .justify_center()
+        .hover(|d| d.bg(rgba(SOFT)))
         .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(div().truncate().text_size(scaled(14.)).child(t(title)))
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(scaled(12.))
-                        .text_color(rgb(GRAY))
-                        .child(t(detail)),
-                ),
+            icon(
+                glyph,
+                18.,
+                if active { rgb(0xff3344) } else { rgb(0xffffff) },
+            )
+            .size(scaled(20.)),
         )
-        .child(crate::ui::toggle::switch(
-            id,
-            "",
-            on,
-            true,
-            cx.listener(move |_, _, _, cx| {
-                app::save(cx, change);
-                cx.notify();
-            }),
-            cx,
-        ))
+        .tooltip(move |_, cx| cx.new(|_| Tooltip(tooltip)).into())
+        .on_click(cx.listener(move |_, _, _, cx| {
+            app::save(cx, change);
+            cx.notify();
+        }))
 }
 
-// Traduce el último dictado en segundo plano, lo copia y cierra el widget.
 fn translate_copy(target: &'static str, window: &mut Window, cx: &mut Context<Card>) {
     let Some(text) = cx.global::<Popup>().last_dictation.clone() else {
         return;
@@ -450,24 +438,26 @@ fn translate_copy(target: &'static str, window: &mut Window, cx: &mut Context<Ca
     .detach();
 }
 
-// Lista de idiomas de «Traducir y copiar», en el lugar de las opciones.
+// Lista de idiomas de «Traducir y copiar», en el espacio del dictado expandido.
 fn language_picker(cx: &Context<Card>) -> Div {
     div()
-        .h(scaled(OPTIONS))
+        .h(scaled(PROGRESS + GAP + TOP))
+        .justify_center()
         .rounded(scaled(12.))
         .bg(rgba(0xffffff0d))
         .px(scaled(12.))
-        .py(scaled(8.))
+        .py(scaled(4.))
         .flex()
         .flex_col()
-        .gap(scaled(6.))
+        .gap(scaled(4.))
         .child(
             div()
                 .text_size(scaled(12.))
                 .text_color(rgb(GRAY))
+                .line_height(scaled(16.))
                 .child(t("app.translateTo")),
         )
-        .child(div().flex().flex_wrap().gap(scaled(6.)).children(
+        .child(div().flex().flex_wrap().gap(scaled(4.)).children(
             crate::kitt::translate::TARGETS.iter().map(|&(code, name)| {
                 row()
                     .id(code)
@@ -476,7 +466,7 @@ fn language_picker(cx: &Context<Card>) -> Div {
                     .bg(rgba(SOFT))
                     .hover(|d| d.bg(rgba(0xffffff36)))
                     .px(scaled(12.))
-                    .h(scaled(30.))
+                    .h(scaled(24.))
                     .text_size(scaled(13.))
                     .child(name)
                     .on_click(cx.listener(move |card, _, w, cx| {
@@ -488,12 +478,8 @@ fn language_picker(cx: &Context<Card>) -> Div {
         ))
 }
 
-fn dictation_panel(
-    root: Div,
-    settings: &Settings,
-    translation: &Translation,
-    cx: &Context<Card>,
-) -> Div {
+fn dictation_panel(root: Div, settings: &Settings, card: &Card, cx: &Context<Card>) -> Div {
+    let translation = &card.translation;
     let popup = cx.global::<Popup>();
     let latest = popup.last_dictation.as_deref();
     let combo = normalize_trigger(&settings.dictation_shortcut);
@@ -509,15 +495,30 @@ fn dictation_panel(
         )
         .children(shortcut_caps(&combo).map(|cap| {
             div()
-                .bg(rgba(SOFT))
+                .bg(rgba(0xffffff14))
+                .text_color(rgb(GRAY))
                 .rounded(scaled(5.))
                 .px(scaled(6.))
                 .text_size(scaled(11.))
                 .line_height(scaled(22.))
                 .child(cap)
         }));
+    let expandable = latest.is_some() && matches!(translation, Translation::Idle);
+    let expanded = expandable && card.expanded;
     let preview = div()
-        .h(scaled(PROGRESS))
+        .id("dictation-preview")
+        .when(expandable, |d| {
+            d.cursor_pointer().on_click(cx.listener(|card, _, _, cx| {
+                card.expanded = !card.expanded;
+                cx.notify();
+            }))
+        })
+        .h(scaled(if expanded {
+            PROGRESS + TOP + GAP
+        } else {
+            PROGRESS
+        }))
+        .py(scaled(5.))
         .rounded(scaled(12.))
         .bg(rgba(0xffffff0d))
         .px(scaled(12.))
@@ -526,10 +527,26 @@ fn dictation_panel(
         .justify_center()
         .gap(scaled(4.))
         .child(
-            div()
+            row()
+                .justify_between()
                 .text_color(rgb(GRAY))
                 .text_size(scaled(12.))
-                .child(t("app.lastDictation")),
+                .line_height(scaled(16.))
+                .child(t("app.lastDictation"))
+                .when(expandable, |d| {
+                    d.child(
+                        icon(
+                            if expanded {
+                                Icon::ChevronUp
+                            } else {
+                                Icon::ChevronDown
+                            },
+                            14.,
+                            rgb(GRAY),
+                        )
+                        .size(scaled(14.)),
+                    )
+                }),
         )
         .child(match translation {
             Translation::Working(name) => div()
@@ -543,37 +560,25 @@ fn dictation_panel(
                 .text_color(rgb(0xff7b72))
                 .child(error.clone()),
             _ => div()
-                .truncate()
+                .flex_1()
+                .min_h_0()
                 .text_size(scaled(14.))
-                .child(latest.unwrap_or(t("app.noDictation")).to_owned()),
+                .line_height(scaled(18.))
+                .child(if expanded {
+                    div()
+                        .id("dictation-scroll")
+                        .h_full()
+                        .overflow_y_scroll()
+                        .child(latest.unwrap_or_default().to_owned())
+                        .into_any_element()
+                } else {
+                    div()
+                        .line_clamp(2)
+                        .overflow_hidden()
+                        .child(latest.unwrap_or(t("app.noDictation")).to_owned())
+                        .into_any_element()
+                }),
         });
-    let options = if *translation == Translation::Menu {
-        language_picker(cx)
-    } else {
-        div()
-            .h(scaled(OPTIONS))
-            .rounded(scaled(12.))
-            .bg(rgba(0xffffff0d))
-            .py(scaled(4.))
-            .flex()
-            .flex_col()
-            .child(option_row(
-                "popup-type-while-speaking",
-                "app.autoDictate",
-                "app.autoDictateDetail",
-                settings.dictation_auto,
-                |s| s.dictation_auto = !s.dictation_auto,
-                cx,
-            ))
-            .child(option_row(
-                "popup-remove-fillers",
-                "app.removeFillers",
-                "app.removeFillersDetail",
-                settings.dictation_clean,
-                |s| s.dictation_clean = !s.dictation_clean,
-                cx,
-            ))
-    };
     // Copia el último dictado como texto o, si tiene tiempos, como subtítulos.
     let copies = [false, true]
         .into_iter()
@@ -619,9 +624,8 @@ fn dictation_panel(
     let tokens = cx.theme().tokens;
     let actions = row()
         .h(scaled(FOOTER))
-        .gap(scaled(8.))
+        .gap(scaled(5.))
         .children(copies)
-        .child(div().flex_1())
         .when(latest.is_some(), |d| {
             let open = *translation == Translation::Menu;
             d.child(
@@ -636,6 +640,7 @@ fn dictation_panel(
                     .child(icon(Icon::Translate, 18., rgb(GRAY)).size(scaled(20.)))
                     .tooltip(|_, cx| cx.new(|_| Tooltip("app.translateCopy")).into())
                     .on_click(cx.listener(move |card, _, _, cx| {
+                        card.expanded = false;
                         card.translation = if open {
                             Translation::Idle
                         } else {
@@ -645,6 +650,39 @@ fn dictation_panel(
                     })),
             )
         })
+        .child(div().flex_1())
+        .child(option_icon(
+            "popup-type-while-speaking",
+            if settings.dictation_auto {
+                Icon::EyeOff
+            } else {
+                Icon::Eye
+            },
+            settings.dictation_auto,
+            if settings.dictation_auto {
+                "app.showIndicator"
+            } else {
+                "app.autoDictate"
+            },
+            |s| s.dictation_auto = !s.dictation_auto,
+            cx,
+        ))
+        .child(option_icon(
+            "popup-remove-fillers",
+            if settings.dictation_clean {
+                Icon::TextClear
+            } else {
+                Icon::Text
+            },
+            settings.dictation_clean,
+            if settings.dictation_clean {
+                "app.keepFillers"
+            } else {
+                "app.removeFillers"
+            },
+            |s| s.dictation_clean = !s.dictation_clean,
+            cx,
+        ))
         .child(
             row()
                 .id("dictation-settings")
@@ -662,41 +700,69 @@ fn dictation_panel(
         )
         .child(
             row()
-                .id("dictation-start")
-                .cursor_pointer()
+                .relative()
                 .size(scaled(FOOTER))
-                .rounded_full()
                 .justify_center()
-                .bg(tokens.accent)
-                .hover(move |d| d.bg(tokens.accent_hover))
-                .child(
-                    icon(
-                        if active { Icon::Stop } else { Icon::Microphone },
-                        24.,
-                        rgb(0xffffff),
-                    )
-                    .size(scaled(25.)),
+                .when(
+                    popup.view.dictating == crate::kitt::dictation::Capture::Recording,
+                    |d| {
+                        d.child(
+                            div()
+                                .absolute()
+                                .rounded_full()
+                                .bg(tokens.accent)
+                                .with_animation(
+                                    "recording-pulse",
+                                    Animation::new(std::time::Duration::from_millis(1400)).repeat(),
+                                    |ring, p| {
+                                        ring.size(scaled(FOOTER + 14. * p)).opacity(0.45 * (1. - p))
+                                    },
+                                ),
+                        )
+                    },
                 )
-                .tooltip(move |_, cx| {
-                    cx.new(move |_| Tooltip(if active { "app.stop" } else { "app.dictate" }))
-                        .into()
-                })
-                .on_click(|_, w, cx| {
-                    // Cerrar antes de capturar el campo de escritura de la ventana anterior.
-                    let tx = cx.global::<Popup>().tray.clone();
-                    close(w, cx);
-                    cx.spawn(async move |cx| {
-                        cx.background_executor()
-                            .timer(std::time::Duration::from_millis(160))
-                            .await;
-                        let _ = tx.send(Action::Dictate).await;
-                    })
-                    .detach();
-                }),
+                .child(
+                    row()
+                        .id("dictation-start")
+                        .cursor_pointer()
+                        .size(scaled(FOOTER))
+                        .rounded_full()
+                        .justify_center()
+                        .bg(tokens.accent)
+                        .hover(move |d| d.bg(tokens.accent_hover))
+                        .child(
+                            icon(
+                                if active { Icon::Stop } else { Icon::Microphone },
+                                24.,
+                                rgb(0xffffff),
+                            )
+                            .size(scaled(25.)),
+                        )
+                        .tooltip(move |_, cx| {
+                            cx.new(move |_| {
+                                Tooltip(if active { "app.stop" } else { "app.dictate" })
+                            })
+                            .into()
+                        })
+                        .on_click(|_, w, cx| {
+                            // Cerrar antes de capturar el campo de escritura de la ventana anterior.
+                            let tx = cx.global::<Popup>().tray.clone();
+                            close(w, cx);
+                            cx.spawn(async move |cx| {
+                                cx.background_executor()
+                                    .timer(std::time::Duration::from_millis(160))
+                                    .await;
+                                let _ = tx.send(Action::Dictate).await;
+                            })
+                            .detach();
+                        }),
+                ),
         );
-    root.child(heading)
+    if *translation == Translation::Menu {
+        return root.child(language_picker(cx)).child(actions);
+    }
+    root.when(!expanded, |d| d.child(heading))
         .child(preview)
-        .child(options)
         .child(actions)
 }
 
@@ -738,7 +804,7 @@ impl Render for Card {
             .p(scaled(PADDING))
             .gap(scaled(GAP));
         if cx.global::<Popup>().dictation {
-            return dictation_panel(root, &s, &self.translation, cx);
+            return dictation_panel(root, &s, self, cx);
         }
         root.child(top(v, &s, cx))
             .child(self.progress(v, cx))

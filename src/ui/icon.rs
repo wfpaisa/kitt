@@ -24,6 +24,10 @@ macro_rules! icons {
 }
 
 icons! {
+    Eye => "eye",
+    EyeOff => "eye-off",
+    TextClear => "text-clear",
+    Text => "text",
     Microphone => "microphone",
     Power => "power",
     Folder => "folder",

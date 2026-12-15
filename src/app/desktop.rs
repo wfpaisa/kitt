@@ -71,6 +71,7 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             crate::pages::dictations::record(text.clone(), srt.clone(), cx);
             crate::widget::remember_dictation(text, srt, cx);
         }
+        UiEvent::HideDictationPopup => crate::widget::hide_dictation(cx),
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
         UiEvent::PopupView(view) => crate::widget::receive(view, cx),

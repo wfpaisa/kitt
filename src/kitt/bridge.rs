@@ -20,6 +20,7 @@ pub enum UiEvent {
         copy: Option<bool>,
     },
     DictationPopup,
+    HideDictationPopup,
     PopupToggle,
     PopupView(View),
     Hud(HudEvent),

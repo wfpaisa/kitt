@@ -11,7 +11,6 @@ use tokio::sync::mpsc::Sender;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
-    DictationPopup,
     DictationOptions,
     Dictate,
     PrimaryClick,
@@ -129,7 +128,7 @@ impl ksni::Tray for DictationTray {
         }
     }
     fn activate(&mut self, _: i32, _: i32) {
-        let _ = self.tx.try_send(Action::DictationPopup);
+        let _ = self.tx.try_send(Action::Dictate);
     }
     fn secondary_activate(&mut self, _: i32, _: i32) {
         let _ = self.tx.try_send(Action::Dictate);
@@ -149,7 +148,7 @@ impl ksni::Tray for DictationTray {
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         use resvg::{tiny_skia, usvg};
         let bg = self.active.background().unwrap_or("none");
-        let svg=DICTATION_SVG.replace("currentColor","#ffffff").replacen("<path",&format!(r#"<circle cx="12" cy="12" r="12" fill="{bg}"/><path transform="translate(3 3) scale(.75)""#),1);
+        let svg=DICTATION_SVG.replace("currentColor","#ffffff").replacen("<path",&format!(r#"<circle cx="12" cy="12" r="12" fill="{bg}"/><path transform="translate(0.6 0.6) scale(.95)""#),1);
         let Ok(tree) = usvg::Tree::from_str(&svg, &usvg::Options::default()) else {
             return vec![];
         };

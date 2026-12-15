@@ -16,7 +16,7 @@ static GString *pending, *written;
 static gboolean receiving, model_ready;
 static GtkWidget *spinner;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish, copy_srt;
-static gboolean automatic, hidden, destination, delivered, destination_lost;
+static gboolean editor_bridge, automatic, hidden, destination, delivered, destination_lost;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
 // La ventana transparente no cambia de geometría. Solo la cápsula centrada
@@ -129,8 +129,21 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
     cancel();
     return G_SOURCE_REMOVE;
   }
-  if (!stopping)
+  // Al pasar a lectura, ocultar la barra mientras llega el último tramo.
+  if (c == 'r') {
+    hidden = TRUE;
+    gtk_widget_hide(window);
+  }
+  if (!stopping) {
     clicked();
+    // Detener el micrófono antes de consultar el foco por AT-SPI.
+    if (c == 's' && !editor_bridge && !automatic && !destination_lost) {
+      if (destination)
+        destination_refresh();
+      else
+        destination = insert_on_finish = destination_capture();
+    }
+  }
   return G_SOURCE_CONTINUE;
 }
 // Cinco muestras recientes del nivel real de entrada.
@@ -602,12 +615,16 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       gtk_widget_set_sensitive(srt_button, pending->len > 0);
     if (requested && (hidden || !destination_lost) && !copy_on_finish &&
         g_getenv("KITT_PORT_SIGNAL") && (written->len || pending->len)) {
-      g_print("last %s%s%s\n", written->str,
+      g_print("%s %s%s%s\n", editor_bridge ? "insert" : "last", written->str,
               written->len && pending->len ? " " : "", pending->str);
       fflush(stdout);
     }
-    if (hidden) {
-      if (destination_lost)
+    if (editor_bridge && requested && !copy_on_finish) {
+      gtk_main_quit();
+    } else if (hidden) {
+      if (insert_on_finish)
+        deliver();
+      if (destination_lost || (!destination && pending->len))
         notify_user(
             "El destino cambió. Puedes recuperar el dictado en Voz a texto.");
       gtk_main_quit();
@@ -636,7 +653,7 @@ static void start_mic(void) {
     started = g_get_monotonic_time();
     preview("");
     g_timeout_add(250, tick, NULL);
-    if (!automatic && gtk_widget_get_visible(wave))
+    if (!hidden && gtk_widget_get_visible(wave))
       g_timeout_add(90, animate_wave, NULL);
   }
 }
@@ -646,7 +663,7 @@ static gboolean start(gpointer unused) {
     return G_SOURCE_REMOVE;
   }
   int fds[2];
-  if ((!automatic && !gtk_widget_get_mapped(window)) ||
+  if ((!hidden && !gtk_widget_get_mapped(window)) ||
       pipe2(fds, O_CLOEXEC) < 0) {
     fail("No se pudo iniciar la captura");
     return G_SOURCE_REMOVE;
@@ -778,8 +795,14 @@ int main(int argc, char **argv) {
   shown_confirmed = g_strdup("");
   pending = g_string_new(NULL);
   written = g_string_new(NULL);
+  // Con teclado virtual, enviar una sola vez al terminar y verificar el foco.
   destination = destination_capture();
-  hidden = automatic = argc > 1 && !strcmp(argv[1], "--auto");
+  editor_bridge = g_getenv("KITT_PORT_SIGNAL") &&
+                  !g_strcmp0(g_getenv("KITT_EDITOR_BRIDGE"), "1") &&
+                  destination_needs_bridge();
+  destination = editor_bridge || destination;
+  hidden = argc > 1 && !strcmp(argv[1], "--auto");
+  automatic = hidden && !editor_bridge;
   if (automatic && !destination) {
     // Al hacer clic en la bandeja Shell puede tardar en devolver el foco.
     g_usleep(120000);

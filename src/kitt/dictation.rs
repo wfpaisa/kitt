@@ -189,8 +189,7 @@ impl Session {
         let elapsed = self.started.map_or(0, |t| t.elapsed().as_millis());
         Capture::Loading((elapsed / 350).is_multiple_of(2))
     }
-    /// Termina la captura en curso como el botón de la barra: con el indicador visible
-    /// inserta el texto en el cursor; en modo oculto solo se detiene. Sin captura, no hace nada.
+    /// Oculta la barra y pide insertar el texto pendiente al pasar a lectura.
     pub fn finish(&mut self) -> Result<bool> {
         if self.state() == Capture::Idle {
             return Ok(false);
@@ -200,10 +199,17 @@ impl Session {
             .stdin
             .as_mut()
             .context("Sin canal de dictado")?
-            .write_all(b"s")?;
+            .write_all(b"r")?;
+        if let Some(ui) = &self.ui {
+            ui.send(super::bridge::UiEvent::HideDictationPopup);
+        }
         Ok(true)
     }
-    pub fn toggle(&mut self, settings: &Settings) -> Result<&'static str> {
+    pub fn toggle(
+        &mut self,
+        settings: &Settings,
+        mut editor: Option<super::shell_bridge::EditorTarget>,
+    ) -> Result<&'static str> {
         if let Some(child) = &mut self.child
             && child.try_wait()?.is_none()
         {
@@ -219,6 +225,11 @@ impl Session {
         }
         let path = helper()?;
         let mut command = Command::new(path);
+        let runtime = tokio::runtime::Handle::current();
+        command.env(
+            "KITT_EDITOR_BRIDGE",
+            if editor.is_some() { "1" } else { "0" },
+        );
         let prefs = crate::app::prefs::Prefs::saved();
         let color = prefs.accent.color_with(prefs.custom_rgb());
         let byte = |channel: f32| (channel * 255.).round() as u8;
@@ -318,9 +329,19 @@ impl Session {
                         _ => {
                             if let Some(ui) = &ui
                                 && let Some((event, text)) = line.split_once(' ')
-                                && matches!(event, "last" | "copy" | "srt")
+                                && matches!(event, "last" | "copy" | "srt" | "insert")
                                 && !text.is_empty()
                             {
+                                if event == "insert"
+                                    && let Some(target) = editor.take()
+                                {
+                                    let value = text.to_owned();
+                                    runtime.spawn(async move {
+                                        if let Err(error) = target.insert(&value).await {
+                                            tracing::warn!(%error, "No se pudo insertar en el editor. Dictado guardado en el widget");
+                                        }
+                                    });
+                                }
                                 ui.send(super::bridge::UiEvent::DictationText {
                                     text: text.to_owned(),
                                     copy: match event {

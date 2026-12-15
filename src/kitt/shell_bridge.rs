@@ -35,6 +35,8 @@ pub async fn wait_for_service() -> anyhow::Result<()> {
 trait Raw {
     #[zbus(signal)]
     fn monitors_changed(&self, json: String) -> zbus::Result<()>;
+    fn get_focused_window(&self) -> zbus::Result<String>;
+    fn type_text(&self, text: &str) -> zbus::Result<()>;
     fn list_monitors(&self) -> zbus::Result<String>;
     fn place_mine(&self, filter: &str, options: &str, timeout_ms: u32) -> zbus::Result<u64>;
     fn register_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
@@ -197,7 +199,7 @@ pub fn look(state: &str, icons: &Icons) -> IndicatorOptions {
             ..Default::default()
         }),
         icon_style: Some(Style {
-            size: Some(16),
+            size: Some(18),
             ..Default::default()
         }),
         // Reemplazar content también quita la animación anterior al pasar a pausa/reposo.
@@ -323,8 +325,7 @@ impl Bridge {
                         let Some(signal) = signal else { break };
                         if let Ok(args)=signal.args() && args.id=="kitt-dictation" {
                             let action=match args.button{
-                                1=>Action::DictationPopup,
-                                2=>Action::Dictate,
+                                1 | 2=>Action::Dictate,
                                 3=>Action::DictationOptions,
                                 _=>continue,
                             };
@@ -397,6 +398,75 @@ pub async fn hud_connection() -> anyhow::Result<zbus::Connection> {
     );
     Ok(conn)
 }
+// Algunos editores dibujan el texto sin publicar un campo editable por AT-SPI.
+// Limitar el teclado virtual a la ventana y al documento que iniciaron el dictado.
+#[derive(serde::Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct EditorTarget {
+    id: u64,
+    pid: i64,
+    title: String,
+    app_id: Option<String>,
+    wm_class: Option<String>,
+    wm_class_instance: Option<String>,
+    #[serde(rename = "type")]
+    kind: String,
+}
+
+impl EditorTarget {
+    fn parse(json: &str) -> Option<Self> {
+        let target: Self = serde_json::from_str(json).ok()?;
+        (target.kind == "normal"
+            && target.id != 0
+            && target.pid > 0
+            && target.pid != i64::from(std::process::id()))
+        .then_some(target)
+    }
+
+    pub async fn focused() -> Option<Self> {
+        tokio::time::timeout(std::time::Duration::from_millis(250), async {
+            let conn = hud_connection().await.ok()?;
+            let proxy = RawProxy::new(&conn).await.ok()?;
+            Self::parse(&proxy.get_focused_window().await.ok()?)
+        })
+        .await
+        .ok()
+        .flatten()
+    }
+
+    pub async fn insert(self, text: &str) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            !text.chars().any(char::is_control),
+            "Texto con teclas de control"
+        );
+        // Dar tiempo a soltar los modificadores del atajo antes de escribir.
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+        let conn = hud_connection().await?;
+        let proxy = RawProxy::new(&conn).await?;
+        anyhow::ensure!(
+            Self::parse(&proxy.get_focused_window().await?).as_ref() == Some(&self),
+            "Cambió la ventana de dictado"
+        );
+        proxy.type_text(text).await?;
+        Ok(())
+    }
+}
+
+#[test]
+fn dictation_target_requires_same_window() {
+    let window =
+        r#"{"type":"normal","id":2,"pid":470001,"title":"a.rs","wmClass":"dev.zed.Zed-Preview"}"#;
+    let target = EditorTarget::parse(window);
+    assert!(target.is_some());
+    assert!(target != EditorTarget::parse(&window.replace("a.rs", "b.rs")));
+    assert!(target != EditorTarget::parse(&window.replace("47", "48")));
+    for class in ["Code", "Electron", "OtroEditor"] {
+        assert!(EditorTarget::parse(&window.replace("dev.zed.Zed-Preview", class)).is_some());
+    }
+    assert!(EditorTarget::parse(&window.replace("normal", "dialog")).is_none());
+    assert!(EditorTarget::parse("null").is_none());
+}
+
 /// Título de cada ventana del indicador. Lleva la generación: al reabrir seguido, la
 /// ventana anterior aún existe y PlaceMine la tomaría en lugar de la nueva.
 pub fn hud_title(generation: u64) -> String {
@@ -496,6 +566,7 @@ mod tests {
         ] {
             let json: serde_json::Value =
                 serde_json::from_str(&dictation_options(state, &icons())).unwrap();
+            assert_eq!(json["iconStyle"]["size"], 18);
             assert_eq!(json["boxStyle"]["background"], color);
         }
     }
@@ -532,7 +603,7 @@ mod tests {
             let mut expected = json!({
                 "style":{"background":"transparent","css":"-natural-hpadding: 0; -minimum-hpadding: 0;"},
                 "boxStyle":{"background":background,"radius":99,"padding":"0 4px","margin":"3px"},
-                "iconStyle":{"size":16},
+                "iconStyle":{"size":18},
                 "content":[part],
                 // Siempre se manda: la extensión mezcla las actualizaciones y, sin la clave,
                 // el parpadeo seguía al terminar.

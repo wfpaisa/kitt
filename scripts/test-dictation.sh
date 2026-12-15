@@ -35,10 +35,15 @@ echo done
 MOCK
 chmod +x "$tmp/parec" "$tmp/kitt-cohere"
 cat > "$tmp/entry.py" <<'PY'
-import gi
+import gi, sys
 gi.require_version("Gtk","3.0")
 from gi.repository import Gtk
 w = Gtk.Window(title="Kitt QA")
+if sys.argv[1].startswith("bridge"):
+    w.add(Gtk.DrawingArea())
+    w.show_all()
+    Gtk.main()
+    sys.exit()
 e = Gtk.Entry()
 e.set_text("AB")
 w.add(e)
@@ -48,22 +53,32 @@ e.set_position(2)
 e.connect("changed", lambda e: print(e.get_text(), flush=True))
 Gtk.main()
 PY
-for mode in auto manual shortcut early moved copy; do
-    /usr/bin/python3 "$tmp/entry.py" >"$tmp/result" &
+for mode in bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
+    /usr/bin/python3 "$tmp/entry.py" "$mode" >"$tmp/result" &
     pid=$!
     sleep .6
     xdotool search --name 'Kitt QA' windowfocus
     sleep .3
     args=()
-    if [[ $mode == auto || $mode == moved ]]; then args+=(--auto); fi
+    if [[ $mode == auto || $mode == moved || $mode == bridge-hidden ]]; then args+=(--auto); fi
     mkfifo "$tmp/input-$mode"
     exec 3<>"$tmp/input-$mode"
-    TEST_MODE="$mode" KITT_PORT_SIGNAL=1 "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- >"$tmp/events" &
+    TEST_MODE="$mode" KITT_EDITOR_BRIDGE=1 KITT_PORT_SIGNAL=1 "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- >"$tmp/events" &
     job=$!
     if [[ $mode == early ]]; then
         sleep .5
         printf s >&3
         sleep .4
+    elif [[ $mode == reposition ]]; then
+        sleep .7
+        xdotool key Left
+        sleep .1
+        printf s >&3
+    elif [[ $mode == reading ]]; then
+        sleep .35
+        printf r >&3
+        sleep .1
+        if xdotool search --onlyvisible --name 'Dictado de Kitt'; then exit 1; fi
     elif [[ $mode == moved ]]; then
         sleep .3
         xdotool key Left
@@ -81,7 +96,7 @@ for mode in auto manual shortcut early moved copy; do
         sleep .35
         if xdotool search --onlyvisible --name 'Dictado de Kitt'; then exit 1; fi
     fi
-    if [[ $mode == auto || $mode == shortcut ]]; then sleep .8; printf s >&3; fi
+    if [[ $mode == auto || $mode == shortcut || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
     sleep .8
     if [[ $mode == copy ]]; then
         grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
@@ -90,14 +105,19 @@ for mode in auto manual shortcut early moved copy; do
     exec 3>&-
     wait "$job"
     kill "$pid"
-    if [[ $mode == moved || $mode == copy ]]; then
+    if [[ $mode == bridge* ]]; then
+        test "$(grep -Ec '^(insert|last|copy) ' "$tmp/events")" = 1
+        grep -Fxq 'insert Una prueba. Sí, sí.' "$tmp/events"
+    elif [[ $mode == moved || $mode == copy ]]; then
         test ! -s "$tmp/result"
         if [[ $mode == moved ]]; then
             grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
         fi
     else
         grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
-        test "$(tail -1 "$tmp/result")" = "ABUna prueba. Sí, sí."
+        expected="ABUna prueba. Sí, sí."
+        if [[ $mode == reposition ]]; then expected="AUna prueba. Sí, sí.B"; fi
+        test "$(tail -1 "$tmp/result")" = "$expected"
     fi
     echo "$mode OK"
 done

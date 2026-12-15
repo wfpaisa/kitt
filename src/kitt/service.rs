@@ -201,7 +201,7 @@ async fn execute_selection(
     primary: bool,
 ) -> String {
     match command {
-        Command::Dictar => match engine.dictate() {
+        Command::Dictar => match engine.dictate().await {
             Ok(status) => status.into(),
             Err(error) => {
                 tracing::warn!(%error,"Dictado");
@@ -276,6 +276,7 @@ async fn execute_selection(
                     Err(error) => format!("error: {error:#}"),
                 },
                 None => {
+                    engine.finish_dictation();
                     tracing::info!("No hay texto seleccionado");
                     "No hay texto seleccionado".into()
                 }
@@ -438,11 +439,7 @@ pub async fn app(
                             continue;
                         }
                         tray::Action::DictationOptions => { window.send(UiEvent::DictationPopup); continue; }
-                        tray::Action::DictationPopup if engine.dictating()==super::dictation::Capture::Idle => {
-                            window.send(UiEvent::DictationPopup);
-                            continue;
-                        }
-                        tray::Action::DictationPopup | tray::Action::Dictate => Command::Dictar,
+                        tray::Action::Dictate => Command::Dictar,
                         tray::Action::Ultima => Command::Ultima,
                         tray::Action::SiguienteVoz => Command::SiguienteVoz,
                         tray::Action::Pausa => Command::Pausa,

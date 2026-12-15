@@ -88,6 +88,7 @@ impl Shell {
         }
         let mut menu = div()
             .id("menu-body")
+            .gap(u(2.))
             .flex_1()
             .min_h_0()
             .flex()
@@ -102,7 +103,8 @@ impl Shell {
                 };
             }
         }
-        body.child(menu)
+        body.gap(u(2.))
+            .child(menu)
             .children(nav::FOOTER.iter().map(|page| self.nav_row(*page, cx)))
             .child(logout_row(false, cx))
     }
@@ -133,6 +135,7 @@ impl Shell {
         list.child(
             div()
                 .id("search-results")
+                .gap(u(2.))
                 .flex_1()
                 .min_h_0()
                 .flex()
@@ -273,8 +276,8 @@ impl Shell {
                             t,
                         )
                         .flex_1()
-                        .h(u(NAV_ITEM - 4.))
-                        .my(u(2.))
+                        .h(u(NAV_ITEM - 2.))
+                        .my(u(1.))
                         .px(u(12.))
                         .on_click(cx.listener(move |this, _, _, cx| this.select_page(page, cx)))
                         .child(page.label()),

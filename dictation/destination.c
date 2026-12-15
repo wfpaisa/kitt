@@ -7,6 +7,7 @@
 
 static AtspiAccessible *field, *window;
 static int caret, length;
+static gboolean protected_field;
 static gint64 deadline;
 
 static gboolean state(AtspiAccessible *node, AtspiStateType type) {
@@ -20,6 +21,8 @@ static gboolean state(AtspiAccessible *node, AtspiStateType type) {
 }
 static gboolean editable(AtspiAccessible *node) {
   AtspiRole role = atspi_accessible_get_role(node, NULL);
+  if (role == ATSPI_ROLE_PASSWORD_TEXT && state(node, ATSPI_STATE_FOCUSED))
+    protected_field = TRUE;
   return role != ATSPI_ROLE_PASSWORD_TEXT && role != ATSPI_ROLE_INVALID &&
          !state(node, ATSPI_STATE_READ_ONLY) &&
          state(node, ATSPI_STATE_EDITABLE) && state(node, ATSPI_STATE_FOCUSED);
@@ -103,7 +106,12 @@ static gboolean position(gboolean capture) {
   }
   return pos == caret && size == length;
 }
+// El usuario puede recolocar el cursor en el mismo campo antes de confirmar.
+gboolean destination_refresh(void) {
+  return position(TRUE);
+}
 gboolean destination_capture(void) {
+  protected_field = FALSE;
   g_clear_object(&field);
   g_clear_object(&window);
   if (atspi_init() < 0)
@@ -116,6 +124,20 @@ gboolean destination_capture(void) {
   find_field(desktop, 0);
   g_object_unref(desktop);
   return position(TRUE);
+}
+// Un campo identificado con selección o sin foco conserva sus restricciones.
+gboolean destination_needs_bridge(void) {
+  if (protected_field)
+    return FALSE;
+  if (!field)
+    return TRUE;
+  if (!position(FALSE))
+    return FALSE;
+  AtspiEditableText *target = atspi_accessible_get_editable_text_iface(field);
+  if (!target)
+    return TRUE;
+  g_object_unref(target);
+  return FALSE;
 }
 // Los campos web pueden publicar Text sin EditableText. Usar Shell Bridge
 // solo si sigue enfocado el mismo campo, sin selección ni teclas de control.

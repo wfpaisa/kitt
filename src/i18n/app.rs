@@ -158,6 +158,7 @@ pub const ES: &[(&str, &str)] = &[
         "Pulsa para iniciar o detener el micrófono",
     ),
     ("app.autoDictate", "Ocultar indicador"),
+    ("app.keepFillers", "Conservar muletillas"),
     (
         "app.autoDictateDetail",
         "Inserta el texto en la posición del cursor",
@@ -563,6 +564,7 @@ pub const EN: &[(&str, &str)] = &[
     ("app.dictate", "Voice dictation"),
     ("app.dictateDetail", "Press to start or stop the microphone"),
     ("app.autoDictate", "Hide indicator"),
+    ("app.keepFillers", "Keep filler words"),
     (
         "app.autoDictateDetail",
         "Inserts the text at the cursor position",
@@ -938,6 +940,7 @@ pub const ZH: &[(&str, &str)] = &[
     ("app.dictate", "语音听写"),
     ("app.dictateDetail", "按下以开启或关闭麦克风"),
     ("app.autoDictate", "隐藏指示器"),
+    ("app.keepFillers", "保留口头语"),
     ("app.autoDictateDetail", "在光标位置插入文字"),
     ("app.usedDictate", "该快捷键已用于听写"),
     ("app.cmdDictate", "kitt dictar"),
@@ -1313,6 +1316,7 @@ pub const HI: &[(&str, &str)] = &[
     ("app.dictate", "आवाज़ से लिखें"),
     ("app.dictateDetail", "माइक्रोफ़ोन शुरू या बंद करने के लिए दबाएँ"),
     ("app.autoDictate", "संकेतक छिपाएँ"),
+    ("app.keepFillers", "भराव शब्द रखें"),
     ("app.autoDictateDetail", "कर्सर की जगह पर पाठ डालता है"),
     ("app.usedDictate", "यह शॉर्टकट पहले से ही बोलकर लिखने के लिए है"),
     ("app.cmdDictate", "kitt dictar"),
@@ -1709,6 +1713,7 @@ pub const FR: &[(&str, &str)] = &[
         "Appuyez pour activer ou couper le micro",
     ),
     ("app.autoDictate", "Masquer l’indicateur"),
+    ("app.keepFillers", "Conserver les hésitations"),
     (
         "app.autoDictateDetail",
         "Insère le texte à la position du curseur",

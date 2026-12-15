@@ -358,7 +358,7 @@ impl Engine {
     pub fn reread(&self, text: String, started: Instant) -> Result<()> {
         self.speak_using(text, started, Some(self.shared.get().voice_name))
     }
-    fn speak_using(&self, text: String, started: Instant, voice: Option<String>) -> Result<()> {
+    pub fn finish_dictation(&self) {
         // Leer termina el dictado en curso antes de empezar a hablar.
         match self
             .dictation
@@ -370,6 +370,9 @@ impl Engine {
             Ok(false) => {}
             Err(error) => tracing::warn!(%error, "No se pudo terminar el dictado"),
         }
+    }
+    fn speak_using(&self, text: String, started: Instant, voice: Option<String>) -> Result<()> {
+        self.finish_dictation();
         let generation = {
             let mut access = self
                 .shared
@@ -458,15 +461,20 @@ impl Engine {
             .unwrap_or_else(|e| e.into_inner())
             .state()
     }
-    pub fn dictate(&self) -> Result<&'static str> {
+    pub async fn dictate(&self) -> Result<&'static str> {
         // Dictar corta la lectura: la voz se colaría en el micrófono.
         if self.busy() {
             self.stop();
         }
+        let editor = if self.dictating() == super::dictation::Capture::Idle {
+            super::shell_bridge::EditorTarget::focused().await
+        } else {
+            None
+        };
         self.dictation
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .toggle(&self.shared.get())
+            .toggle(&self.shared.get(), editor)
     }
     pub fn language(&self) -> crate::kitt::i18n::Language {
         self.shared.get().language
@@ -503,6 +511,7 @@ impl Engine {
             .unwrap_or_else(|e| e.into_inner());
         anyhow::ensure!(path.is_file(), "La lectura ya no existe");
         active.replay(&path)?;
+        self.finish_dictation();
         let generation = self.player.begin(started);
         active.generation = generation;
         if let Err(error) = self.tx.send(Command::Reproducir(path, generation)) {

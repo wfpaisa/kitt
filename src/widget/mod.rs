@@ -21,9 +21,6 @@ const TOP: f32 = 40.;
 const PROGRESS: f32 = 66.;
 const FOOTER: f32 = 52.;
 const HEIGHT: f32 = 2. * (PADDING + BORDER) + TOP + PROGRESS + FOOTER + 2. * GAP;
-// Bloque de opciones del widget de dictado: dos filas con su margen vertical.
-const OPTION: f32 = 46.;
-const OPTIONS: f32 = 2. * OPTION + 8.;
 
 #[derive(Default)]
 struct Visibility {
@@ -105,6 +102,13 @@ fn close(window: &mut Window, cx: &mut App) {
 pub fn toggle(cx: &mut App) {
     toggle_card(false, cx);
 }
+pub fn hide_dictation(cx: &mut App) {
+    let popup = cx.global::<Popup>();
+    if popup.dictation && popup.visibility.visible {
+        toggle_card(true, cx);
+    }
+}
+
 pub fn toggle_dictation(cx: &mut App) {
     toggle_card(true, cx);
 }
@@ -133,14 +137,7 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         title.clone(),
         if dictation { "kitt-dictation" } else { "kitt" },
     ));
-    let size = size(
-        scaled(WIDTH),
-        scaled(if dictation {
-            HEIGHT + OPTIONS + GAP
-        } else {
-            HEIGHT
-        }),
-    );
+    let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
         window_min_size: Some(size),
@@ -167,20 +164,14 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            cx.observe_window_activation(window, move |card: &mut Card, window, cx| {
+            cx.observe_window_activation(window, move |_: &mut Card, window, cx| {
                 if window.is_window_active()
                     || cx.global::<Popup>().generation != generation
                     || !cx.global::<Popup>().visibility.visible
                 {
                     return;
                 }
-                // Una acción interna puede abrir otra ventana sin que el puntero
-                // haya salido. Recuperar el foco permite detectar el siguiente clic fuera.
-                if window.is_window_hovered() || card.dragging {
-                    window.activate_window();
-                } else {
-                    close(window, cx);
-                }
+                close(window, cx);
             })
             .detach();
             cx.on_release(move |_, cx| {
@@ -202,6 +193,7 @@ fn toggle_card(dictation: bool, cx: &mut App) {
             });
             Card {
                 focus,
+                expanded: false,
                 translation: Translation::default(),
                 opened: Instant::now(),
                 pointer: None,
@@ -251,6 +243,7 @@ pub(crate) enum Translation {
 
 struct Card {
     focus: FocusHandle,
+    expanded: bool,
     translation: Translation,
     opened: Instant,
     pointer: Option<f32>,
