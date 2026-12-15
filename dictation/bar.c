@@ -14,7 +14,7 @@ static GSubprocess *mic, *engine;
 static GString *pending, *written;
 static gboolean receiving;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish;
-static gboolean automatic, destination, delivered, review;
+static gboolean automatic, hidden, destination, delivered, destination_lost;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
 // La ventana transparente no cambia de geometría. Solo la cápsula centrada
@@ -256,8 +256,10 @@ static gboolean draw_text(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   return TRUE;
 }
 static void preview(const char *partial) {
+  if (hidden)
+    return;
   gboolean provisional = *partial != '\0';
-  const char *history = review ? "" : written->str;
+  const char *history = destination_lost ? "" : written->str;
   g_autofree char *confirmed = g_strconcat(
       history, *history && pending->len ? " " : "", pending->str, NULL);
   if (!*confirmed && !*partial) {
@@ -289,9 +291,22 @@ static void preview(const char *partial) {
   gtk_label_set_markup(GTK_LABEL(label), markup);
   gtk_widget_set_tooltip_text(label, *confirmed ? confirmed : NULL);
 }
+static void notify_user(const char *message) {
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+  if (bus) {
+    g_autoptr(GVariant) result = g_dbus_connection_call_sync(
+        bus, "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications", "Notify",
+        g_variant_new("(susssasa{sv}i)", "Kitt", 0u, "", "Dictado de Kitt",
+                      message, NULL, NULL, 4500),
+        NULL, G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
+    (void)result;
+  }
+}
 static void copy_mode(void) {
   destination = automatic = insert_on_finish = FALSE;
-  if (review)
+  if (destination_lost && !hidden)
     gtk_widget_show_all(window);
   gtk_widget_set_sensitive(action, FALSE);
   gtk_widget_set_tooltip_text(action,
@@ -328,7 +343,7 @@ static void deliver(void) {
     if (finished)
       gtk_main_quit();
   } else {
-    review = TRUE;
+    destination_lost = TRUE;
     copy_mode();
     preview("");
     stop_capture();
@@ -358,8 +373,13 @@ static void clicked(void) { finish_capture(FALSE); }
 static void copy_clicked(void) { finish_capture(TRUE); }
 static void fail(const char *message) {
   automatic = FALSE;
-  gtk_widget_show_all(window);
   stop_capture();
+  if (hidden) {
+    notify_user(message);
+    gtk_main_quit();
+    return;
+  }
+  gtk_widget_show_all(window);
   text_width = max_width;
   fit_bar();
   gtk_label_set_text(GTK_LABEL(label), message);
@@ -396,16 +416,6 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       peak = MAX(peak, g_ascii_strtod(line + 6, NULL));
   } else if (g_str_has_prefix(line, "partial ")) {
     preview(line + 8);
-  } else if (g_str_has_prefix(line, "review ")) {
-    review = TRUE;
-    copy_mode();
-    stop_capture();
-    if (pending->len)
-      g_string_append_c(pending, ' ');
-    g_string_append(pending, line + 7);
-    preview("");
-    gtk_widget_set_tooltip_text(copy_button,
-                                "Frase corregida · Copiar para revisar");
   } else if (g_str_has_prefix(line, "final ")) {
     if (line[6]) {
       if (pending->len)
@@ -424,15 +434,20 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       preview("");
     gtk_widget_set_sensitive(action, destination && pending->len > 0);
     gtk_widget_set_sensitive(copy_button, pending->len > 0);
-    if (requested && !review && !copy_on_finish &&
+    if (requested && (hidden || !destination_lost) && !copy_on_finish &&
         g_getenv("KITT_PORT_SIGNAL") && (written->len || pending->len)) {
       g_print("last %s%s%s\n", written->str,
               written->len && pending->len ? " " : "", pending->str);
       fflush(stdout);
     }
-    if (copy_on_finish && pending->len)
+    if (hidden) {
+      if (destination_lost)
+        notify_user(
+            "El destino cambió. Puedes recuperar el dictado en Voz a texto.");
+      gtk_main_quit();
+    } else if (copy_on_finish && pending->len)
       copy_text();
-    else if (requested && !review && !pending->len)
+    else if (requested && !destination_lost && !pending->len)
       gtk_main_quit();
     else if (insert_on_finish)
       deliver();
@@ -594,26 +609,14 @@ int main(int argc, char **argv) {
   pending = g_string_new(NULL);
   written = g_string_new(NULL);
   destination = destination_capture();
-  automatic = argc > 1 && !strcmp(argv[1], "--auto");
+  hidden = automatic = argc > 1 && !strcmp(argv[1], "--auto");
   if (automatic && !destination) {
     // Al hacer clic en la bandeja Shell puede tardar en devolver el foco.
     g_usleep(120000);
     destination = destination_capture();
     if (!destination) {
-      g_autoptr(GDBusConnection) bus =
-          g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-      if (bus) {
-        g_autoptr(GVariant) result = g_dbus_connection_call_sync(
-            bus, "org.freedesktop.Notifications",
-            "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
-            "Notify",
-            g_variant_new("(susssasa{sv}i)", "Kitt", 0u, "", "Dictado de Kitt",
-                          "Coloca el cursor en un campo de texto editable y "
-                          "vuelve a iniciar el dictado.",
-                          NULL, NULL, 4500),
-            NULL, G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
-        (void)result;
-      }
+      notify_user("Coloca el cursor en un campo de texto editable y vuelve a "
+                  "iniciar el dictado.");
       return 1;
     }
   }
@@ -752,7 +755,7 @@ int main(int argc, char **argv) {
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
   gtk_widget_set_no_show_all(
       timer, g_strcmp0(g_getenv("KITT_DICTATION_TIMER"), "0") == 0);
-  if (!automatic)
+  if (!hidden)
     gtk_widget_show_all(window);
   g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP, control, NULL);
   g_idle_add(start, NULL);

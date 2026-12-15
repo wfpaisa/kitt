@@ -91,7 +91,11 @@ fn main() -> Result<()> {
         // Saltar hipótesis atrasadas, sin descartar muestras ni cierres de frase.
         frame = rx.try_recv().ok();
         let close = segment.finished();
-        let partial = frame.is_none() && segment.samples.len() >= segment.last + 4800;
+        // El corte por duración conserva alrededor de un segundo para el
+        // siguiente bloque. No insertar esa cola antes de conocer el corte.
+        let partial = frame.is_none()
+            && segment.samples.len() >= segment.last + 4800
+            && (!hypothesis.automatic || segment.samples.len() < LIMIT - 2 * RATE);
         if segment.audible() && (close || partial) {
             if let Some(cut) = transcribe(
                 &mut hypothesis,
@@ -148,10 +152,6 @@ fn transcribe(
 
 fn emit(hypothesis: &mut Hypothesis, text: &str, end: bool) {
     let update = hypothesis.update(text, end);
-    if update.review {
-        println!("review {}", update.preview);
-        return;
-    }
     if end || !update.confirmed.is_empty() {
         println!("final {}", update.confirmed);
     }
