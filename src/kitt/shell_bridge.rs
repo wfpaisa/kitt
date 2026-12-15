@@ -450,6 +450,34 @@ pub struct EditorTarget {
     kind: String,
 }
 
+// TypeText pulsa y suelta cada tecla en el hilo de GNOME Shell. Devolver
+// el control entre tandas sin modificar el portapapeles del usuario.
+fn key_batches(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let end = rest.char_indices().nth(48).map_or(rest.len(), |(i, _)| i);
+        let (batch, tail) = rest.split_at(end);
+        rest = tail;
+        Some(batch)
+    })
+}
+
+#[test]
+fn key_batches_preserve_unicode_and_spaces() {
+    let line = "¿Cómo estás?  ¡Bien! 🌍 ".repeat(42);
+    let batches = key_batches(&line).collect::<Vec<_>>();
+    assert!(
+        batches
+            .iter()
+            .all(|s| (1..=48).contains(&s.chars().count()))
+    );
+    assert_eq!(batches.concat(), line);
+    assert_eq!(key_batches("").count(), 0);
+}
+
 impl EditorTarget {
     fn parse(json: &str) -> Option<Self> {
         let target: Self = serde_json::from_str(json).ok()?;
@@ -480,11 +508,21 @@ impl EditorTarget {
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
         let conn = hud_connection().await?;
         let proxy = RawProxy::new(&conn).await?;
-        anyhow::ensure!(
-            Self::parse(&proxy.get_focused_window().await?).as_ref() == Some(&self),
-            "Cambió la ventana de dictado"
+        let start = std::time::Instant::now();
+        for (i, batch) in key_batches(text).enumerate() {
+            if i > 0 {
+                tokio::time::sleep(std::time::Duration::from_millis(8)).await;
+            }
+            anyhow::ensure!(
+                Self::parse(&proxy.get_focused_window().await?).as_ref() == Some(&self),
+                "Cambió la ventana de dictado"
+            );
+            proxy.type_text(batch).await?;
+        }
+        tracing::debug!(
+            elapsed_ms = start.elapsed().as_millis(),
+            "Inserción del dictado por Shell Bridge"
         );
-        proxy.type_text(text).await?;
         Ok(())
     }
 }

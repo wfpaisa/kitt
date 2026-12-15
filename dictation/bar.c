@@ -537,8 +537,13 @@ static void finish_capture(gboolean copy) {
   gtk_widget_set_sensitive(copy_button, FALSE);
   if (srt_button)
     gtk_widget_set_sensitive(srt_button, FALSE);
-  if (!pending->len)
-    gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
+  if (!hidden) {
+    gtk_widget_set_tooltip_text(spinner, "Finalizando dictado…");
+    gtk_widget_show(spinner);
+    gtk_spinner_start(GTK_SPINNER(spinner));
+    if (!pending->len)
+      gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
+  }
 }
 static void clicked(void) { finish_capture(FALSE); }
 static void copy_clicked(void) {
@@ -592,7 +597,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
   }
   if (!strcmp(line, "ready")) {
     model_ready = TRUE;
-    stop_loading();
+    if (!stopping)
+      stop_loading();
     signal_recording();
     // EOF durante la carga también tiene resultados pendientes.
   } else if (g_str_has_prefix(line, "level ")) {
@@ -608,17 +614,20 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       fflush(stdout);
     }
   } else if (g_str_has_prefix(line, "partial ")) {
-    preview(line + 8);
+    if (!stopping)
+      preview(line + 8);
   } else if (g_str_has_prefix(line, "final ")) {
     if (line[6]) {
       if (pending->len)
         g_string_append_c(pending, ' ');
       g_string_append(pending, line + 6);
     }
-    preview("");
+    if (!stopping)
+      preview("");
     if (automatic)
       deliver();
   } else if (!strcmp(line, "done")) {
+    stop_loading();
     finished = TRUE;
     gboolean requested = stopping;
     if (!requested)

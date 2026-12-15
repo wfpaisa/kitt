@@ -13,7 +13,8 @@ use std::{
 
 const RATE: usize = 16000;
 const FRAME: usize = 480;
-const LIMIT: usize = 20 * RATE;
+// Acotar el trabajo de la última predicción al soltar el atajo.
+const LIMIT: usize = 12 * RATE;
 // Dos minutos de audio mono f32 (aprox. 7,7 MB), sin archivos temporales.
 const QUEUED_FRAMES: usize = 120 * RATE / FRAME;
 #[derive(Default)]
@@ -37,8 +38,11 @@ impl Segment {
             self.quiet += frame.len();
         }
     }
+    fn paused(&self) -> bool {
+        self.quiet >= RATE || (self.samples.len() >= 6 * RATE && self.quiet >= RATE / 2)
+    }
     fn finished(&self) -> bool {
-        self.quiet >= RATE || self.samples.len() >= LIMIT
+        self.paused() || self.samples.len() >= LIMIT
     }
     fn audible(&self) -> bool {
         self.voiced >= RATE / 8
@@ -101,11 +105,15 @@ fn main() -> Result<()> {
         elapsed += samples.len();
         segment.push(&samples, level(&samples) >= 0.008);
         // Saltar hipótesis atrasadas, sin descartar muestras ni cierres de frase.
-        frame = rx.try_recv().ok();
+        // Con EOF, ir directamente al resultado final sin repetir el mismo audio.
+        let next = rx.try_recv();
+        let eof = matches!(next, Err(mpsc::TryRecvError::Disconnected));
+        frame = next.ok();
         let close = segment.finished();
         // El corte por duración conserva alrededor de un segundo para el
         // siguiente bloque. No insertar esa cola antes de conocer el corte.
-        let partial = frame.is_none()
+        let partial = !eof
+            && frame.is_none()
             && segment.samples.len() >= segment.last + 4800
             && (!hypothesis.automatic || segment.samples.len() < LIMIT - 2 * RATE);
         if segment.audible() && (close || partial) {
@@ -116,7 +124,7 @@ fn main() -> Result<()> {
                 &segment.samples,
                 elapsed - segment.samples.len(),
                 close,
-                close && segment.quiet < RATE,
+                close && !segment.paused() && !eof,
             )? {
                 segment.samples.drain(..cut);
                 segment.voiced = segment.samples.len().saturating_sub(segment.quiet);
@@ -227,6 +235,18 @@ mod tests {
         }
         assert_eq!(s.samples.len(), RATE / 2);
         assert!(!s.audible());
+    }
+    #[test]
+    fn long_speech_ends_on_a_short_pause() {
+        let mut s = Segment::default();
+        for _ in 0..200 {
+            s.push(&[0.1; FRAME], true);
+        }
+        assert!(!s.finished());
+        for _ in 0..17 {
+            s.push(&[0.; FRAME], false);
+        }
+        assert!(s.finished() && s.paused());
     }
     #[test]
     fn pause_closes_speech() {
