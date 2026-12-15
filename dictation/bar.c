@@ -8,9 +8,9 @@
 
 static GtkWidget *window, *label, *wave, *action, *status;
 static GSubprocess *mic, *engine;
-static GString *pending;
+static GString *pending, *written;
 static gboolean stopping, finished, insert_on_finish, copied;
-static gboolean automatic, destination, delivered;
+static gboolean automatic, destination, delivered, review;
 static double levels[13];
 static char *directory;
 static int audio_fd = -1;
@@ -58,11 +58,14 @@ static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   return FALSE;
 }
 static void preview(const char *partial) {
+  const char *history = review ? "" : written->str;
+  g_autofree char *confirmed = g_strconcat(
+      history, *history && pending->len ? " " : "", pending->str, NULL);
   g_autofree char *markup = g_markup_printf_escaped(
-      "%s%s<span foreground='#a5adbc'>%s</span>", pending->str,
-      pending->len && *partial ? " " : "", partial);
+      "%s%s<span foreground='#a5adbc'>%s</span>", confirmed,
+      *confirmed && *partial ? " " : "", partial);
   gtk_label_set_markup(GTK_LABEL(label), markup);
-  gtk_widget_set_tooltip_text(label, pending->len ? pending->str : NULL);
+  gtk_widget_set_tooltip_text(label, *confirmed ? confirmed : NULL);
 }
 static void copy_mode(void) {
   destination = automatic = insert_on_finish = FALSE;
@@ -77,11 +80,14 @@ static void deliver(void) {
         g_strconcat(delivered ? " " : "", pending->str, NULL);
     if (destination_insert(value)) {
       delivered = TRUE;
+      g_string_append(written, value);
       g_string_truncate(pending, 0);
       if (finished)
         gtk_main_quit();
     } else {
       copy_mode();
+      review = TRUE;
+      preview("");
       stop_capture();
       gtk_label_set_text(GTK_LABEL(status),
                          "Verifica el destino antes de copiar");
@@ -126,12 +132,26 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
   if (!strcmp(line, "ready")) {
     if (!stopping)
       start_mic();
+    else {
+      cancel();
+      return;
+    }
   } else if (g_str_has_prefix(line, "level ")) {
     memmove(levels, levels + 1, sizeof(levels) - sizeof(double));
     levels[12] = MIN(1., sqrt(g_ascii_strtod(line + 6, NULL) * 7));
     gtk_widget_queue_draw(wave);
   } else if (g_str_has_prefix(line, "partial ")) {
     preview(line + 8);
+  } else if (g_str_has_prefix(line, "review ")) {
+    review = TRUE;
+    copy_mode();
+    stop_capture();
+    if (pending->len)
+      g_string_append_c(pending, ' ');
+    g_string_append(pending, line + 7);
+    preview("");
+    gtk_label_set_text(GTK_LABEL(status),
+                       "Frase corregida · revisa lo ya escrito");
   } else if (g_str_has_prefix(line, "final ")) {
     if (line[6]) {
       if (pending->len)
@@ -145,7 +165,7 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     finished = TRUE;
     if (!stopping)
       fail("Micrófono desconectado");
-    else if (mic && (destination || !delivered))
+    else if (mic && !review && (destination || !delivered))
       gtk_label_set_text(GTK_LABEL(status),
                          pending->len ? "Listo" : "Sin voz detectada");
     memset(levels, 0, sizeof levels);
@@ -197,7 +217,8 @@ static gboolean start(gpointer unused) {
   g_subprocess_launcher_setenv(launcher, "OMP_NUM_THREADS", "6", FALSE);
   const char *language = g_getenv("KITT_DICTATION_LANGUAGE");
   engine = g_subprocess_launcher_spawn(launcher, NULL, exe, model,
-                                       language ? language : "es", NULL);
+                                       language ? language : "es",
+                                       automatic ? "--auto" : "--manual", NULL);
   if (!engine)
     fail("No se encontró el motor de dictado");
   else {
@@ -222,6 +243,7 @@ int main(int argc, char **argv) {
   g_autofree char *path = g_file_read_link("/proc/self/exe", NULL);
   directory = g_path_get_dirname(path);
   pending = g_string_new(NULL);
+  written = g_string_new(NULL);
   destination = destination_capture();
   automatic = destination && argc > 1 && !strcmp(argv[1], "--auto");
   window = gtk_window_new(GTK_WINDOW_TOPLEVEL);

@@ -1,6 +1,8 @@
 //! PCM S16LE mono 16 kHz por stdin. Una línea por evento en stdout.
+mod hypothesis;
 use anyhow::{Context, Result};
 use cohere_transcribe_rs::model::{Model, TranscribeOptions};
+use hypothesis::Hypothesis;
 use std::{
     io::{self, Read},
     path::Path,
@@ -73,6 +75,8 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let dir = args.next().context("Falta el directorio de Cohere Nano")?;
     let lang = args.next().unwrap_or_else(|| "es".into());
+    let mut hypothesis = Hypothesis::default();
+    hypothesis.automatic = args.next().as_deref() == Some("--auto");
     let start = Instant::now();
     let model = Model::load(Path::new(&dir))?;
     eprintln!("Modelo cargado en {:?}", start.elapsed());
@@ -89,6 +93,7 @@ fn main() -> Result<()> {
         let partial = frame.is_none() && segment.samples.len() >= segment.last + 4800;
         if segment.audible() && (close || partial) {
             if let Some(cut) = transcribe(
+                &mut hypothesis,
                 &model,
                 &lang,
                 &segment.samples,
@@ -114,13 +119,21 @@ fn main() -> Result<()> {
     }
     reader.join().expect("captura")?;
     if segment.audible() {
-        transcribe(&model, &lang, &segment.samples, true, false)?;
+        transcribe(
+            &mut hypothesis,
+            &model,
+            &lang,
+            &segment.samples,
+            true,
+            false,
+        )?;
     }
     println!("done");
     Ok(())
 }
 
 fn transcribe(
+    hypothesis: &mut Hypothesis,
     model: &Model,
     language: &str,
     samples: &[f32],
@@ -143,20 +156,27 @@ fn transcribe(
                     .map(|w| w.text.as_str())
                     .collect::<Vec<_>>()
                     .join(" ");
-                println!(
-                    "final {}",
-                    prefix.split_whitespace().collect::<Vec<_>>().join(" ")
-                );
+                emit(hypothesis, &prefix, true);
                 return Ok(Some(cut));
             }
         }
     }
-    let kind = if final_result { "final" } else { "partial" };
-    println!(
-        "{kind} {}",
-        result.text.split_whitespace().collect::<Vec<_>>().join(" ")
-    );
+    emit(hypothesis, &result.text, final_result);
     Ok(None)
+}
+
+fn emit(hypothesis: &mut Hypothesis, text: &str, end: bool) {
+    let update = hypothesis.update(text, end);
+    if update.review {
+        println!("review {}", update.preview);
+        return;
+    }
+    if end || !update.confirmed.is_empty() {
+        println!("final {}", update.confirmed);
+    }
+    if !end {
+        println!("partial {}", update.preview);
+    }
 }
 
 #[cfg(test)]
