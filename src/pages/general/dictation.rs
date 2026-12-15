@@ -15,6 +15,10 @@ destinations! {
         Language => ("app.spoken", None, "app.detect"),
         Automatic => ("app.autoDictate", Some("app.autoDictateDetail"), "app.dictate"),
     }
+    "app.transcript" => {
+        Fillers => ("app.removeFillers", Some("app.removeFillersDetail"), "app.fillerKeywords"),
+        Timestamps => ("app.wordTimes", Some("app.wordTimesDetail"), "app.subtitleKeywords"),
+    }
     "app.nav.indicator" => {
         Monitor => ("app.monitor", None, "app.activeMonitor"),
         Position => ("app.position", None, "app.dictate"),
@@ -264,6 +268,36 @@ impl Controls {
             ],
             cx,
         );
+        let fillers = switch(
+            "dictation-fillers",
+            "",
+            s.dictation_clean,
+            true,
+            cx.listener(|_, _, _, cx| {
+                app::save(cx, |s| s.dictation_clean = !s.dictation_clean);
+                cx.notify();
+            }),
+            cx,
+        );
+        let timestamps = switch(
+            "dictation-timestamps",
+            "",
+            s.dictation_timestamps,
+            true,
+            cx.listener(|_, _, _, cx| {
+                app::save(cx, |s| s.dictation_timestamps = !s.dictation_timestamps);
+                cx.notify();
+            }),
+            cx,
+        );
+        let transcript = form.section(
+            "app.transcript",
+            vec![
+                row(&ITEMS[Fillers as usize], fillers, cx),
+                row(&ITEMS[Timestamps as usize], timestamps, cx),
+            ],
+            cx,
+        );
         let mut monitors = vec![t("app.activeMonitor").into()];
         monitors.extend(
             self.screens
@@ -329,7 +363,7 @@ impl Controls {
             ],
             cx,
         );
-        form.content([shortcuts, input, indicator])
+        form.content([shortcuts, input, transcript, indicator])
     }
 }
 impl GeneralPage {

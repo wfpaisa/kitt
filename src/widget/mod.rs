@@ -21,6 +21,9 @@ const TOP: f32 = 40.;
 const PROGRESS: f32 = 66.;
 const FOOTER: f32 = 52.;
 const HEIGHT: f32 = 2. * (PADDING + BORDER) + TOP + PROGRESS + FOOTER + 2. * GAP;
+// Bloque de opciones del widget de dictado: tres filas con su margen vertical.
+const OPTION: f32 = 46.;
+const OPTIONS: f32 = 3. * OPTION + 8.;
 
 #[derive(Default)]
 struct Visibility {
@@ -130,7 +133,14 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         title.clone(),
         if dictation { "kitt-dictation" } else { "kitt" },
     ));
-    let size = size(scaled(WIDTH), scaled(HEIGHT));
+    let size = size(
+        scaled(WIDTH),
+        scaled(if dictation {
+            HEIGHT + OPTIONS + GAP
+        } else {
+            HEIGHT
+        }),
+    );
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
         window_min_size: Some(size),

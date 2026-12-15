@@ -112,3 +112,15 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Mostrar una animación de carga en la barra visible y mantener el aviso amarillo de bandeja hasta recibir audio y completar la carga.
 - [x] Evitar que una revisión de palabras detenga la captura o abra la barra oculta. Mantener la comprobación del campo y recuperar el dictado desde el widget si se pierde el destino.
 - [ ] Probar con CPU y CUDA al hablar desde el comienzo, al detener durante la carga y al dictar más de 40 segundos seguidos. Verificar los límites de bloque y el cambio de foco en el editor.
+
+### Formato del último dictado
+
+- [x] Guardar Verbatim o Clean y la opción de marcas por palabra para la próxima sesión de CPU o CUDA.
+- [x] Conservar los tiempos desde el inicio de la captura y ofrecer copia de texto o SRT en el widget.
+- [ ] Probar ambos motores con pausas y más de 20 segundos de voz. Confirmar que al terminar un nuevo dictado sin marcas desaparece SRT y sigue disponible Texto.
+
+### Opciones del widget con nombres claros
+
+- [x] Mostrar las tres opciones como filas con título, explicación e interruptor: Escribir mientras hablas, Quitar muletillas y Tiempos para subtítulos. Repetir las dos últimas en Ajustes → Dictado → Transcripción.
+- [x] Reintentar la ubicación del widget durante unos 2,4 s para que la primera apertura tras un rato sin uso quede bajo el ícono.
+- [ ] Comprobar en GNOME la primera apertura tras varios minutos sin uso y el texto de las filas en los cinco idiomas.
