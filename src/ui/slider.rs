@@ -75,7 +75,8 @@ impl Render for Slider {
         let weak = cx.weak_entity();
         div()
             .flex()
-            .flex_col()
+            .items_center()
+            .gap(u(8.))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, _, cx| {
                 let value = match e.keystroke.key.as_str() {
@@ -90,23 +91,16 @@ impl Render for Slider {
                 s.set(value, cx);
                 cx.stop_propagation()
             }))
+            .when(!self.label.is_empty(), |d| {
+                d.child(
+                    selectable("slider-label", i18n::t(self.label), cx)
+                        .heading(FONT_SM, 18., cx)
+                        .text_color(t.text_dim),
+                )
+            })
             .child(
                 div()
-                    .flex()
-                    .justify_between()
-                    .heading(FONT_SM, 18., cx)
-                    .text_color(t.text_dim)
-                    .child(div().when(!self.label.is_empty(), |d| {
-                        d.child(selectable("slider-label", i18n::t(self.label), cx))
-                    }))
-                    .child(
-                        selectable("slider-value", (self.format)(self.value), cx)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.accent_ink),
-                    ),
-            )
-            .child(
-                div()
+                    .flex_1()
                     .h(u(32.))
                     .px(u(10.))
                     .flex()
@@ -167,6 +161,19 @@ impl Render for Slider {
                                         ])
                                     }),
                             ),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .min_w(u(48.))
+                    .flex_shrink_0()
+                    .justify_end()
+                    .heading(FONT_SM, 18., cx)
+                    .child(
+                        selectable("slider-value", (self.format)(self.value), cx)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(t.accent_ink),
                     ),
             )
             // Puede soltarse antes de que se dibuje el primer cuadro del arrastre.

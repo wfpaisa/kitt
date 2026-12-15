@@ -1,6 +1,6 @@
 use super::{
     Anchor, Item, Page,
-    form::{Form, bar, playback, row},
+    form::{Form, bar, playback_icons, row, tool},
     index::destinations,
 };
 use crate::{
@@ -8,7 +8,7 @@ use crate::{
     i18n::t,
     kitt::{settings::Shared, voices::VoiceAction},
     theme::*,
-    ui::{button::Button, segmented::segmented},
+    ui::{Icon, accordion::chevron, button::Button, segmented::segmented_with_tips},
 };
 use crate::{
     kitt::settings::{PLAYBACK_RATES, Settings},
@@ -22,14 +22,14 @@ use gpui::{prelude::*, *};
 destinations! {
     Phonon, PhononAnchor,
     "app.playback" => {
-        Rate => ("app.rate", None, "app.auto"),
-    }
-    "app.synthesis" => {
-        Speed => ("app.speed", None, "app.speed"),
+        Rate => ("app.rate", Some("app.rateHelp"), "app.auto"),
+        Speed => ("app.speed", Some("app.speedHelp"), "app.speed"),
         Variation => ("app.variation", None, "app.variation"),
-        Quant => ("app.quant", None, "app.quality"),
+        Test => ("app.tryVoice", None, "app.reset"),
+    }
+    "app.advanced" => {
+        Quant => ("app.quant", None, "app.quantWords"),
         Threads => ("app.threads", Some("app.restart"), "app.auto"),
-        Test => ("app.try", None, "app.reset"),
     }
 }
 
@@ -75,11 +75,16 @@ fn slider(speed: bool, cx: &mut Context<Slider>) -> Slider {
 }
 pub struct PhononPage {
     form: Form,
+    advanced: bool,
     rate: Entity<Select>,
     sliders: [Entity<Slider>; 2],
 }
 impl PhononPage {
     pub fn reveal(&mut self, anchor: PhononAnchor, w: &mut Window, cx: &mut Context<Self>) {
+        if matches!(anchor, PhononAnchor::Quant | PhononAnchor::Threads) {
+            self.advanced = true;
+            cx.notify();
+        }
         self.form
             .targets
             .reveal(Anchor::Phonon(anchor), w, cx, |p| &mut p.form.targets)
@@ -116,6 +121,7 @@ impl PhononPage {
             entity
         });
         Self {
+            advanced: false,
             form: Form::new(ITEMS),
             rate,
             sliders,
@@ -126,8 +132,9 @@ impl Render for PhononPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use PhononAnchor::*;
         let s = cx.global::<Shared>().get();
-        let quant = segmented(
+        let quant = segmented_with_tips(
             "quant",
+            &["app.high", "app.lightweight"],
             &["app.quality", "app.light"],
             usize::from(s.quant == "q4k"),
             cx.processor(|_, i, _, cx| {
@@ -168,7 +175,8 @@ impl Render for PhononPage {
             .p(u(16.))
             .flex_wrap()
             .child(
-                Button::new("try", "app.try")
+                Button::new("try", "app.tryVoice")
+                    .icon(Icon::Play)
                     .primary()
                     .on_click(|_, _, cx| {
                         app::action(
@@ -177,12 +185,12 @@ impl Render for PhononPage {
                         )
                     }),
             )
-            .child(playback(cx))
+            .child(playback_icons(cx))
+            .child(div().flex_1())
             .when(s.phonon_modified(), |d| {
                 d.child(
-                    Button::new("reset", "app.reset")
-                        .secondary()
-                        .on_click(cx.listener(|page, _, _, cx| {
+                    tool("reset", Icon::Reset, "app.reset", cx).on_click(cx.listener(
+                        |page, _, _, cx| {
                             if app::save(cx, Settings::reset_phonon) {
                                 page.rate.update(cx, |v, cx| {
                                     v.set_selected(index(&cx.global::<Shared>().get()), cx)
@@ -195,31 +203,59 @@ impl Render for PhononPage {
                                 }
                             }
                             cx.notify();
-                        })),
+                        },
+                    )),
                 )
             });
-        let field = |i: usize| div().w(u(240.)).child(self.sliders[i].clone());
+        let field = |i: usize| div().w(u(301.)).child(self.sliders[i].clone());
+        let advanced = div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(u(8.))
+            .child(
+                bar()
+                    .id("advanced")
+                    .justify_between()
+                    .cursor_pointer()
+                    .heading(FONT_LG, 24., cx)
+                    .child(t("app.advanced"))
+                    .child(chevron(
+                        "advanced-arrow",
+                        self.advanced,
+                        18.,
+                        cx.theme().tokens.text_dim,
+                    ))
+                    .on_click(cx.listener(|page, _, _, cx| {
+                        page.advanced = !page.advanced;
+                        cx.notify();
+                    })),
+            )
+            .when(self.advanced, |d| {
+                d.child(self.form.rows(
+                    vec![
+                        row(&ITEMS[Quant as usize], quant, cx),
+                        row(&ITEMS[Threads as usize], count, cx),
+                    ],
+                    cx,
+                ))
+            });
         self.form.content([
             self.form.section(
                 "app.playback",
-                vec![row(
-                    &ITEMS[Rate as usize],
-                    div().w(u(200.)).child(self.rate.clone()),
-                    cx,
-                )],
-                cx,
-            ),
-            self.form.section(
-                "app.synthesis",
                 vec![
+                    row(
+                        &ITEMS[Rate as usize],
+                        div().w(u(200.)).child(self.rate.clone()),
+                        cx,
+                    ),
                     row(&ITEMS[Speed as usize], field(0), cx),
                     row(&ITEMS[Variation as usize], field(1), cx),
-                    row(&ITEMS[Quant as usize], quant, cx),
-                    row(&ITEMS[Threads as usize], count, cx),
                     (Anchor::Phonon(Test), test),
                 ],
                 cx,
             ),
+            advanced,
         ])
     }
 }

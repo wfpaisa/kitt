@@ -41,6 +41,8 @@ pub struct Reading {
     pub current: usize,
     pub progress: u16,
     pub elapsed_tenths: u64,
+    pub source_ms: u64,
+    pub generation: u64,
 }
 #[derive(Default)]
 struct Reader {
@@ -86,6 +88,8 @@ impl Reader {
     fn snapshot(&mut self, player: &Player) -> Reading {
         if let Some(queued) = player.queued(self.generation) {
             let heard = self.pushed.saturating_sub(queued);
+            self.view.generation = self.generation;
+            self.view.source_ms = heard as u64 * 1000 / u64::from(player.rate());
             if let Some(&(index, start, end)) = self
                 .spans
                 .iter()
@@ -1879,6 +1883,24 @@ mod reader_tests {
                 / text.chars().count() as f32;
             assert_eq!(phrase_at(text, &ranges, middle), i);
         }
+    }
+    #[test]
+    fn posicion_del_historial_excluye_la_cola_y_se_conserva_en_pausa() {
+        let player = Player::for_test();
+        let generation = player.begin(Instant::now());
+        let mut reader = Reader {
+            generation,
+            pushed: player.rate() as usize,
+            ..Default::default()
+        };
+        player.push(generation, &vec![0.; player.rate() as usize / 4]);
+        let view = reader.snapshot(&player);
+        assert_eq!(view.generation, generation);
+        assert_eq!(view.source_ms, 750);
+        player.pause();
+        assert_eq!(reader.snapshot(&player).source_ms, 750);
+        player.resume();
+        assert_eq!(reader.snapshot(&player).source_ms, 750);
     }
     #[test]
     fn avance_monotono_aunque_crezca_la_frase_generada() {

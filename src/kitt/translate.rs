@@ -203,7 +203,7 @@ impl Translator {
                 .all(|(s, t)| self.cache().cached_model(s, t).is_some())
         })
     }
-    pub fn inventory(&self) -> Result<(String, u64)> {
+    pub fn inventory(&self) -> Result<(Vec<String>, u64)> {
         let pairs = self.cache().list_cached().map_err(anyhow::Error::msg)?;
         let complete: Vec<_> = pairs
             .iter()
@@ -214,11 +214,7 @@ impl Translator {
             })
             .collect();
         Ok((
-            complete
-                .iter()
-                .map(|p| p.name.as_str())
-                .collect::<Vec<_>>()
-                .join(", "),
+            complete.iter().map(|p| p.name.to_string()).collect(),
             complete.iter().map(|p| p.bytes).sum(),
         ))
     }

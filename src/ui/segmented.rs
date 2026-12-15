@@ -25,6 +25,16 @@ pub fn segmented(
     choose: impl Fn(usize, &mut Window, &mut App) + 'static,
     cx: &App,
 ) -> Div {
+    segmented_with_tips(id, labels, &[], selected, choose, cx)
+}
+pub fn segmented_with_tips(
+    id: &'static str,
+    labels: &[&'static str],
+    tips: &[&'static str],
+    selected: usize,
+    choose: impl Fn(usize, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Div {
     let theme = cx.theme();
     let t = theme.tokens;
     // Riel hundido y opción activa en relieve, como `.tab-list` de la referencia.
@@ -43,6 +53,9 @@ pub fn segmented(
         let choose = choose.clone();
         div()
             .id(label)
+            .when_some(tips.get(i).copied(), |d, key| {
+                d.tooltip(move |_, cx| cx.new(|_| super::tooltip::Tooltip(key)).into())
+            })
             .flex()
             .items_center()
             .justify_center()

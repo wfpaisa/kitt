@@ -14,29 +14,44 @@ impl Form {
         Self { scroll, targets }
     }
     pub fn section(&self, title: &'static str, rows: Vec<(Anchor, Div)>, cx: &App) -> Div {
-        let tokens = cx.theme().tokens;
+        self.section_with_action(title, rows, None, cx)
+    }
+    pub fn section_with_action(
+        &self,
+        title: &'static str,
+        rows: Vec<(Anchor, Div)>,
+        action: Option<Div>,
+        cx: &App,
+    ) -> Div {
+        let heading = selectable(title, t(title), cx).heading(FONT_LG, 24., cx);
+
         div()
             .flex()
             .flex_col()
             .flex_none()
             .gap(u(8.))
-            .child(selectable(title, t(title), cx).heading(FONT_LG, 24., cx))
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .rounded(u(RADIUS_LG))
-                    .bg(tokens.surface)
-                    .border_1()
-                    .border_color(tokens.border)
-                    .children(rows.into_iter().enumerate().map(|(i, (anchor, d))| {
-                        self.targets.mark(
-                            anchor,
-                            d.when(i > 0, |d| d.border_t_1().border_color(tokens.border)),
-                            cx,
-                        )
-                    })),
-            )
+            .map(|d| match action {
+                Some(action) => d.child(bar().justify_between().child(heading).child(action)),
+                None => d.child(heading),
+            })
+            .child(self.rows(rows, cx))
+    }
+    pub fn rows(&self, rows: Vec<(Anchor, Div)>, cx: &App) -> Div {
+        let tokens = cx.theme().tokens;
+        div()
+            .flex()
+            .flex_col()
+            .rounded(u(RADIUS_LG))
+            .bg(tokens.surface)
+            .border_1()
+            .border_color(tokens.border)
+            .children(rows.into_iter().enumerate().map(|(i, (anchor, d))| {
+                self.targets.mark(
+                    anchor,
+                    d.when(i > 0, |d| d.border_t_1().border_color(tokens.border)),
+                    cx,
+                )
+            }))
     }
     pub fn content(&self, sections: impl IntoIterator<Item = Div>) -> Div {
         div().flex_1().min_h_0().relative().child(
@@ -101,37 +116,67 @@ pub fn row(item: &Item, control: impl IntoElement, cx: &App) -> (Anchor, Div) {
 use crate::{
     app,
     kitt::voices::VoiceAction,
-    ui::{button::Button, dialog::dialog},
+    ui::{Icon, button::Button, dialog::dialog},
 };
+/// El texto conserva su propio desplazamiento, incluso en los extremos.
+pub fn text_preview(id: &str, text: String, cx: &App) -> Stateful<Div> {
+    let tokens = cx.theme().tokens;
+    div()
+        .id(format!("preview-{id}"))
+        .flex_none()
+        .min_w_0()
+        .rounded(u(RADIUS_MD))
+        .border_1()
+        .border_color(tokens.border_strong)
+        .bg(tokens.field)
+        .body(12.5, 18., cx)
+        // El hijo desplaza el texto primero. Solo detenemos la rueda para
+        // que el arrastre siga llegando a la raíz de selección.
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+        .child(
+            div()
+                .id("preview-scroll")
+                .max_h(u(158.))
+                .overflow_y_scroll()
+                .child(div().px(u(12.)).py(u(10.)).child(selectable(
+                    format!("text-{id}"),
+                    text,
+                    cx,
+                ))),
+        )
+}
+
 pub fn bar() -> Div {
     div().flex().items_center().gap(u(8.)).min_h(u(FIELD))
 }
-pub fn playback(cx: &App) -> Div {
+pub fn playback_icons(cx: &App) -> Div {
     let status = app::status(cx);
-    let button = |id, key, action: VoiceAction| {
-        let b = Button::new(id, key)
-            .secondary()
-            .on_click(move |_, _, cx| app::action(cx, action.clone()));
-        if status == 0 { b.disabled() } else { b }
-    };
     bar()
-        .when(status == 1, |d| {
-            d.child(
-                div()
-                    .text_color(cx.theme().tokens.ok)
-                    .child(t("app.playing")),
+        .gap(u(2.))
+        .when(status == 0, |d| d.opacity(0.4))
+        .child(
+            tool(
+                "pause",
+                if status == 2 { Icon::Play } else { Icon::Pause },
+                if status == 2 {
+                    "app.resume"
+                } else {
+                    "app.pauseNow"
+                },
+                cx,
             )
-        })
-        .child(button(
-            "pause",
-            if status == 2 {
-                "app.resume"
-            } else {
-                "app.pauseNow"
-            },
-            VoiceAction::Pausa,
-        ))
-        .child(button("stop", "app.stop", VoiceAction::Parar))
+            .when(status != 0, |d| {
+                d.on_click(|_, _, cx| app::action(cx, VoiceAction::Pausa))
+            })
+            .when(status == 0, |d| d.cursor_default()),
+        )
+        .child(
+            tool("stop", Icon::Stop, "app.stop", cx)
+                .when(status != 0, |d| {
+                    d.on_click(|_, _, cx| app::action(cx, VoiceAction::Parar))
+                })
+                .when(status == 0, |d| d.cursor_default()),
+        )
 }
 
 pub fn confirm(

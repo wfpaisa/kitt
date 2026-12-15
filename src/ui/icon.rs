@@ -65,6 +65,8 @@ icons! {
     Paint => "paint-board",
     Blur => "blur",
     Rocket => "rocket-01",
+    Heart => "favourite",
+    HeartFilled => "favourite-solid",
     Star => "star",
     StarFilled => "star-solid",
     Notification => "notification-03",

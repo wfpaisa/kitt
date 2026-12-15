@@ -40,7 +40,7 @@ impl Visibility {
     }
 }
 
-struct Popup {
+pub(crate) struct Popup {
     visibility: Visibility,
     handle: Option<WindowHandle<Card>>,
     generation: u64,
@@ -48,6 +48,12 @@ struct Popup {
     tray: Sender<Action>,
 }
 impl Global for Popup {}
+pub(crate) fn source_ms(generation: u64, cx: &App) -> u64 {
+    cx.try_global::<Popup>()
+        .map(|p| &p.view.reading)
+        .filter(|r| r.generation == generation)
+        .map_or(0, |r| r.source_ms)
+}
 
 pub fn init(tray: Sender<Action>, cx: &mut App) {
     cx.set_global(Popup {

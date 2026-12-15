@@ -1,6 +1,6 @@
 use super::{
     Anchor, Item, Page,
-    form::{Form, bar, playback, row},
+    form::{Form, bar, playback_icons, row, text_preview, tool},
     index::destinations,
 };
 use crate::{
@@ -17,6 +17,7 @@ use crate::{
     },
     ui::{
         Icon,
+        accordion::chevron,
         input::InputChanged,
         select::{Select, Selected},
         text::selectable,
@@ -28,14 +29,15 @@ use gpui::{prelude::*, *};
 
 destinations! {
     Reading, ReadingAnchor,
-    "app.normalizer" => {
-        Engine => ("app.engine", Some("app.engineInfo"), "app.ptts"),
-        Copy => ("app.copySelection", Some("app.copyInfo"), "app.copy"),
-    }
     "app.translation" => {
         Translate => ("app.translate", Some("app.translateInfo"), "app.translation"),
         Target => ("app.target", None, "app.translation"),
         Inventory => ("app.languages", None, "app.download"),
+    }
+    "app.normalizer" => {
+        Engine => ("app.engine", Some("app.engineInfo"), "app.ptts"),
+        Rules => ("app.rules", None, "app.resetRules"),
+        Copy => ("app.copySelection", Some("app.copyInfo"), "app.copy"),
     }
     "app.rules" => {
         Markdown => ("app.markdown", Some("app.markdownEx"), "app.rules"),
@@ -52,28 +54,48 @@ destinations! {
         Atajos => ("app.atajos", Some("app.atajosEx"), "app.rules"),
         Numeros => ("app.numeros", Some("app.numerosEx"), "app.rules"),
     }
-    "app.try" => {
+    "app.testReading" => {
         Test => ("app.readNow", None, "app.testText"),
     }
 }
 
-const KEYS: &[&str] = &[
-    "markdown",
-    "emojis",
-    "correos",
-    "urls",
-    "abreviaturas",
-    "horas",
-    "fechas",
-    "monedas",
-    "unidades",
-    "ordinales",
-    "siglas",
-    "atajos",
-    "numeros",
+use ReadingAnchor::*;
+type RuleGroup = (&'static str, &'static [(ReadingAnchor, &'static str)]);
+const GROUPS: &[RuleGroup] = &[
+    (
+        "app.ruleFormat",
+        &[
+            (Markdown, "markdown"),
+            (Emojis, "emojis"),
+            (Correos, "correos"),
+            (Urls, "urls"),
+        ],
+    ),
+    (
+        "app.ruleNumbers",
+        &[
+            (Numeros, "numeros"),
+            (Horas, "horas"),
+            (Fechas, "fechas"),
+            (Monedas, "monedas"),
+            (Unidades, "unidades"),
+            (Ordinales, "ordinales"),
+        ],
+    ),
+    (
+        "app.ruleLanguage",
+        &[
+            (Abreviaturas, "abreviaturas"),
+            (Siglas, "siglas"),
+            (Atajos, "atajos"),
+        ],
+    ),
 ];
+
 pub struct ReadingPage {
     form: Form,
+    rules_open: bool,
+    inventory_open: bool,
     detail: Option<ReadingAnchor>,
     target: Entity<Select>,
     text: Entity<TextArea>,
@@ -87,6 +109,27 @@ fn selected(cx: &App) -> usize {
 }
 impl ReadingPage {
     pub fn reveal(&mut self, anchor: ReadingAnchor, w: &mut Window, cx: &mut Context<Self>) {
+        let s = cx.global::<Shared>().get();
+        let anchor = match anchor {
+            Target if !s.translate => Translate,
+            Inventory => {
+                self.inventory_open = true;
+                Inventory
+            }
+            a if a == Rules
+                || GROUPS
+                    .iter()
+                    .any(|(_, rules)| rules.iter().any(|(r, _)| *r == a)) =>
+            {
+                if s.normalizer == Normalizer::Plane {
+                    self.rules_open = true;
+                    a
+                } else {
+                    Engine
+                }
+            }
+            _ => anchor,
+        };
         self.form
             .targets
             .reveal(Anchor::Reading(anchor), w, cx, |p| &mut p.form.targets)
@@ -111,6 +154,8 @@ impl ReadingPage {
         })
         .detach();
         Self {
+            rules_open: false,
+            inventory_open: false,
             detail: None,
             form: Form::new(ITEMS),
             target,
@@ -126,7 +171,6 @@ fn clear(cx: &App) {
 }
 impl Render for ReadingPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        use ReadingAnchor::*;
         let shared = cx.global::<Shared>();
         let s = shared.get();
         let modes = [Normalizer::Plane, Normalizer::Ptts, Normalizer::Ninguno];
@@ -178,29 +222,6 @@ impl Render for ReadingPage {
                 }),
             )
         };
-        let enabled = s.normalizer == Normalizer::Plane;
-        let rules = KEYS
-            .iter()
-            .enumerate()
-            .map(|(i, &key)| {
-                let control = switch(
-                    key,
-                    "",
-                    s.normalize_rules.enabled(key),
-                    enabled,
-                    cx.listener(move |_, _, _, cx| {
-                        if enabled {
-                            app::save(cx, |s| s.normalize_rules.toggle(key));
-                            clear(cx);
-                            cx.notify();
-                        }
-                    }),
-                    cx,
-                );
-                let (a, d) = row(&ITEMS[Markdown as usize + i], control, cx);
-                (a, d.when(!enabled, |d| d.opacity(0.5)))
-            })
-            .collect();
         let translate = switch(
             "translate",
             "",
@@ -213,41 +234,192 @@ impl Render for ReadingPage {
             }),
             cx,
         );
-        let target = div().w(u(180.)).map(|d| {
-            if s.translate {
-                d.child(self.target.clone())
-            } else {
-                d.opacity(0.5).child(TARGETS[selected(cx)].1)
+        let mut translation = vec![with_help(Translate, translate, "app.translateHelp")];
+        if s.translate {
+            translation.push(row(
+                &ITEMS[Target as usize],
+                div().w(u(180.)).child(self.target.clone()),
+                cx,
+            ));
+        }
+        let tokens = cx.theme().tokens;
+        let mut inventory = div()
+            .px(u(16.))
+            .pb(u(12.))
+            .body(FONT_SM, 18., cx)
+            .text_color(tokens.text_dim);
+        let count = match shared.translator.inventory() {
+            Ok((pairs, bytes)) => {
+                if pairs.is_empty() {
+                    inventory = inventory.child(t("app.noLanguages"));
+                } else if self.inventory_open {
+                    inventory = inventory.child(format!(
+                        "{} · {:.1} MB",
+                        pairs
+                            .iter()
+                            .map(|pair| pair.replace('-', " → "))
+                            .collect::<Vec<_>>()
+                            .join(", "),
+                        bytes as f64 / 1e6
+                    ));
+                }
+                pairs.len().to_string()
             }
-        });
-        let status = match shared.translator.state() {
-            State::Downloading => t("app.download").to_owned(),
-            State::Error(e) => format!(
+            Err(e) => {
+                inventory = inventory.child(e.to_string());
+                "—".to_owned()
+            }
+        };
+        let state = match shared.translator.state() {
+            State::Downloading => Some(t("app.download").to_owned()),
+            State::Error(e) => Some(format!(
                 "{} · {}",
                 t("app.translateError"),
                 crate::kitt::i18n::error_text(s.language, &e)
-            ),
-            _ => match shared.translator.inventory() {
-                Ok((pairs, bytes)) if !pairs.is_empty() => format!(
-                    "{} · {pairs} · {:.1} MB",
-                    t("app.ready"),
-                    bytes as f64 / 1e6
-                ),
-                Ok(_) => t("app.noLanguages").to_owned(),
-                Err(e) => e.to_string(),
-            },
+            )),
+            _ => None,
         };
-        let input = self.text.read(cx).value();
-        let output = {
-            let preview = shared.preview.lock().unwrap_or_else(|e| e.into_inner());
-            (s.translate
-                && preview.input == input
-                && preview.target == s.translate_to
-                && !preview.output.is_empty())
-            .then(|| preview.output.clone())
+        let disclosure = |id: &'static str, anchor: ReadingAnchor, count: String, open: bool| {
+            bar()
+                .id(id)
+                .px(u(16.))
+                .py(u(8.))
+                .cursor_pointer()
+                .hover(move |d| d.bg(tokens.hover))
+                .child(
+                    div()
+                        .flex_1()
+                        .heading(FONT_BODY, 18., cx)
+                        .child(t(ITEMS[anchor as usize].label)),
+                )
+                .child(div().text_color(tokens.text_dim).child(count))
+                .child(chevron(id, open, 18., tokens.text_dim))
+                .on_click(cx.listener(move |p, _, _, cx| {
+                    if anchor == Inventory {
+                        p.inventory_open = !open;
+                    } else {
+                        p.rules_open = !open;
+                    }
+                    cx.notify();
+                }))
+        };
+        translation.push((
+            Anchor::Reading(Inventory),
+            div()
+                .child(disclosure(
+                    "reading-inventory",
+                    Inventory,
+                    count,
+                    self.inventory_open,
+                ))
+                .when_some(state, |d, msg| {
+                    d.child(
+                        div()
+                            .px(u(16.))
+                            .pb(u(12.))
+                            .body(FONT_SM, 18., cx)
+                            .child(msg),
+                    )
+                })
+                .when(self.inventory_open, |d| d.child(inventory)),
+        ));
+        let mut processing = vec![row(&ITEMS[Engine as usize], engine, cx)];
+        if s.normalizer == Normalizer::Plane {
+            let rules = GROUPS.iter().flat_map(|(_, group)| group.iter());
+            let total = rules.clone().count();
+            let enabled = rules
+                .filter(|(_, key)| s.normalize_rules.enabled(key))
+                .count();
+            let section = div()
+                .child(disclosure(
+                    "reading-rules",
+                    Rules,
+                    format!("{enabled} / {total}"),
+                    self.rules_open,
+                ))
+                .when(self.rules_open, |mut d| {
+                    for &(title, group) in GROUPS {
+                        d = d.child(
+                            div()
+                                .px(u(16.))
+                                .pt(u(12.))
+                                .pb(u(4.))
+                                .heading(FONT_SM, 18., cx)
+                                .text_color(tokens.text_dim)
+                                .child(t(title)),
+                        );
+                        for &(anchor, key) in group {
+                            let item = &ITEMS[anchor as usize];
+                            let toggle = switch(
+                                key,
+                                "",
+                                s.normalize_rules.enabled(key),
+                                true,
+                                cx.listener(move |_, _, _, cx| {
+                                    app::save(cx, |s| s.normalize_rules.toggle(key));
+                                    clear(cx);
+                                    cx.notify();
+                                }),
+                                cx,
+                            );
+                            let line = bar()
+                                .px(u(16.))
+                                .py(u(4.))
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_wrap()
+                                        .items_center()
+                                        .gap_x(u(16.))
+                                        .child(div().min_w(u(180.)).child(t(item.label)))
+                                        .when_some(item.detail, |d, key| {
+                                            d.child(
+                                                div()
+                                                    .body(FONT_SM, 18., cx)
+                                                    .text_color(tokens.text_dim)
+                                                    .child(t(key)),
+                                            )
+                                        }),
+                                )
+                                .child(toggle);
+                            d = d.child(self.form.targets.mark(item.anchor, line, cx));
+                        }
+                    }
+                    d.child(
+                        bar().justify_end().px(u(12.)).py(u(8.)).child(
+                            Button::new("reset-rules", "app.resetRules")
+                                .ghost()
+                                .icon(Icon::Reset)
+                                .on_click(cx.listener(|_, _, _, cx| {
+                                    app::save(cx, |s| s.normalize_rules = Default::default());
+                                    clear(cx);
+                                    cx.notify();
+                                })),
+                        ),
+                    )
+                });
+            processing.push((Anchor::Reading(Rules), section));
         }
-        .unwrap_or_else(|| normalize::configured(input, &s));
+        processing.push(with_help(Copy, copy, "app.copyHelp"));
+        let input = self.text.read(cx).value();
+        let has_text = !input.trim().is_empty();
+        let output = if !has_text {
+            String::new()
+        } else {
+            {
+                let preview = shared.preview.lock().unwrap_or_else(|e| e.into_inner());
+                (s.translate
+                    && preview.input == input
+                    && preview.target == s.translate_to
+                    && !preview.output.is_empty())
+                .then(|| preview.output.clone())
+            }
+            .unwrap_or_else(|| normalize::configured(input, &s))
+        };
         let read = Button::new("read", "app.readNow")
+            .icon(Icon::Play)
             .primary()
             .on_click(cx.listener(|p, _, _, cx| {
                 clear(cx);
@@ -264,39 +436,70 @@ impl Render for ReadingPage {
             .child(
                 bar()
                     .flex_wrap()
-                    .child(if input.trim().is_empty() {
-                        read.disabled()
-                    } else {
-                        read
-                    })
-                    .child(playback(cx)),
+                    .child(if !has_text { read.disabled() } else { read })
+                    .child(playback_icons(cx))
+                    .child(div().flex_1())
+                    .when(has_text, |d| {
+                        d.child(
+                            tool("clear-text", Icon::Delete, "app.clearText", cx).on_click(
+                                cx.listener(|p, _, _, cx| {
+                                    p.text.update(cx, |text, cx| text.set_value("", cx))
+                                }),
+                            ),
+                        )
+                    }),
             )
-            .child(selectable("output", output, cx));
+            .when(has_text, |d| {
+                let copy = output.clone();
+                d.child(
+                    bar()
+                        .border_t_1()
+                        .border_color(tokens.border)
+                        .pt(u(8.))
+                        .justify_between()
+                        .child(
+                            div()
+                                .heading(FONT_SM, 18., cx)
+                                .text_color(tokens.text_dim)
+                                .child(t("app.readingPreview")),
+                        )
+                        .child(
+                            tool("copy-output", Icon::Copy, "app.copyText", cx).on_click(
+                                move |_, _, cx| {
+                                    cx.write_to_clipboard(ClipboardItem::new_string(copy.clone()))
+                                },
+                            ),
+                        ),
+                )
+                .child(text_preview("output", output, cx))
+            });
         self.form.content([
-            self.form.section(
-                "app.normalizer",
-                vec![
-                    row(&ITEMS[Engine as usize], engine, cx),
-                    with_help(Copy, copy, "app.copyHelp"),
-                ],
-                cx,
-            ),
-            self.form.section(
-                "app.translation",
-                vec![
-                    with_help(Translate, translate, "app.translateHelp"),
-                    row(&ITEMS[Target as usize], target, cx),
-                    row(
-                        &ITEMS[Inventory as usize],
-                        div().max_w(u(320.)).child(status),
-                        cx,
-                    ),
-                ],
-                cx,
-            ),
-            self.form.section("app.rules", rules, cx),
+            self.form.section("app.translation", translation, cx),
+            self.form.section("app.normalizer", processing, cx),
             self.form
-                .section("app.try", vec![(Anchor::Reading(Test), test)], cx),
+                .section("app.testReading", vec![(Anchor::Reading(Test), test)], cx),
         ])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{GROUPS, ITEMS, normalize::Reglas};
+    use std::collections::HashSet;
+
+    #[test]
+    fn grouped_rules_match_settings() {
+        let mut keys = HashSet::new();
+        let mut anchors = HashSet::new();
+        let mut settings = Reglas::default();
+        for &(anchor, key) in GROUPS.iter().flat_map(|(_, rules)| rules.iter()) {
+            assert!(keys.insert(key));
+            assert!(anchors.insert(anchor));
+            assert_eq!(ITEMS[anchor as usize].label, format!("app.{key}"));
+            let before = settings.enabled(key);
+            settings.toggle(key);
+            assert_ne!(settings.enabled(key), before);
+        }
+        assert_eq!(keys.len(), 13);
     }
 }

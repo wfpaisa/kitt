@@ -99,11 +99,17 @@ pub fn selectable(
 }
 
 /// Manejadores que van en la raíz de la ventana: limpiar, arrastrar y copiar.
-pub fn selection_root(root: Div) -> Div {
+pub fn selection_root(root: Div, focus: FocusHandle) -> Div {
     // La captura corre antes que el clic del texto, que después crea la selección nueva.
     root.capture_any_mouse_down(|_, window, cx| {
         if cx.global_mut::<TextSelection>().active.take().is_some() {
             window.refresh();
+        }
+    })
+    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+        // Un editor enfocado capturaría Ctrl+C aunque se seleccione otro texto.
+        if cx.global::<TextSelection>().active.is_some() {
+            window.focus(&focus, cx);
         }
     })
     .on_mouse_move(|event: &MouseMoveEvent, window, cx| {

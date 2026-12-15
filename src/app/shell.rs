@@ -276,7 +276,7 @@ impl Render for Shell {
                 Page::Indicator => self.indicator.clone().into_any_element(),
             });
         let root = window::frame(window, self.sidebar(cx), main, cx);
-        text::selection_root(root.child(toast::stack(cx)))
+        text::selection_root(root.child(toast::stack(cx)), self.focus.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 let key = &event.keystroke;

@@ -176,7 +176,7 @@ impl Render for GeneralPage {
                 row(&ITEMS[Media as usize], media, cx),
                 row(
                     &ITEMS[Volume as usize],
-                    div().w(u(245.)).child(self.volume.clone()),
+                    div().w(u(301.)).child(self.volume.clone()),
                     cx,
                 ),
             ],
