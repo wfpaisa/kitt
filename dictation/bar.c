@@ -150,6 +150,8 @@ static void preview(const char *partial) {
 static void copy_mode(void) {
   destination = automatic = insert_on_finish = FALSE;
   primary = COPY;
+  if (review)
+    gtk_widget_show_all(window);
   gtk_widget_queue_draw(action);
   gtk_label_set_text(GTK_LABEL(mode), "·  Solo copiar");
   atk_object_set_name(gtk_widget_get_accessible(action),
@@ -169,8 +171,8 @@ static void deliver(void) {
       if (finished)
         gtk_main_quit();
     } else {
-      copy_mode();
       review = TRUE;
+      copy_mode();
       preview("");
       stop_capture();
       gtk_label_set_text(GTK_LABEL(status),
@@ -197,6 +199,8 @@ static void clicked(void) {
   gtk_label_set_text(GTK_LABEL(status), "Finalizando…");
 }
 static void fail(const char *message) {
+  automatic = FALSE;
+  gtk_widget_show_all(window);
   stop_capture();
   gtk_label_set_text(GTK_LABEL(status), message);
   preview("");
@@ -256,7 +260,7 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
                          pending->len ? "Listo" : "Sin voz detectada");
     preview("");
     gtk_widget_set_sensitive(action, pending->len > 0);
-    if (automatic && delivered && !pending->len)
+    if (automatic && !pending->len && stopping)
       gtk_main_quit();
     else if (insert_on_finish)
       deliver();
@@ -289,7 +293,8 @@ static gboolean start(gpointer unused) {
     return G_SOURCE_REMOVE;
   }
   int fds[2];
-  if (!gtk_widget_get_mapped(window) || pipe2(fds, O_CLOEXEC) < 0) {
+  if ((!automatic && !gtk_widget_get_mapped(window)) ||
+      pipe2(fds, O_CLOEXEC) < 0) {
     fail("No se pudo iniciar la captura");
     return G_SOURCE_REMOVE;
   }
@@ -353,7 +358,29 @@ int main(int argc, char **argv) {
   pending = g_string_new(NULL);
   written = g_string_new(NULL);
   destination = destination_capture();
-  automatic = destination && argc > 1 && !strcmp(argv[1], "--auto");
+  automatic = argc > 1 && !strcmp(argv[1], "--auto");
+  if (automatic && !destination) {
+    // Al hacer clic en la bandeja Shell puede tardar en devolver el foco.
+    g_usleep(120000);
+    destination = destination_capture();
+    if (!destination) {
+      g_autoptr(GDBusConnection) bus =
+          g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+      if (bus) {
+        g_autoptr(GVariant) result = g_dbus_connection_call_sync(
+            bus, "org.freedesktop.Notifications",
+            "/org/freedesktop/Notifications", "org.freedesktop.Notifications",
+            "Notify",
+            g_variant_new("(susssasa{sv}i)", "Kitt", 0u, "", "Dictado de Kitt",
+                          "Coloca el cursor en un campo de texto editable y "
+                          "vuelve a iniciar el dictado.",
+                          NULL, NULL, 4500),
+            NULL, G_DBUS_CALL_FLAGS_NONE, 1000, NULL, NULL);
+        (void)result;
+      }
+      return 1;
+    }
+  }
   window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   GtkWindow *win = GTK_WINDOW(window);
   gtk_window_set_title(win, "Dictado de Kitt");
@@ -469,7 +496,8 @@ int main(int argc, char **argv) {
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
   gtk_widget_set_no_show_all(
       timer, g_strcmp0(g_getenv("KITT_DICTATION_TIMER"), "0") == 0);
-  gtk_widget_show_all(window);
+  if (!automatic)
+    gtk_widget_show_all(window);
   g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP, control, NULL);
   g_idle_add(start, NULL);
   gtk_main();

@@ -1,7 +1,8 @@
-// Mantener referencias al campo y la ventana originales. No enviar teclas
-// globales ni volver a buscar otro campo si se pierde el destino.
+// Mantener referencias al campo y la ventana originales sin redirigir el
+// dictado.
 #include "destination.h"
 #include <atspi/atspi.h>
+#include <gio/gio.h>
 #include <string.h>
 
 static AtspiAccessible *field, *window;
@@ -19,17 +20,49 @@ static gboolean state(AtspiAccessible *node, AtspiStateType type) {
 }
 static gboolean editable(AtspiAccessible *node) {
   AtspiRole role = atspi_accessible_get_role(node, NULL);
-  return (role == ATSPI_ROLE_ENTRY || role == ATSPI_ROLE_TEXT) &&
+  return role != ATSPI_ROLE_PASSWORD_TEXT && role != ATSPI_ROLE_INVALID &&
+         !state(node, ATSPI_STATE_READ_ONLY) &&
          state(node, ATSPI_STATE_EDITABLE) && state(node, ATSPI_STATE_FOCUSED);
 }
+// Preguntar primero por el foco para no recorrer el documento de un navegador.
+static void focused_descendant(AtspiAccessible *root) {
+  AtspiCollection *collection = atspi_accessible_get_collection_iface(root);
+  if (!collection)
+    return;
+  AtspiStateSet *states = atspi_state_set_new(NULL);
+  atspi_state_set_add(states, ATSPI_STATE_FOCUSED);
+  atspi_state_set_add(states, ATSPI_STATE_EDITABLE);
+  AtspiMatchRule *rule = atspi_match_rule_new(
+      states, ATSPI_Collection_MATCH_ALL, NULL, ATSPI_Collection_MATCH_ALL,
+      NULL, ATSPI_Collection_MATCH_ALL, NULL, ATSPI_Collection_MATCH_ALL,
+      FALSE);
+  GArray *matches = atspi_collection_get_matches(
+      collection, rule, ATSPI_Collection_SORT_ORDER_CANONICAL, 1, TRUE, NULL);
+  if (matches) {
+    for (guint i = 0; i < matches->len; i++) {
+      AtspiAccessible *candidate = g_array_index(matches, AtspiAccessible *, i);
+      if (candidate && !field && editable(candidate))
+        field = g_object_ref(candidate);
+      if (candidate)
+        g_object_unref(candidate);
+    }
+    g_array_free(matches, TRUE);
+  }
+  g_object_unref(rule);
+  g_object_unref(states);
+  g_object_unref(collection);
+}
 static gboolean find_field(AtspiAccessible *node, int depth) {
-  if (depth > 24 || g_get_monotonic_time() > deadline)
+  if (depth > 64 || g_get_monotonic_time() > deadline)
     return FALSE;
   if (depth == 2 && !state(node, ATSPI_STATE_ACTIVE))
     return FALSE;
-  if (depth >= 2 && state(node, ATSPI_STATE_FOCUSED) && editable(node)) {
+  if (depth == 2)
+    focused_descendant(node);
+  if (!field && depth >= 2 && state(node, ATSPI_STATE_FOCUSED) &&
+      editable(node)) {
     field = g_object_ref(node);
-  } else {
+  } else if (!field) {
     int count = atspi_accessible_get_child_count(node, NULL);
     for (int i = 0; i < count && g_get_monotonic_time() < deadline; i++) {
       AtspiAccessible *child =
@@ -55,6 +88,12 @@ static gboolean position(gboolean capture) {
   int pos = atspi_text_get_caret_offset(text, NULL);
   int size = atspi_text_get_character_count(text, NULL);
   int selections = atspi_text_get_n_selections(text, NULL);
+  if (selections == 1) {
+    AtspiRange *selection = atspi_text_get_selection(text, 0, NULL);
+    if (selection && selection->start_offset == selection->end_offset)
+      selections = 0;
+    g_free(selection);
+  }
   g_object_unref(text);
   if (pos < 0 || size < pos || selections != 0)
     return FALSE;
@@ -65,29 +104,70 @@ static gboolean position(gboolean capture) {
   return pos == caret && size == length;
 }
 gboolean destination_capture(void) {
-  if (atspi_init() != 0)
+  g_clear_object(&field);
+  g_clear_object(&window);
+  if (atspi_init() < 0)
     return FALSE;
   atspi_set_timeout(150, 300);
   AtspiAccessible *desktop = atspi_get_desktop(0);
   if (!desktop)
     return FALSE;
-  deadline = g_get_monotonic_time() + 750000;
+  deadline = g_get_monotonic_time() + 1500000;
   find_field(desktop, 0);
   g_object_unref(desktop);
   return position(TRUE);
+}
+// Los campos web pueden publicar Text sin EditableText. Usar Shell Bridge
+// solo si sigue enfocado el mismo campo, sin selección ni teclas de control.
+static gboolean type_focused(const char *value) {
+  for (const char *p = value; *p; p = g_utf8_next_char(p))
+    if (g_unichar_iscntrl(g_utf8_get_char(p)))
+      return FALSE;
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+  if (!bus || !position(FALSE))
+    return FALSE;
+  g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
+      bus, "com.wfelipe.ShellBridge", "/com/wfelipe/ShellBridge",
+      "com.wfelipe.ShellBridge", "TypeText", g_variant_new("(s)", value),
+      G_VARIANT_TYPE_UNIT, G_DBUS_CALL_FLAGS_NO_AUTO_START, 1000, NULL, NULL);
+  if (!reply)
+    return FALSE;
+  int n = g_utf8_strlen(value, -1);
+  caret += n;
+  length += n;
+  for (int i = 0; i < 10; i++) {
+    g_usleep(12000);
+    if (position(FALSE))
+      return TRUE;
+  }
+  return FALSE;
 }
 gboolean destination_insert(const char *value) {
   if (!position(FALSE))
     return FALSE;
   AtspiEditableText *target = atspi_accessible_get_editable_text_iface(field);
   if (!target)
-    return FALSE;
+    return type_focused(value);
   gboolean sent = atspi_editable_text_insert_text(target, caret, value,
                                                   strlen(value), NULL);
   g_object_unref(target);
   if (!sent)
     return FALSE;
   int n = g_utf8_strlen(value, -1);
+  // Algunos editores aceptan InsertText sin desplazar el punto de inserción.
+  AtspiText *text = atspi_accessible_get_text_iface(field);
+  if (!text)
+    return FALSE;
+  if (atspi_text_get_caret_offset(text, NULL) == caret &&
+      atspi_text_get_character_count(text, NULL) == length + n &&
+      state(window, ATSPI_STATE_ACTIVE) && editable(field)) {
+    g_autofree char *inserted =
+        atspi_text_get_text(text, caret, caret + n, NULL);
+    if (!g_strcmp0(inserted, value))
+      atspi_text_set_caret_offset(text, caret + n, NULL);
+  }
+  g_object_unref(text);
   caret += n;
   length += n;
   return position(FALSE);
