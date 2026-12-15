@@ -423,6 +423,11 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     }
     if (!stopping)
       peak = MAX(peak, g_ascii_strtod(line + 6, NULL));
+  } else if (g_str_has_prefix(line, "words ")) {
+    if (g_getenv("KITT_PORT_SIGNAL")) {
+      g_print("%s\n", line);
+      fflush(stdout);
+    }
   } else if (g_str_has_prefix(line, "partial ")) {
     preview(line + 8);
   } else if (g_str_has_prefix(line, "final ")) {

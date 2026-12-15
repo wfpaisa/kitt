@@ -8,6 +8,8 @@ use std::{
     process::{Child, ChildStdout, Command, Stdio},
 };
 
+type Word = (String, f64, f64);
+type Prediction = (String, Vec<Word>);
 struct Cuda {
     process: Child,
     output: BufReader<ChildStdout>,
@@ -39,11 +41,11 @@ impl Cuda {
         ensure!(line.trim() == "ready", "CUDA no pudo preparar el modelo");
         Ok(worker)
     }
-    fn predict(&mut self, samples: &[f32], split: bool) -> Result<(String, Option<usize>)> {
+    fn predict(&mut self, samples: &[f32], align: bool) -> Result<Prediction> {
         let pipe = self.process.stdin.as_mut().context("Sin entrada CUDA")?;
         let mut bytes = Vec::with_capacity(samples.len() * 4 + 5);
         bytes.extend_from_slice(&(samples.len() as u32).to_le_bytes());
-        bytes.push(split as u8);
+        bytes.push(align as u8);
         for sample in samples {
             bytes.extend_from_slice(&sample.to_le_bytes());
         }
@@ -79,14 +81,9 @@ impl Backend {
             cpu,
         })
     }
-    pub fn predict(
-        &mut self,
-        samples: &[f32],
-        language: &str,
-        split: bool,
-    ) -> Result<(String, Option<usize>)> {
+    pub fn predict(&mut self, samples: &[f32], language: &str, align: bool) -> Result<Prediction> {
         if let Some(gpu) = &mut self.gpu {
-            match gpu.predict(samples, split) {
+            match gpu.predict(samples, align) {
                 Ok(output) => return Ok(output),
                 Err(error) => {
                     eprintln!("Fallo CUDA: {error}. Reintentando en CPU");
@@ -97,7 +94,14 @@ impl Backend {
         }
         let options = TranscribeOptions {
             language,
-            word_timestamps: split,
+            word_timestamps: align,
+            transcript_mode: Some(
+                if std::env::var("KITT_DICTATION_MODE").as_deref() == Ok("clean") {
+                    "clean"
+                } else {
+                    "verbatim"
+                },
+            ),
             ..Default::default()
         };
         let result = self
@@ -105,19 +109,12 @@ impl Backend {
             .as_ref()
             .context("Sin motor")?
             .transcribe_detailed(samples, &options)?;
-        if split && let Some(words) = result.words {
-            for (i, pair) in words.windows(2).enumerate().rev() {
-                let cut = ((pair[0].end + pair[1].start) * super::RATE as f64 / 2.) as usize;
-                if cut >= super::RATE && cut + super::RATE <= samples.len() {
-                    let prefix = words[..=i]
-                        .iter()
-                        .map(|w| w.text.as_str())
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    return Ok((prefix, Some(cut)));
-                }
-            }
-        }
-        Ok((result.text, None))
+        let words = result
+            .words
+            .unwrap_or_default()
+            .into_iter()
+            .map(|w| (w.text, w.start, w.end))
+            .collect();
+        Ok((result.text, words))
     }
 }

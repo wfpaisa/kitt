@@ -93,7 +93,9 @@ fn main() -> Result<()> {
     println!("ready");
     let mut segment = Segment::default();
     let mut frame = rx.recv().ok();
+    let mut elapsed = 0usize;
     while let Some(samples) = frame {
+        elapsed += samples.len();
         segment.push(&samples, level(&samples) >= 0.008);
         // Saltar hipótesis atrasadas, sin descartar muestras ni cierres de frase.
         frame = rx.try_recv().ok();
@@ -109,6 +111,7 @@ fn main() -> Result<()> {
                 &mut model,
                 &lang,
                 &segment.samples,
+                elapsed - segment.samples.len(),
                 close,
                 close && segment.quiet < RATE,
             )? {
@@ -136,6 +139,7 @@ fn main() -> Result<()> {
             &mut model,
             &lang,
             &segment.samples,
+            elapsed - segment.samples.len(),
             true,
             false,
         )?;
@@ -149,10 +153,35 @@ fn transcribe(
     model: &mut Backend,
     language: &str,
     samples: &[f32],
+    offset: usize,
     final_result: bool,
     split: bool,
 ) -> Result<Option<usize>> {
-    let (text, cut) = model.predict(samples, language, split)?;
+    let timestamps = final_result && std::env::var("KITT_WORD_TIMESTAMPS").as_deref() == Ok("1");
+    let (mut text, mut words) = model.predict(samples, language, split || timestamps)?;
+    let mut cut = None;
+    if split {
+        for (i, pair) in words.windows(2).enumerate().rev() {
+            let boundary = ((pair[0].2 + pair[1].1) * RATE as f64 / 2.) as usize;
+            if boundary >= RATE && boundary <= samples.len().saturating_sub(RATE) {
+                words.truncate(i + 1);
+                text = words
+                    .iter()
+                    .map(|w| w.0.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                cut = Some(boundary);
+                break;
+            }
+        }
+    }
+    if timestamps {
+        for (_, start, end) in &mut words {
+            *start += offset as f64 / RATE as f64;
+            *end += offset as f64 / RATE as f64;
+        }
+        println!("words {}", serde_json::to_string(&words)?);
+    }
     emit(hypothesis, &text, final_result);
     Ok(cut)
 }

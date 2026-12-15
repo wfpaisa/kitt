@@ -29,38 +29,33 @@ model = AutoModelForSpeechSeq2Seq.from_pretrained(
 
 
 @torch.inference_mode()
-def transcribe(audio, split):
+def transcribe(audio, align):
     inputs = processor.apply_transcription_request(
-        audio, language=language, transcript_mode="verbatim"
+        audio, language=language, transcript_mode=os.getenv("KITT_DICTATION_MODE", "verbatim")
     ).to(model.device, dtype=model.dtype)
     chunks = inputs["audio_chunk_index"]
-    out = model.generate(**inputs, return_alignment_logits=True) if split else model.generate(**inputs)
+    out = model.generate(**inputs, return_alignment_logits=True) if align else model.generate(**inputs)
     text = processor.decode(
-        out.sequences if split else out, skip_special_tokens=True, audio_chunk_index=chunks
+        out.sequences if align else out, skip_special_tokens=True, audio_chunk_index=chunks
     )[0]
-    if split:
+    if align:
         aligned = processor.align_word_timestamps(
             [text], out.alignment_logits, inputs["attention_mask"],
             language=language, audio_chunk_index=chunks,
         )[0]["chunks"]
-        for i in range(len(aligned) - 1, 0, -1):
-            end = aligned[i - 1]["timestamp"][1]
-            start = aligned[i]["timestamp"][0]
-            if end is None or start is None:
-                continue
-            cut = int((end + start) * 8000)
-            if 16000 <= cut <= len(audio) - 16000:
-                return [" ".join(w["text"] for w in aligned[:i]), cut]
-    return [text, None]
+        return [text, [[w["text"], start, end] for w in aligned
+                       for start, end in [w["timestamp"]]
+                       if start is not None and end is not None]]
+    return [text, []]
 
 
 transcribe(np.zeros(16000, dtype=np.float32), False)
 print("ready", flush=True)
 stream = sys.stdin.buffer
 while header := stream.read(5):
-    count, split = struct.unpack("<I?", header)
+    count, align = struct.unpack("<I?", header)
     samples = stream.read(count * 4)
     if len(samples) != count * 4:
         break
     audio = np.frombuffer(samples, dtype="<f4").copy()
-    print(json.dumps(transcribe(audio, split)), flush=True)
+    print(json.dumps(transcribe(audio, align)), flush=True)
