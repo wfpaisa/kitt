@@ -44,6 +44,13 @@ impl Session {
             ),
         );
         command.env("KITT_FONT", prefs.font);
+        for (name, enabled) in [
+            ("KITT_DICTATION_TOP", settings.dictation_top),
+            ("KITT_DICTATION_WAVE", settings.dictation_wave),
+            ("KITT_DICTATION_TIMER", settings.dictation_timer),
+        ] {
+            command.env(name, if enabled { "1" } else { "0" });
+        }
         if settings.dictation_auto {
             command.arg("--auto");
         }

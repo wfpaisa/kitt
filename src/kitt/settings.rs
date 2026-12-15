@@ -153,6 +153,12 @@ pub struct Settings {
     pub dictation_shortcut: String,
     #[serde(default)]
     pub dictation_auto: bool,
+    #[serde(default)]
+    pub dictation_top: bool,
+    #[serde(default = "enabled")]
+    pub dictation_wave: bool,
+    #[serde(default = "enabled")]
+    pub dictation_timer: bool,
     #[serde(default = "dictation_language")]
     pub dictation_language: String,
     #[serde(default)]
@@ -280,6 +286,9 @@ impl Default for Settings {
             next_voice_shortcut: String::new(),
             dictation_shortcut: dictation_shortcut(),
             dictation_auto: false,
+            dictation_top: false,
+            dictation_wave: true,
+            dictation_timer: true,
             dictation_language: dictation_language(),
             dictation_device: String::new(),
             launch_at_login: false,

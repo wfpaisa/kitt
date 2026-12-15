@@ -441,7 +441,10 @@ int main(int argc, char **argv) {
   int width = MIN(640, area.width - 24);
   gtk_widget_set_size_request(box, width, -1);
   gtk_window_move(win, area.x + (area.width - width) / 2,
-                  area.y + area.height - 124);
+                  area.y + (g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") == 0
+                                ? 40 : area.height - 124));
+  gtk_widget_set_no_show_all(wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
+  gtk_widget_set_no_show_all(timer, g_strcmp0(g_getenv("KITT_DICTATION_TIMER"), "0") == 0);
   gtk_widget_show_all(window);
   g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP, control, NULL);
   g_idle_add(start, NULL);
