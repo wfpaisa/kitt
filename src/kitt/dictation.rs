@@ -100,7 +100,7 @@ impl Capture {
     }
     pub fn title(self) -> &'static str {
         match self {
-            Self::Idle => "Iniciar dictado",
+            Self::Idle => "Voz a texto",
             Self::Loading(_) => "Preparando dictado…",
             Self::Recording => "Detener dictado",
         }

@@ -62,26 +62,26 @@ fn init(cx: &mut App) {
 // kitt: un handle cerrado deja de admitir actualizaciones y se reemplaza al reabrir.
 #[derive(Clone, Copy)]
 enum MainWindow {
-    Opening(bool),
+    Opening(Option<crate::pages::Page>),
     Open(WindowHandle<Shell>),
     Closed,
 }
 impl Global for MainWindow {}
 pub fn open_main_window(cx: &mut App) {
-    show_main(cx, false);
+    show_main(cx, None);
 }
-fn show_main(cx: &mut App, voices: bool) {
+pub(crate) fn show_main(cx: &mut App, page: Option<crate::pages::Page>) {
     match cx.try_global::<MainWindow>().copied() {
         Some(MainWindow::Opening(old)) => {
-            cx.set_global(MainWindow::Opening(old || voices));
+            cx.set_global(MainWindow::Opening(page.or(old)));
             return;
         }
         Some(MainWindow::Open(handle))
             if handle
                 .update(cx, |shell, window, cx| {
                     window.activate_window();
-                    if voices {
-                        shell.select_page(crate::pages::Page::Voices, cx)
+                    if let Some(page) = page {
+                        shell.select_page(page, cx)
                     }
                 })
                 .is_ok() =>
@@ -90,7 +90,7 @@ fn show_main(cx: &mut App, voices: bool) {
         }
         _ => {}
     }
-    cx.set_global(MainWindow::Opening(voices));
+    cx.set_global(MainWindow::Opening(page));
     let prefs = prefs::Prefs::load(cx);
     let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
     let blur = allow_blur && prefs.blur;
@@ -118,12 +118,12 @@ fn show_main(cx: &mut App, voices: bool) {
             }
         };
         cx.update(|cx| {
-            let voices = matches!(cx.global::<MainWindow>(), MainWindow::Opening(true));
+            let requested = *cx.global::<MainWindow>();
             cx.set_global(state);
-            if voices && let MainWindow::Open(handle) = state {
-                let _ = handle.update(cx, |shell, _, cx| {
-                    shell.select_page(crate::pages::Page::Voices, cx)
-                });
+            if let MainWindow::Opening(Some(page)) = requested
+                && let MainWindow::Open(handle) = state
+            {
+                let _ = handle.update(cx, |shell, _, cx| shell.select_page(page, cx));
             }
         });
     })

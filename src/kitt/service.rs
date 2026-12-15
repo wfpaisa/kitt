@@ -437,7 +437,11 @@ pub async fn app(
                             }
                             continue;
                         }
-                        tray::Action::Dictate => Command::Dictar,
+                        tray::Action::DictationPopup if engine.dictating()==super::dictation::Capture::Idle => {
+                            window.send(UiEvent::DictationPopup);
+                            continue;
+                        }
+                        tray::Action::DictationPopup | tray::Action::Dictate => Command::Dictar,
                         tray::Action::Ultima => Command::Ultima,
                         tray::Action::SiguienteVoz => Command::SiguienteVoz,
                         tray::Action::Pausa => Command::Pausa,

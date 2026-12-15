@@ -382,6 +382,154 @@ fn wave_height(index: usize) -> f32 {
         * (0.55 + 0.45 * (i * 2.8).cos().powi(2))
 }
 
+fn dictation_panel(root: Div, settings: &Settings, cx: &Context<Card>) -> Div {
+    let popup = cx.global::<Popup>();
+    let latest = popup.last_dictation.as_deref();
+    let combo = normalize_trigger(&settings.dictation_shortcut);
+    let heading = row()
+        .h(scaled(TOP))
+        .gap(scaled(5.))
+        .child(
+            div()
+                .flex_1()
+                .text_size(scaled(17.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(t("app.stt")),
+        )
+        .children(shortcut_caps(&combo).map(|cap| {
+            div()
+                .bg(rgba(SOFT))
+                .rounded(scaled(5.))
+                .px(scaled(6.))
+                .text_size(scaled(11.))
+                .line_height(scaled(22.))
+                .child(cap)
+        }));
+    let preview = row()
+        .h(scaled(PROGRESS))
+        .rounded(scaled(12.))
+        .bg(rgba(0xffffff0d))
+        .px(scaled(12.))
+        .gap(scaled(10.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(scaled(4.))
+                .child(
+                    div()
+                        .text_color(rgb(GRAY))
+                        .text_size(scaled(12.))
+                        .child(t("app.lastDictation")),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(scaled(14.))
+                        .child(latest.unwrap_or(t("app.noDictation")).to_owned()),
+                ),
+        )
+        .when(latest.is_some(), |d| {
+            d.child(
+                row()
+                    .id("copy-last-dictation")
+                    .cursor_pointer()
+                    .rounded_full()
+                    .bg(rgba(SOFT))
+                    .hover(|d| d.bg(rgba(0xffffff36)))
+                    .px(scaled(10.))
+                    .gap(scaled(6.))
+                    .h(scaled(32.))
+                    .text_size(scaled(13.))
+                    .child(icon(Icon::Copy, 16., rgba(WHITE)).size(scaled(16.)))
+                    .child(t("app.copy"))
+                    .on_click(|_, w, cx| {
+                        if let Some(text) = cx.global::<Popup>().last_dictation.clone() {
+                            cx.write_to_clipboard(ClipboardItem::new_string(text));
+                            close(w, cx);
+                        }
+                    }),
+            )
+        });
+    let switch = crate::ui::toggle::switch(
+        "popup-hide-dictation",
+        "",
+        settings.dictation_auto,
+        true,
+        cx.listener(|_, _, _, cx| {
+            app::save(cx, |s| s.dictation_auto = !s.dictation_auto);
+            cx.notify();
+        }),
+        cx,
+    );
+    let active = popup.view.dictating != crate::kitt::dictation::Capture::Idle;
+    let tokens = cx.theme().tokens;
+    let actions = row()
+        .h(scaled(FOOTER))
+        .gap(scaled(10.))
+        .child(switch)
+        .child(
+            div()
+                .min_w_0()
+                .flex_1()
+                .truncate()
+                .text_size(scaled(14.))
+                .child(t("app.autoDictate")),
+        )
+        .child(
+            row()
+                .id("dictation-settings")
+                .cursor_pointer()
+                .size(scaled(34.))
+                .rounded_full()
+                .justify_center()
+                .hover(|d| d.bg(rgba(SOFT)))
+                .child(icon(Icon::Settings, 18., rgb(GRAY)).size(scaled(20.)))
+                .tooltip(|_, cx| cx.new(|_| Tooltip("app.popup.settings")).into())
+                .on_click(|_, w, cx| {
+                    close(w, cx);
+                    app::show_main(cx, Some(crate::pages::Page::Dictation));
+                }),
+        )
+        .child(
+            row()
+                .id("dictation-start")
+                .cursor_pointer()
+                .size(scaled(FOOTER))
+                .rounded_full()
+                .justify_center()
+                .bg(tokens.accent)
+                .hover(move |d| d.bg(tokens.accent_hover))
+                .child(
+                    icon(
+                        if active { Icon::Stop } else { Icon::Microphone },
+                        24.,
+                        rgb(0xffffff),
+                    )
+                    .size(scaled(25.)),
+                )
+                .tooltip(move |_, cx| {
+                    cx.new(move |_| Tooltip(if active { "app.stop" } else { "app.dictate" }))
+                        .into()
+                })
+                .on_click(|_, w, cx| {
+                    // Cerrar antes de capturar el campo de escritura de la ventana anterior.
+                    let tx = cx.global::<Popup>().tray.clone();
+                    close(w, cx);
+                    cx.spawn(async move |cx| {
+                        cx.background_executor()
+                            .timer(std::time::Duration::from_millis(160))
+                            .await;
+                        let _ = tx.send(Action::Dictate).await;
+                    })
+                    .detach();
+                }),
+        );
+    root.child(heading).child(preview).child(actions)
+}
+
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root =
@@ -402,7 +550,8 @@ impl Render for Card {
         }
         let s = cx.global::<Shared>().get();
         let v = &cx.global::<Popup>().view;
-        root.opacity(opacity)
+        let root = root
+            .opacity(opacity)
             .flex()
             .flex_col()
             .font_family(cx.theme().font.clone())
@@ -417,8 +566,11 @@ impl Render for Card {
             .border(scaled(BORDER))
             .border_color(rgba(SOFT))
             .p(scaled(PADDING))
-            .gap(scaled(GAP))
-            .child(top(v, &s, cx))
+            .gap(scaled(GAP));
+        if cx.global::<Popup>().dictation {
+            return dictation_panel(root, &s, cx);
+        }
+        root.child(top(v, &s, cx))
             .child(self.progress(v, cx))
             .child(footer(v, &s, cx))
     }

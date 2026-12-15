@@ -46,6 +46,7 @@ impl Visibility {
 }
 
 pub(crate) struct Popup {
+    dictation: bool,
     visibility: Visibility,
     handle: Option<WindowHandle<Card>>,
     generation: u64,
@@ -64,6 +65,7 @@ pub(crate) fn source_ms(generation: u64, cx: &App) -> u64 {
 
 pub fn init(tray: Sender<Action>, runtime: tokio::runtime::Handle, cx: &mut App) {
     cx.set_global(Popup {
+        dictation: false,
         visibility: Visibility::default(),
         handle: None,
         generation: 0,
@@ -95,6 +97,21 @@ fn close(window: &mut Window, cx: &mut App) {
 }
 
 pub fn toggle(cx: &mut App) {
+    toggle_card(false, cx);
+}
+pub fn toggle_dictation(cx: &mut App) {
+    toggle_card(true, cx);
+}
+fn toggle_card(dictation: bool, cx: &mut App) {
+    if cx.global::<Popup>().dictation != dictation {
+        let popup = cx.global_mut::<Popup>();
+        popup.dictation = dictation;
+        popup.generation += 1;
+        popup.visibility = Visibility::default();
+        if let Some(handle) = popup.handle.take() {
+            let _ = handle.update(cx, |_, w, _| w.remove_window());
+        }
+    }
     let popup = cx.global_mut::<Popup>();
     if !popup.visibility.toggle(Instant::now()) {
         if let Some(handle) = popup.handle.take() {
@@ -106,9 +123,10 @@ pub fn toggle(cx: &mut App) {
     let generation = popup.generation;
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
-    let placement = popup
-        .runtime
-        .spawn(crate::kitt::shell_bridge::place_widget(title.clone()));
+    let placement = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
+        title.clone(),
+        if dictation { "kitt-dictation" } else { "kitt" },
+    ));
     let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),

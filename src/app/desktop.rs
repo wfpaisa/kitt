@@ -65,10 +65,11 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             }
             crate::widget::remember_dictation(text, cx);
         }
+        UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
         UiEvent::PopupView(view) => crate::widget::receive(view, cx),
         UiEvent::OpenWindow => open_main_window(cx),
-        UiEvent::OpenVoices => show_main(cx, true),
+        UiEvent::OpenVoices => show_main(cx, Some(crate::pages::Page::Voices)),
         UiEvent::VoiceError(detail) => {
             let lang = cx.global::<Shared>().get().language;
             toast::push(

@@ -260,12 +260,12 @@ fn indicator_click(button: u32) -> Option<Action> {
 // Shell Bridge 1.0 solo prepara automáticamente el popup para el botón izquierdo.
 // Pedir la posición antes de mostrarlo y repetirla cuando Mutter termine de
 // asignar el tamaño inicial. La segunda llamada no debe recuperar el foco.
-pub async fn place_widget(title: String) -> anyhow::Result<()> {
+pub async fn place_widget(title: String, indicator: &'static str) -> anyhow::Result<()> {
     let conn = hud_connection().await?;
     let proxy = RawProxy::new(&conn).await?;
     let filter = serde_json::json!({"title":title}).to_string();
     let mut options = serde_json::json!({
-        "belowIndicator":"kitt", "margin":6, "above":true,
+        "belowIndicator":indicator, "margin":6, "above":true,
         "skipSwitcher":true, "focus":true
     });
     for attempt in 0..5 {
@@ -318,7 +318,14 @@ impl Bridge {
                 tokio::select! {
                     signal = clicks.next() => {
                         let Some(signal) = signal else { break };
-                        if let Ok(args)=signal.args() && args.id=="kitt-dictation" && args.button==1 {let _=tx.try_send(Action::Dictate);}
+                        if let Ok(args)=signal.args() && args.id=="kitt-dictation" {
+                            let action=match args.button{
+                                1=>Action::DictationPopup,
+                                2=>Action::Dictate,
+                                _=>continue,
+                            };
+                            let _=tx.try_send(action);
+                        }
                         if let Ok(args) = signal.args() && args.id == "kitt" {
                             if let Some(action) = indicator_click(args.button) { let _ = tx.try_send(action); }
                         }

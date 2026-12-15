@@ -11,6 +11,7 @@ use tokio::sync::mpsc::Sender;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
+    DictationPopup,
     Dictate,
     PrimaryClick,
     Leer,
@@ -127,6 +128,9 @@ impl ksni::Tray for DictationTray {
         }
     }
     fn activate(&mut self, _: i32, _: i32) {
+        let _ = self.tx.try_send(Action::DictationPopup);
+    }
+    fn secondary_activate(&mut self, _: i32, _: i32) {
         let _ = self.tx.try_send(Action::Dictate);
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {

@@ -17,6 +17,7 @@ pub enum UiEvent {
         text: String,
         copy: bool,
     },
+    DictationPopup,
     PopupToggle,
     PopupView(View),
     Hud(HudEvent),
