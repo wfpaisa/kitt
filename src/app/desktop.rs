@@ -68,6 +68,7 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
                     .unwrap_or_else(|| text.clone());
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(value));
             }
+            crate::pages::dictations::record(text.clone(), srt.clone(), cx);
             crate::widget::remember_dictation(text, srt, cx);
         }
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),

@@ -1,5 +1,7 @@
 //! Destinos de búsqueda y resaltado compartido por las páginas.
-use super::{Page, components, general, history, indicator, phonon, reading, settings, voices};
+use super::{
+    Page, components, dictations, general, history, indicator, phonon, reading, settings, voices,
+};
 use crate::theme::ActiveTheme;
 use gpui::{prelude::*, *};
 use std::{
@@ -14,6 +16,7 @@ pub enum Anchor {
     Voices(voices::VoicesAnchor),
     Reading(reading::ReadingAnchor),
     History(history::HistoryAnchor),
+    DictationHistory(dictations::DictationHistoryAnchor),
     Phonon(phonon::PhononAnchor),
     Indicator(indicator::IndicatorAnchor),
     Settings(settings::SettingsAnchor),
@@ -38,6 +41,7 @@ pub fn items() -> impl Iterator<Item = &'static Item> {
         .chain(voices::ITEMS)
         .chain(reading::ITEMS)
         .chain(history::ITEMS)
+        .chain(dictations::ITEMS)
         .chain(phonon::ITEMS)
         .chain(settings::ITEMS)
         .chain(components::ITEMS.iter().filter(|_| cfg!(debug_assertions)))
@@ -49,6 +53,7 @@ macro_rules! destinations {
     (@key Voices, $key:literal) => {$key};
     (@key Reading, $key:literal) => {$key};
     (@key History, $key:literal) => {$key};
+    (@key DictationHistory, $key:literal) => {$key};
     (@key Phonon, $key:literal) => {$key};
     (@key Dictation, $key:literal) => {$key};
     (@key General, $key:literal) => {$key};

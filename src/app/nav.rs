@@ -38,7 +38,10 @@ pub const SECTIONS: &[Section] = &[
     },
     Section {
         label: "app.stt",
-        entries: &[Entry::Page(Page::Dictation)],
+        entries: &[
+            Entry::Page(Page::Dictation),
+            Entry::Page(Page::DictationHistory),
+        ],
     },
     Section {
         label: "nav.settings",

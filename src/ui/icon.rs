@@ -78,6 +78,7 @@ icons! {
     Download => "download-04",
     Reset => "refresh-01",
     Translate => "language-circle",
+    Srt => "arrow-down-one-0",
 }
 
 pub fn icon(icon: Icon, size: f32, color: Rgba) -> Svg {
