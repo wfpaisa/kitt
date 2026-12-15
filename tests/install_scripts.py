@@ -100,27 +100,24 @@ with tempfile.TemporaryDirectory(prefix='kitt-empaquetado-') as directory:
     source = base / 'dictado'
     files = ['kitt-cohere', 'kitt-dictation', 'arrow-down-a-z.svg', 'arrow-down-one-0.svg', 'copy-01.svg',
              'fonts/Inter-Regular.ttf', 'fonts/Inter-SemiBold.ttf', 'fonts/OFL.txt',
-             'lib/libtorch_cpu.so', 'lib/libc10.so', 'lib/libgomp-98b21ff3.so.1']
+             'transcribe/libtranscribe.so.0', 'transcribe/libggml-cpu-x64.so', 'transcribe/libggml-vulkan.so']
     files += ['cohere/' + line.split()[1] for line in (ROOT / 'dictation/nano.sha256').read_text().splitlines()]
     for name in files:
         (source / name).parent.mkdir(parents=True, exist_ok=True)
         (source / name).write_text(name)
     libexec = prefix / 'libexec/kitt'
-    python = base / 'venv/bin/python'
-    python.parent.mkdir(parents=True)
-    python.touch()
-    env.update(KITT_DICTATION='1', KITT_DICTATION_FROM=str(source), KITT_CUDA_PYTHON=str(python))
+    env.update(KITT_DICTATION='1', KITT_DICTATION_FROM=str(source))
     result = run('install.sh', '--no-start')
     assert f'Dictado: {libexec}' in result.stdout
     assert sorted(str(p.relative_to(libexec)) for p in libexec.rglob('*') if p.is_file() and not p.is_symlink()) == sorted(files)
-    assert os.readlink(libexec / 'cuda-python') == str(python)
+    assert not (libexec / 'cuda-python').is_symlink()
     (source / 'kitt-cohere').write_text('nuevo')
-    inode = (libexec / 'cohere/model.safetensors').stat().st_ino
+    inode = (libexec / 'cohere/cohere-transcribe-2.0-nano-Q8_0.gguf').stat().st_ino
     run('install.sh', '--no-start')
     assert (libexec / 'kitt-cohere').read_text() == 'nuevo'
-    assert (libexec / 'cohere/model.safetensors').stat().st_ino == inode
+    assert (libexec / 'cohere/cohere-transcribe-2.0-nano-Q8_0.gguf').stat().st_ino == inode
     assert [p.name for p in libexec.parent.iterdir()] == ['kitt']
-    env.update(KITT_DICTATION='0', KITT_CUDA_PYTHON='')
+    env.update(KITT_DICTATION='0')
     del env['KITT_DICTATION_FROM']
 
     autostart.parent.mkdir(parents=True)

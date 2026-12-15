@@ -32,10 +32,10 @@ esac
 if [ "$profile" = dev ]; then
     (cd "$ROOT" && cargo build --offline)
     built="$ROOT/target/debug/kitt"
-    if [ -f "$ROOT/target/release/cohere/model.safetensors" ] || [ -n "${COHERE_MODEL:-}" ]; then
+    if [ -f "$ROOT/target/release/cohere/cohere-transcribe-2.0-nano-Q8_0.gguf" ] || [ -n "${COHERE_MODEL:-}" ]; then
         "$ROOT/scripts/build-dictation.sh" --dev
     else
-        warn 'Dictado sin preparar. Indica COHERE_MODEL con la ruta del modelo Nano.'
+        warn 'Dictado sin preparar. Indica COHERE_MODEL con la carpeta del GGUF Q8_0.'
     fi
 else
     (cd "$ROOT" && cargo build --release --offline)
@@ -45,11 +45,11 @@ else
     if [ "${KITT_DICTATION:-1}" = 0 ]; then
         dictation=
     elif [ -z "$dictation" ]; then
-        if [ -f "$ROOT/target/release/cohere/model.safetensors" ] || [ -n "${COHERE_MODEL:-}" ]; then
+        if [ -f "$ROOT/target/release/cohere/cohere-transcribe-2.0-nano-Q8_0.gguf" ] || [ -n "${COHERE_MODEL:-}" ]; then
             "$ROOT/scripts/build-dictation.sh" --dev
             dictation=$ROOT/target/release
         else
-            warn 'Se instala sin dictado. Indica COHERE_MODEL con la ruta del modelo Nano.'
+            warn 'Se instala sin dictado. Indica COHERE_MODEL con la carpeta del GGUF Q8_0.'
         fi
     fi
 fi
@@ -66,25 +66,17 @@ install_dictation() {
     stage=$(mktemp -d "$PREFIX/libexec/.kitt.XXXXXX")
     chmod 755 "$stage"
     trap 'rm -f "$tmp"; rm -rf "$stage"' EXIT HUP INT TERM
-    mkdir -p "$stage/lib" "$stage/fonts" "$stage/cohere/alignment_tokenizer"
+    mkdir -p "$stage/transcribe" "$stage/fonts" "$stage/cohere"
     for file in kitt-cohere kitt-dictation arrow-down-a-z.svg arrow-down-one-0.svg copy-01.svg \
-        fonts/Inter-Regular.ttf fonts/Inter-SemiBold.ttf fonts/OFL.txt \
-        lib/libtorch_cpu.so lib/libc10.so lib/libgomp-98b21ff3.so.1; do
+        fonts/Inter-Regular.ttf fonts/Inter-SemiBold.ttf fonts/OFL.txt; do
         put "$1/$file" "$file"
     done
     while read -r _ file; do
         put "$1/cohere/$file" "cohere/$file"
     done < "$ROOT/dictation/nano.sha256"
-    # Intérprete de confianza para CUDA: KITT_CUDA_PYTHON o el entorno de desarrollo junto al proyecto.
-    python=${KITT_CUDA_PYTHON:-}
-    if [ -z "$python" ] && [ -x "$ROOT/../cohere/ui/.venv/bin/python" ]; then
-        python=$(cd "$ROOT/.." && pwd)/cohere/ui/.venv/bin/python
-    fi
-    case $python in
-        /*) ln -s "$python" "$stage/cuda-python" ;;
-        '') ;;
-        *) warn 'KITT_CUDA_PYTHON debe ser una ruta absoluta; el dictado usará la CPU.' ;;
-    esac
+    for lib in "$1"/transcribe/*.so*; do
+        put "$lib" "transcribe/${lib##*/}"
+    done
     rm -rf "$LIBEXEC.old"
     if [ -e "$LIBEXEC" ]; then mv "$LIBEXEC" "$LIBEXEC.old"; fi
     mv "$stage" "$LIBEXEC"

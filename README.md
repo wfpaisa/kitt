@@ -24,32 +24,35 @@ En **Indicador** puedes seleccionar el monitor de la barra manual, colocarla arr
 
 En el widget de **Voz a texto** o en **Voz a texto → Dictado → Transcripción**, activa **Quitar muletillas** para que el modelo omita «eh», «este» y las repeticiones (modo *clean* de Cohere). Desactivada, transcribe palabra por palabra (*verbatim*). Los cambios se aplican al siguiente dictado. El texto siempre se inserta sin tiempos, pero Kitt calcula los tiempos por palabra al cerrar cada tramo. Al terminar, abre el widget y pulsa **Texto** para copiar el último dictado o **SRT** para copiarlo como subtítulos. El botón de idiomas abre la lista **Traducir y copiar a**. Al elegir un idioma, Kitt traduce el dictado en el equipo con el mismo traductor de **Lectura** y lo copia. Si falta el traductor de ese par, lo descarga primero. Si activas **Voz a texto → Dictado → Indicador → Botón para copiar SRT**, la barra muestra un botón más que termina el dictado y copia los subtítulos. Como en [Cohere Transcribe UI](https://github.com/simonw/cohere-transcribe-ui), cada subtítulo contiene hasta siete palabras y se corta al terminar una oración o tras una pausa mayor de 0,8 segundos.
 
-En **Voz a texto → Dictado → Procesamiento**, elige **CPU** (predeterminada), **Automático** (primera GPU CUDA visible) o una tarjeta NVIDIA por nombre. El cambio se aplica al próximo dictado. Kitt recuerda el identificador de la tarjeta aunque cambie su número. Si CUDA falla, el motor reintenta en CPU.
+En **Voz a texto → Dictado → Procesamiento**, elige **CPU** (predeterminada), **Automático** (primera GPU Vulkan disponible) o una tarjeta por nombre. El cambio se aplica al próximo dictado. Kitt conserva el UUID de las tarjetas NVIDIA que ya tenían una preferencia guardada. Si la GPU no está disponible o devuelve un error, vuelve a intentarlo en CPU.
 
-La CPU usa LibTorch incluido. Para CUDA, el motor ejecuta un auxiliar local con Python, PyTorch CUDA, NumPy, Accelerate y Transformers compatible con Cohere Transcribe 2. El modelo se comparte con la CPU y se abre sin acceso a la red. El selector descubre las tarjetas con `nvidia-smi`. En desarrollo se busca `../cohere/ui/.venv/bin/python` junto al proyecto. Para definir otra ruta o usar CUDA en el AppImage, inicia Kitt con la ruta absoluta del intérprete de confianza en `KITT_CUDA_PYTHON`. El entorno CUDA se instala por separado.
+El dictado usa [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) con Cohere Transcribe 2 Nano GGUF Q8_0. La CPU y Vulkan comparten el mismo modelo local. No hace falta instalar Python ni CUDA. El selector consulta los dispositivos Vulkan del sistema, incluso si Kitt eligió un controlador concreto para dibujar la interfaz. Si defines `VK_DRIVER_FILES` antes de arrancar, también se respeta en el dictado. En el equipo de [prueba](docs/RESULTADOS-transcribe-cpp.md) la CPU fue más rápida que la Intel UHD 770.
 
 ### Probar cambios sin empaquetar
 
-Ejecuta `just instalar-dev` para instalar y reiniciar Kitt en modo desarrollo. Reutiliza el motor y el modelo de `target/release` y actualiza los auxiliares si cambian sus fuentes. Si todavía no has preparado el modelo, usa `COHERE_MODEL=/ruta/al/snapshot just instalar-dev` la primera vez. Mantén el directorio del proyecto mientras uses esta instalación.
+Ejecuta `just instalar-dev` para instalar y reiniciar Kitt en modo desarrollo. Reutiliza el motor y el modelo de `target/release` y actualiza los auxiliares si cambian sus fuentes. Si todavía no has preparado el modelo, usa `COHERE_MODEL=/ruta/a/los/gguf just instalar-dev` la primera vez. Mantén el directorio del proyecto mientras uses esta instalación.
 
 ### Construir el AppImage de dictado
 
-Esta variante x86_64 incluye Phonon, voces, Cohere Nano, libtorch CPU y parec. Requiere XWayland, GTK 3, AT-SPI, las bibliotecas de PulseAudio y el servidor de audio del escritorio. La construcción usa el entorno de Arch Linux, con compilador C/C++, pkg-config, curl, unzip, squashfs-tools y licencias SPDX. La primera compilación descarga dependencias del auxiliar. El paquete resultante usa el modelo local sin servidor web.
+Esta variante x86_64 incluye Phonon, voces, Cohere Nano, los módulos de CPU y Vulkan y parec. Requiere XWayland, GTK 3, AT-SPI, las bibliotecas de PulseAudio y el servidor de audio del escritorio. Para compilar en Arch Linux se necesitan Rust, compilador C/C++, CMake, glslc, cabeceras y cargador de Vulkan, patchelf, pkg-config, curl, squashfs-tools y licencias SPDX. La primera compilación descarga las dependencias del auxiliar. El paquete usa el modelo local sin servidor web.
 
 ```sh
-export COHERE_MODEL=/home/projects/cohere/ui/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0-nano/snapshots/bb5db01cc62986c11ea68c7e141ca95a262cc35b
+export COHERE_MODEL="$PWD/target/models"
+mkdir -p "$COHERE_MODEL"
+file=cohere-transcribe-2.0-nano-Q8_0.gguf
+curl -fL "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf/resolve/e964315c3683c5c767418452ccce0819f455ac11/$file" -o "$COHERE_MODEL/$file"
 just appimage
 ./target/Kitt-dictado-x86_64.AppImage
 ```
 
-Se pueden indicar los snapshots de lectura con `PHONON_MODEL` y `PHONON_VOICES`. La receta valida los archivos de Nano con `dictation/nano.sha256`. Para desarrollo, `scripts/build-dictation.sh` prepara los auxiliares junto a `target/release/kitt`. `./install.sh` (o `just instalar`) copia también el dictado en `~/.local/libexec/kitt`: la barra, el motor, LibTorch y el modelo Nano (unos 1,3 GB). En las reinstalaciones enlaza los archivos que no cambiaron. Si existe `../cohere/ui/.venv/bin/python` junto al proyecto, o si instalas con `KITT_CUDA_PYTHON=/ruta/al/python`, deja allí un enlace `cuda-python` y el dictado puede usar la GPU sin variables al arrancar. Con `KITT_DICTATION=0` se instala sin dictado. Las pruebas de campo de texto se ejecutan con `scripts/test-dictation.sh` y requieren Xvfb, xdotool y PyGObject. Consulta el [registro de pruebas y pendientes](docs/PLAN-dictado-cohere.md).
+Se pueden indicar los snapshots de lectura con `PHONON_MODEL` y `PHONON_VOICES`. La receta valida el GGUF con `dictation/nano.sha256`. Para desarrollo, `scripts/build-dictation.sh` prepara los auxiliares junto a `target/release/kitt`. Puedes comprobar las GPU con `target/release/kitt-cohere --list-devices`. El instalador copia la barra, el motor, las bibliotecas y el modelo en `~/.local/libexec/kitt`. En las reinstalaciones enlaza los archivos que no cambiaron. Con `KITT_DICTATION=0` se instala sin dictado. Las pruebas de campo de texto se ejecutan con `scripts/test-dictation.sh` y requieren Xvfb, xdotool y PyGObject.
 
 ## Requisitos
 
 - Linux con GNOME Wayland y el portal de atajos globales de GNOME.
 - En GNOME, activa **Shell Bridge** (`shell-bridge@wfelipe.com`) y permite a `kitt` usar la extensión para ver el widget de la barra y el indicador flotante. Como alternativa, **AppIndicator** muestra el menú de bandeja. La lectura funciona sin el indicador.
 - `wl-clipboard` (`wl-paste`) para leer la selección y `dconf` para guardar los atajos.
-- Rust y Cargo con las dependencias del proyecto ya disponibles localmente: la instalación compila con `cargo build --release --offline` y no descarga nada.
+- Rust y Cargo con las dependencias del proyecto ya disponibles localmente: la aplicación principal se compila con `cargo build --release --offline`. El auxiliar de dictado se compila aparte.
 - Vulkan para la interfaz; en equipos NVIDIA, el controlador y su archivo ICD. El ajuste `vulkan_icd` fija `VK_DRIVER_FILES` antes de iniciar la interfaz, salvo que esa variable ya esté definida. Phonon usa CPU.
 - Una salida de audio y una sesión D-Bus.
 - `flock` y `setsid` (util-linux). Se recomienda `magick` (ImageMagick) para generar los PNG pequeños y `gtk-update-icon-cache` o `gtk4-update-icon-cache` para actualizar una caché existente. `update-desktop-database` es opcional.

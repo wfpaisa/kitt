@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-: "${COHERE_MODEL:?Indica el snapshot de Cohere Nano en COHERE_MODEL}"
+: "${COHERE_MODEL:?Indica el directorio de Cohere Nano GGUF Q8_0 en COHERE_MODEL}"
 export COHERE_MODEL="$(realpath "$COHERE_MODEL")"
 hub=${PHONON_HUB:-/home/projects/ia/tts-prueba/.cache/huggingface/hub}
 phonon=${PHONON_MODEL:-$hub/models--gradium--phonon-40m-es/snapshots/e5e052b26e31abd5918ade71d3135e69d51a66f8}
@@ -12,7 +12,6 @@ fetch() {
     echo "$3  $1" | sha256sum -c -
 }
 fetch target/runtime-x86_64 https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-x86_64 617aa77314d57c8b8e4fae9c3f0b35af7b30d5529cb69e98f64f92510ed98a46
-fetch target/libtorch-LICENSE https://raw.githubusercontent.com/pytorch/pytorch/v2.7.0/LICENSE a8a2c6b67cf8a597ffaa5c82380a6bd1b82629c0417e00673d8013d662eb500a
 cargo build --release --locked --offline
 scripts/build-dictation.sh
 stage=$(mktemp -d "$PWD/target/kitt-image.XXXXXXXX")
@@ -20,7 +19,7 @@ trap 'rm -rf "$stage"' EXIT
 root=$stage/AppDir
 bin=$root/usr/libexec/kitt
 data=$root/usr/share/kitt
-mkdir -p "$root/usr/bin" "$bin/lib" "$data/cohere" "$data/licenses"
+mkdir -p "$root/usr/bin" "$bin/transcribe" "$data/cohere" "$data/licenses"
 install -m755 target/release/kitt "$root/usr/bin/"
 install -m755 target/release/{kitt-cohere,kitt-dictation} "$bin/"
 cp target/release/{arrow-down-a-z,arrow-down-one-0,copy-01}.svg "$bin/"
@@ -28,7 +27,7 @@ mkdir -p "$bin/fonts"
 cp target/release/fonts/{Inter-Regular.ttf,Inter-SemiBold.ttf,OFL.txt} "$bin/fonts/"
 install -m755 "$(command -v parec)" "$bin/parec"
 install -m755 "$(command -v pactl)" "$bin/pactl"
-cp -L target/release/lib/{libtorch_cpu.so,libc10.so,libgomp-98b21ff3.so.1} "$bin/lib/"
+cp -a target/release/transcribe/. "$bin/transcribe/"
 cp -RL "$phonon" "$data/phonon-40m-es"
 cp -RL "$voices" "$data/phonon-voices"
 while read -r hash file; do
@@ -37,10 +36,12 @@ done < dictation/nano.sha256
 manifest=$PWD/dictation/nano.sha256
 (cd "$data/cohere" && sha256sum -c "$manifest")
 ln -s ../../share/kitt/cohere "$bin/cohere"
-cp "$COHERE_MODEL/README.md" "$data/licenses/cohere-nano.md"
-cp target/libtorch-LICENSE LICENSE "$data/licenses/"
-cp "${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/cohere-transcribe-rs-2.0.1/LICENSE "$data/licenses/cohere-transcribe-rs-LICENSE"
-cp /usr/share/licenses/spdx/{GPL-3.0-only,LGPL-2.1-or-later}.txt /usr/share/licenses/gcc/RUNTIME.LIBRARY.EXCEPTION "$data/licenses/"
+cp LICENSE /usr/share/licenses/spdx/{Apache-2.0,GPL-3.0-only,LGPL-2.1-or-later}.txt "$data/licenses/"
+native=("${CARGO_HOME:-$HOME/.cargo}"/registry/src/*/transcribe-cpp-sys-0.6.0)
+cp "${native[0]}/LICENSE" "$data/licenses/transcribe.cpp-LICENSE"
+cp "${native[0]}/THIRD-PARTY-LICENSES.md" "$data/licenses/"
+printf '%s\n' 'Cohere Transcribe 2 Nano, GGUF Q8_0 (Apache-2.0)' \
+  'https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf' > "$data/licenses/cohere-nano.txt"
 cp assets/kitt-512.png "$root/kitt.png"
 ln -s kitt.png "$root/.DirIcon"
 cat > "$root/dev.kitt.Kitt.desktop" <<'DESKTOP'

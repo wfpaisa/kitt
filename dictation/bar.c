@@ -673,10 +673,7 @@ static gboolean start(gpointer unused) {
       g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_STDOUT_PIPE);
   g_subprocess_launcher_take_stdin_fd(launcher, fds[0]);
   g_autofree char *exe = g_build_filename(directory, "kitt-cohere", NULL);
-  g_autofree char *libs = g_build_filename(directory, "lib", NULL);
   g_autofree char *model = g_build_filename(directory, "cohere", NULL);
-  g_subprocess_launcher_setenv(launcher, "LD_LIBRARY_PATH", libs, TRUE);
-  g_subprocess_launcher_setenv(launcher, "OMP_NUM_THREADS", "6", FALSE);
   const char *language = g_getenv("KITT_DICTATION_LANGUAGE");
   engine = g_subprocess_launcher_spawn(launcher, NULL, exe, model,
                                        language ? language : "es",

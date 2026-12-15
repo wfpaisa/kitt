@@ -1,6 +1,33 @@
 # Dictado con transcribe.cpp · 15 de diciembre de 2026
 
-**Decisión para la versión 0.6.0: conservar el motor actual.**
+**Comparación de las dos AppImage**
+
+La rama `codex/transcribe` integra transcribe.cpp 0.6.0 con Q8_0 para
+comparación manual. La versión de referencia de `main` conserva LibTorch
+y el auxiliar Python opcional. Los tamaños de los paquetes son 691 MB
+y 1003 MB respectivamente, un ahorro del 31 %.
+
+Medí cada auxiliar `kitt-cohere` extraído de su AppImage, con CPU, español,
+seis hilos, modo literal y marcas de palabra. Cada ejecución recibe por stdin
+el mismo PCM completo en cuanto arranca. La mediana de tres procesos incluye
+carga, segmentación, inferencia y cierre. Se excluyen el arranque de la
+interfaz y la extracción del paquete.
+
+| Duración del audio | LibTorch | transcribe.cpp Q8_0 |
+|---|---:|---:|
+| 4,32 s | 1,22 s | 0,40 s |
+| 10,80 s | 2,18 s | 0,98 s |
+| 30 s | 2,80 s | 1,32 s |
+
+Los dos auxiliares devolvieron 67 palabras en el audio largo. Se comprobó
+la selección por UUID en las dos NVIDIA y la Intel, y el respaldo en CPU
+al ocultar los controladores. La primera ejecución del auxiliar en la
+5070 Ti con el audio de 30 s tardó 6,83 s en total. Conviene comparar
+por separado el inicio y la fluidez tras el primer dictado.
+
+## Prueba previa a la integración
+
+La conclusión inicial fue mantener el motor de referencia en `main`.
 Según los [criterios de la prueba](PRUEBA-transcribe-cpp.md#cómo-decidir),
 la velocidad en la RTX 5070 Ti por sí sola no basta. La Intel UHD 770 tarda
 1,22 s en cada actualización de un tramo de 20 s, cuatro veces el intervalo
@@ -68,7 +95,7 @@ El auxiliar CUDA actual llegó a 1330 MiB según el contador por proceso.
 El CLI Vulkan ocupa 52,5 MB y Q8_0 ocupa 527,8 MB. Juntos suman unos
 580 MB frente a los 1330 MB actuales para CPU, con un ahorro potencial
 de 750 MB. Vulkan también permitiría prescindir de los 5,5 GB del entorno
-CUDA opcional. No se construyó una AppImage nueva.
+CUDA opcional. Los tamaños finales de las AppImage figuran al inicio.
 
 ## Calidad y subtítulos
 

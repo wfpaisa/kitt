@@ -1,120 +1,174 @@
-//! Mantener una sola instancia por sesión. La ruta CUDA usa un intérprete
-//! externo opcional, sin cargar dos versiones de LibTorch en un mismo proceso.
-use anyhow::{Context, Result, ensure};
-use cohere_transcribe_rs::model::{Model, TranscribeOptions};
-use std::{
-    io::{BufRead, BufReader, Write},
-    path::{Path, PathBuf},
-    process::{Child, ChildStdout, Command, Stdio},
+//! Una sesión de transcribe.cpp por dictado. Los parciales reutilizan el modelo.
+use anyhow::{Context, Result};
+use std::path::{Path, PathBuf};
+use transcribe_cpp::{
+    Backend as Engine, BackendMask, Device, Model, ModelOptions, RunOptions, Session,
+    SessionOptions, TimestampKind, TranscriptStyle,
 };
 
-type Word = (String, f64, f64);
-type Prediction = (String, Vec<Word>);
-struct Cuda {
-    process: Child,
-    output: BufReader<ChildStdout>,
+type Prediction = (String, Vec<(String, f64, f64)>);
+
+fn init(gpu: bool) -> Result<()> {
+    let modules = std::env::current_exe()?.with_file_name("transcribe");
+    let mask = if gpu {
+        BackendMask::for_backend(Engine::Vulkan)
+    } else {
+        BackendMask::CPU
+    };
+    transcribe_cpp::init_backends_with(Some(modules), mask)?;
+    Ok(())
 }
-impl Drop for Cuda {
-    fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
-    }
-}
-impl Cuda {
-    fn start(dir: &Path, lang: &str, device: &str) -> Result<Self> {
-        let python = std::env::var_os("KITT_CUDA_PYTHON").context("Falta Python CUDA")?;
-        let mut process = Command::new(python)
-            .args(["-I", "-B", "-u", "-c", include_str!("cuda.py")])
-            .arg(dir)
-            .arg(lang)
-            .env_remove("LD_LIBRARY_PATH")
-            .env("CUDA_VISIBLE_DEVICES", device)
-            .env("HF_HUB_OFFLINE", "1")
-            .env("HF_HUB_DISABLE_PROGRESS_BARS", "1")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .spawn()?;
-        let output = BufReader::new(process.stdout.take().context("Sin salida CUDA")?);
-        let mut worker = Self { process, output };
-        let mut line = String::new();
-        worker.output.read_line(&mut line)?;
-        ensure!(line.trim() == "ready", "CUDA no pudo preparar el modelo");
-        Ok(worker)
-    }
-    fn predict(&mut self, samples: &[f32], align: bool) -> Result<Prediction> {
-        let pipe = self.process.stdin.as_mut().context("Sin entrada CUDA")?;
-        let mut bytes = Vec::with_capacity(samples.len() * 4 + 5);
-        bytes.extend_from_slice(&(samples.len() as u32).to_le_bytes());
-        bytes.push(align as u8);
-        for sample in samples {
-            bytes.extend_from_slice(&sample.to_le_bytes());
-        }
-        pipe.write_all(&bytes)?;
-        let mut line = String::new();
-        self.output.read_line(&mut line)?;
-        Ok(serde_json::from_str(&line)?)
-    }
-}
-pub struct Backend {
-    dir: PathBuf,
-    gpu: Option<Cuda>,
-    cpu: Option<Model>,
-}
-impl Backend {
-    pub fn load(dir: &Path, lang: &str) -> Result<Self> {
-        let gpu = std::env::var("KITT_CUDA_DEVICE")
-            .ok()
-            .filter(|id| !id.is_empty())
-            .and_then(|id| {
-                Cuda::start(dir, lang, &id)
-                    .inspect_err(|e| eprintln!("{e}: usando CPU"))
-                    .ok()
-            });
-        let cpu = if gpu.is_none() {
-            Some(Model::load(dir)?)
-        } else {
-            None
-        };
-        Ok(Self {
-            dir: dir.into(),
-            gpu,
-            cpu,
+
+// El UUID de Vulkan coincide con el de NVIDIA. Mantener el prefijo permite
+// intercambiar versiones sin reescribir las preferencias del usuario.
+fn device_id(uuid: Option<&str>, pci: Option<&str>) -> Option<String> {
+    uuid.filter(|id| !id.is_empty())
+        .map(|id| format!("GPU-{id}"))
+        .or_else(|| {
+            pci.filter(|id| !id.is_empty())
+                .map(|id| format!("PCI-{id}"))
         })
-    }
-    pub fn predict(&mut self, samples: &[f32], language: &str, align: bool) -> Result<Prediction> {
-        if let Some(gpu) = &mut self.gpu {
-            match gpu.predict(samples, align) {
-                Ok(output) => return Ok(output),
-                Err(error) => {
-                    eprintln!("Fallo CUDA: {error}. Reintentando en CPU");
-                    self.gpu = None;
-                    self.cpu = Some(Model::load(&self.dir)?);
+}
+
+fn devices() -> impl Iterator<Item = (String, Device)> {
+    transcribe_cpp::devices()
+        .into_iter()
+        .filter(|d| d.kind == "vulkan")
+        .filter_map(|d| {
+            Some((
+                device_id(d.device_uuid.as_deref(), d.device_id.as_deref())?,
+                d,
+            ))
+        })
+}
+
+pub fn list_devices() -> Result<()> {
+    init(true)?;
+    let list: Vec<_> = devices()
+        .map(|(id, d)| {
+            let name = if d.description.is_empty() {
+                d.name
+            } else {
+                d.description
+            };
+            (
+                id,
+                format!("Vulkan · {}", name.trim_start_matches("NVIDIA ")),
+            )
+        })
+        .collect();
+    println!("{}", serde_json::to_string(&list)?);
+    Ok(())
+}
+
+pub struct Backend {
+    path: PathBuf,
+    session: Session,
+    gpu: bool,
+}
+
+fn open(path: &Path, device: Option<Device>) -> Result<Session> {
+    let backend = if device.is_some() {
+        Engine::Vulkan
+    } else {
+        Engine::Cpu
+    };
+    let model = Model::load_with(
+        path,
+        &ModelOptions {
+            backend,
+            device,
+            ..Default::default()
+        },
+    )?;
+    let session = model.session_with(&SessionOptions {
+        n_threads: 6,
+        ..Default::default()
+    })?;
+    eprintln!("Dictado con {}", model.device()?.description);
+    Ok(session)
+}
+
+impl Backend {
+    pub fn load(dir: &Path) -> Result<Self> {
+        let file = include_str!("../nano.sha256")
+            .split_whitespace()
+            .nth(1)
+            .context("Falta nombre GGUF")?;
+        let path = dir.join(file);
+        let choice = std::env::var("KITT_DICTATION_PROCESSOR").unwrap_or_default();
+        init(!choice.is_empty())?;
+        if !choice.is_empty() {
+            if let Some((_, device)) =
+                devices().find(|(id, _)| choice == "auto" || id.eq_ignore_ascii_case(&choice))
+            {
+                match open(&path, Some(device)) {
+                    Ok(session) => {
+                        return Ok(Self {
+                            path,
+                            session,
+                            gpu: true,
+                        });
+                    }
+                    Err(error) => eprintln!("Vulkan: {error}. Reintentando en CPU"),
                 }
+            } else {
+                eprintln!("Dispositivo Vulkan no disponible, usando CPU");
             }
         }
-        let options = TranscribeOptions {
-            language,
-            word_timestamps: align,
-            transcript_mode: Some(
-                if std::env::var("KITT_DICTATION_MODE").as_deref() == Ok("clean") {
-                    "clean"
-                } else {
-                    "verbatim"
-                },
-            ),
+        let session = open(&path, None)?;
+        Ok(Self {
+            path,
+            session,
+            gpu: false,
+        })
+    }
+
+    pub fn predict(&mut self, samples: &[f32], language: &str, align: bool) -> Result<Prediction> {
+        let options = RunOptions {
+            language: (language != "auto").then(|| language.to_owned()),
+            timestamps: if align {
+                TimestampKind::Word
+            } else {
+                TimestampKind::None
+            },
+            transcript_style: if std::env::var("KITT_DICTATION_MODE").as_deref() == Ok("clean") {
+                TranscriptStyle::Clean
+            } else {
+                TranscriptStyle::Verbatim
+            },
             ..Default::default()
         };
-        let result = self
-            .cpu
-            .as_ref()
-            .context("Sin motor")?
-            .transcribe_detailed(samples, &options)?;
+        let result = loop {
+            match self.session.run(samples, &options) {
+                Ok(t) => break t,
+                Err(e) if e.partial().is_some() => {
+                    eprintln!("Transcripción incompleta: {e}");
+                    break e.partial().unwrap().clone();
+                }
+                Err(e) if self.gpu => {
+                    eprintln!("Fallo Vulkan: {e}. Reintentando en CPU");
+                    self.session = open(&self.path, None)?;
+                    self.gpu = false;
+                }
+                Err(e) => return Err(e.into()),
+            }
+        };
         let words = result
             .words
-            .unwrap_or_default()
             .into_iter()
-            .map(|w| (w.text, w.start, w.end))
+            .map(|w| (w.text, w.t0_ms as f64 / 1000., w.t1_ms as f64 / 1000.))
             .collect();
         Ok((result.text, words))
     }
+}
+
+#[test]
+fn stable_ids_preserve_nvidia_preferences() {
+    assert_eq!(
+        device_id(Some("abc"), Some("01")).as_deref(),
+        Some("GPU-abc")
+    );
+    assert_eq!(device_id(None, Some("01")).as_deref(), Some("PCI-01"));
+    assert_eq!(device_id(None, None), None);
 }

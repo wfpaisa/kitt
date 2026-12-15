@@ -80,15 +80,18 @@ fn level(frame: &[f32]) -> f32 {
 fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let dir = args.next().context("Falta el directorio de Cohere Nano")?;
+    if dir == "--list-devices" {
+        return backend::list_devices();
+    }
     let lang = args.next().unwrap_or_else(|| "es".into());
     let mut hypothesis = Hypothesis::default();
     hypothesis.automatic = args.next().as_deref() == Some("--auto");
     let start = Instant::now();
-    // Empezar a drenar la tubería antes de inicializar CPU o CUDA. La misma
+    // Empezar a drenar la tubería antes de inicializar CPU o Vulkan. La misma
     // cola conserva el orden y el EOF si el usuario detiene durante la carga.
     let (tx, rx) = mpsc::sync_channel(QUEUED_FRAMES);
     let reader = std::thread::spawn(move || capture(tx));
-    let mut model = Backend::load(Path::new(&dir), &lang)?;
+    let mut model = Backend::load(Path::new(&dir))?;
     eprintln!("Modelo cargado en {:?}", start.elapsed());
     println!("ready");
     let mut segment = Segment::default();

@@ -1,5 +1,8 @@
 use std::{ffi::OsStr, path::Path};
 
+pub(super) static CONFIGURED_BY_KITT: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
 #[derive(Debug, PartialEq)]
 enum Decision {
     Preserve,
@@ -28,6 +31,7 @@ pub fn configure(configured: &str) {
             unsafe {
                 std::env::set_var("VK_DRIVER_FILES", configured);
             }
+            CONFIGURED_BY_KITT.store(true, std::sync::atomic::Ordering::Relaxed);
             tracing::info!(
                 ruta = configured,
                 "Controlador Vulkan configurado mediante VK_DRIVER_FILES"
