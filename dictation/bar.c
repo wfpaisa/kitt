@@ -266,14 +266,141 @@ static gboolean draw_text(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   cairo_restore(cr);
   return TRUE;
 }
+// Palabras provisionales en pantalla. Cada hipótesis nueva se alinea con la
+// anterior por la subsecuencia común más larga: las palabras que reemplazan a
+// otras destellan en rojo y las que solo se agregan al final aparecen sin más.
+#define FLASH_HOLD 350000
+#define FLASH_TOTAL 1400000
+typedef struct {
+  char *text;
+  gint64 flash;
+} Word;
+static GArray *words;
+static char *shown_confirmed;
+static guint flashing;
+
+static char *normalize(const char *word) {
+  GString *out = g_string_new(NULL);
+  for (const char *p = word; *p; p = g_utf8_next_char(p)) {
+    gunichar c = g_utf8_get_char(p);
+    if (g_unichar_isalnum(c))
+      g_string_append_unichar(out, g_unichar_tolower(c));
+  }
+  return g_string_free(out, FALSE);
+}
+static void clear_word(gpointer word) { g_free(((Word *)word)->text); }
+
+static void morph(const char *partial, gint64 now) {
+  g_auto(GStrv) tokens = g_strsplit_set(partial, " \t\n", -1);
+  GPtrArray *next = g_ptr_array_new();
+  for (char **t = tokens; *t; t++)
+    if (**t)
+      g_ptr_array_add(next, *t);
+  guint n = words->len, m = next->len;
+  char **a = g_new0(char *, n + 1), **b = g_new0(char *, m + 1);
+  for (guint i = 0; i < n; i++)
+    a[i] = normalize(g_array_index(words, Word, i).text);
+  for (guint j = 0; j < m; j++)
+    b[j] = normalize(next->pdata[j]);
+  guint16 *dp = g_new0(guint16, (n + 1) * (m + 1));
+#define DP(i, j) dp[(i) * (m + 1) + (j)]
+  for (int i = n - 1; i >= 0; i--)
+    for (int j = m - 1; j >= 0; j--)
+      DP(i, j) = !strcmp(a[i], b[j]) ? DP(i + 1, j + 1) + 1
+                                     : MAX(DP(i + 1, j), DP(i, j + 1));
+  int *map = g_new(int, m + 1);
+  for (guint j = 0; j < m; j++)
+    map[j] = -1;
+  for (guint i = 0, j = 0; i < n && j < m;) {
+    if (!strcmp(a[i], b[j]))
+      map[j++] = i++;
+    else if (DP(i + 1, j) >= DP(i, j + 1))
+      i++;
+    else
+      j++;
+  }
+#undef DP
+  GArray *result = g_array_sized_new(FALSE, FALSE, sizeof(Word), m);
+  g_array_set_clear_func(result, clear_word);
+  int previous = -1, gap = 0;
+  for (guint j = 0; j < m; j++) {
+    Word word = {g_strdup(next->pdata[j]), 0};
+    if (map[j] >= 0) {
+      // La misma palabra con otra puntuación o mayúscula conserva su destello.
+      word.flash = g_array_index(words, Word, map[j]).flash;
+      previous = map[j];
+    } else {
+      if (j == 0 || map[j - 1] >= 0) {
+        int following = n;
+        for (guint k = j + 1; k < m; k++)
+          if (map[k] >= 0) {
+            following = map[k];
+            break;
+          }
+        gap = following - previous - 1;
+      }
+      if (gap-- > 0)
+        word.flash = now;
+    }
+    g_array_append_val(result, word);
+  }
+  g_strfreev(a);
+  g_strfreev(b);
+  g_free(dp);
+  g_free(map);
+  g_ptr_array_free(next, TRUE);
+  g_array_unref(words);
+  words = result;
+}
+
+// Devuelve si queda algún destello activo.
+static gboolean render(void) {
+  gint64 now = g_get_monotonic_time();
+  gboolean active = FALSE;
+  GString *markup = g_string_new(NULL);
+  g_autofree char *head = g_markup_escape_text(shown_confirmed, -1);
+  g_string_append(markup, head);
+  for (guint i = 0; i < words->len; i++) {
+    Word *word = &g_array_index(words, Word, i);
+    g_autofree char *text = g_markup_escape_text(word->text, -1);
+    gint64 age = now - word->flash;
+    if (i || *shown_confirmed)
+      g_string_append_c(markup, ' ');
+    if (word->flash && age < FLASH_TOTAL) {
+      active = TRUE;
+      double fade = age < FLASH_HOLD ? 1.
+                                     : 1. - (double)(age - FLASH_HOLD) /
+                                                (FLASH_TOTAL - FLASH_HOLD);
+      g_string_append_printf(markup,
+                             "<span foreground='#ffffff' background='#e01b24' "
+                             "bgalpha='%d%%'>%s</span>",
+                             MAX(1, (int)round(fade * 100)), text);
+    } else {
+      // La última palabra sigue formándose.
+      g_string_append_printf(markup, "<span foreground='%s'>%s</span>",
+                             i + 1 == words->len ? "#ff525e" : "#c3c7cf",
+                             text);
+    }
+  }
+  gtk_label_set_markup(GTK_LABEL(label), markup->str);
+  g_string_free(markup, TRUE);
+  return active;
+}
+static gboolean flash_step(gpointer unused) {
+  if (render())
+    return G_SOURCE_CONTINUE;
+  flashing = 0;
+  return G_SOURCE_REMOVE;
+}
+
 static void preview(const char *partial) {
   if (hidden)
     return;
-  gboolean provisional = *partial != '\0';
   const char *history = destination_lost ? "" : written->str;
   g_autofree char *confirmed = g_strconcat(
       history, *history && pending->len ? " " : "", pending->str, NULL);
-  if (!*confirmed && !*partial) {
+  gboolean placeholder = !*confirmed && !*partial;
+  if (placeholder) {
     partial = stopping ? "Sin voz detectada" : "";
     if (stopping)
       text_width = MAX(text_width, 270);
@@ -285,22 +412,21 @@ static void preview(const char *partial) {
     text_width = MAX(text_width, MIN(max_width, pixels + 148));
   }
   fit_bar();
-  const char *last = partial + strlen(partial);
-  if (provisional) {
-    while (last > partial) {
-      const char *prev = g_utf8_find_prev_char(partial, last);
-      if (g_unichar_isspace(g_utf8_get_char(prev)))
-        break;
-      last = prev;
-    }
+  if (placeholder)
+    g_array_set_size(words, 0);
+  morph(partial, g_get_monotonic_time());
+  g_free(shown_confirmed);
+  shown_confirmed = g_steal_pointer(&confirmed);
+  if (placeholder && words->len) {
+    // El aviso no es una palabra en formación.
+    g_autofree char *text = g_markup_printf_escaped(
+        "<span foreground='#c3c7cf'>%s</span>", partial);
+    gtk_label_set_markup(GTK_LABEL(label), text);
+  } else if (render() && !flashing) {
+    flashing = g_timeout_add(33, flash_step, NULL);
   }
-  g_autofree char *prefix = g_strndup(partial, last - partial);
-  g_autofree char *markup = g_markup_printf_escaped(
-      "%s%s<span foreground='#c3c7cf'>%s</span><span "
-      "foreground='#ff525e'>%s</span>",
-      confirmed, *confirmed && *partial ? " " : "", prefix, last);
-  gtk_label_set_markup(GTK_LABEL(label), markup);
-  gtk_widget_set_tooltip_text(label, *confirmed ? confirmed : NULL);
+  gtk_widget_set_tooltip_text(label,
+                              *shown_confirmed ? shown_confirmed : NULL);
 }
 static void notify_user(const char *message) {
   g_autoptr(GDBusConnection) bus =
@@ -647,6 +773,9 @@ int main(int argc, char **argv) {
     }
     return 0;
   }
+  words = g_array_new(FALSE, FALSE, sizeof(Word));
+  g_array_set_clear_func(words, clear_word);
+  shown_confirmed = g_strdup("");
   pending = g_string_new(NULL);
   written = g_string_new(NULL);
   destination = destination_capture();
