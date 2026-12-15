@@ -29,7 +29,7 @@ with tempfile.TemporaryDirectory(prefix='kitt-empaquetado-') as directory:
     runtime = base / 'runtime'
     runtime.mkdir()
     env = dict(os.environ, XDG_CURRENT_DESKTOP='test', PREFIX=str(prefix), XDG_DATA_HOME=str(data),
-               XDG_CONFIG_HOME=str(config), XDG_RUNTIME_DIR=str(runtime))
+               XDG_CONFIG_HOME=str(config), XDG_RUNTIME_DIR=str(runtime), KITT_DICTATION='0')
     binary = prefix / 'bin/kitt'
     desktop = data / f'applications/{APP_ID}.desktop'
     theme = data / 'icons/hicolor'
@@ -96,13 +96,40 @@ with tempfile.TemporaryDirectory(prefix='kitt-empaquetado-') as directory:
         assert 'sigue activo' in result.stderr
         assert binary.read_bytes() == before
 
+    # El dictado se instala en libexec; lo que no cambió se enlaza desde la copia anterior.
+    source = base / 'dictado'
+    files = ['kitt-cohere', 'kitt-dictation', 'arrow-down-a-z.svg', 'arrow-down-one-0.svg', 'copy-01.svg',
+             'fonts/Inter-Regular.ttf', 'fonts/Inter-SemiBold.ttf', 'fonts/OFL.txt',
+             'lib/libtorch_cpu.so', 'lib/libc10.so', 'lib/libgomp-98b21ff3.so.1']
+    files += ['cohere/' + line.split()[1] for line in (ROOT / 'dictation/nano.sha256').read_text().splitlines()]
+    for name in files:
+        (source / name).parent.mkdir(parents=True, exist_ok=True)
+        (source / name).write_text(name)
+    libexec = prefix / 'libexec/kitt'
+    python = base / 'venv/bin/python'
+    python.parent.mkdir(parents=True)
+    python.touch()
+    env.update(KITT_DICTATION='1', KITT_DICTATION_FROM=str(source), KITT_CUDA_PYTHON=str(python))
+    result = run('install.sh', '--no-start')
+    assert f'Dictado: {libexec}' in result.stdout
+    assert sorted(str(p.relative_to(libexec)) for p in libexec.rglob('*') if p.is_file() and not p.is_symlink()) == sorted(files)
+    assert os.readlink(libexec / 'cuda-python') == str(python)
+    (source / 'kitt-cohere').write_text('nuevo')
+    inode = (libexec / 'cohere/model.safetensors').stat().st_ino
+    run('install.sh', '--no-start')
+    assert (libexec / 'kitt-cohere').read_text() == 'nuevo'
+    assert (libexec / 'cohere/model.safetensors').stat().st_ino == inode
+    assert [p.name for p in libexec.parent.iterdir()] == ['kitt']
+    env.update(KITT_DICTATION='0', KITT_CUDA_PYTHON='')
+    del env['KITT_DICTATION_FROM']
+
     autostart.parent.mkdir(parents=True)
     foreign = '[Desktop Entry]\nType=Application\nExec=/otra/app\n'
     autostart.write_text(foreign)
     run('uninstall.sh')
     assert autostart.read_text() == foreign
     assert prefs.exists() and user_data.exists() and user_config.exists()
-    assert not binary.exists() and not desktop.exists()
+    assert not binary.exists() and not desktop.exists() and not libexec.exists()
     assert not list(theme.rglob(f'{APP_ID}.*'))
 
     # Un lanzador ajeno con la misma identidad se conserva.

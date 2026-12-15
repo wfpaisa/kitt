@@ -15,6 +15,8 @@ for location in "$PREFIX" "$DATA" "$CONFIG"; do
     esac
 done
 BIN=$PREFIX/bin/kitt
+# Auxiliares del dictado; Kitt los busca en ../libexec/kitt junto a su ejecutable.
+LIBEXEC=$PREFIX/libexec/kitt
 APP_ID=dev.kitt.Kitt
 THEME=$DATA/icons/hicolor
 DESKTOP=$DATA/applications/$APP_ID.desktop

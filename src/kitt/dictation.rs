@@ -33,7 +33,15 @@ pub fn helper() -> Result<std::path::PathBuf> {
 }
 
 fn cuda_python() -> Option<std::path::PathBuf> {
-    let configured = std::env::var_os("KITT_CUDA_PYTHON").map(std::path::PathBuf::from);
+    // install.sh deja un enlace al intérprete elegido junto a los auxiliares. Se lee un solo
+    // nivel: el intérprete de un entorno virtual tiene que conservar su propia ruta.
+    let installed = || {
+        let exe = std::env::current_exe().ok()?;
+        std::fs::read_link(exe.parent()?.join("../libexec/kitt/cuda-python")).ok()
+    };
+    let configured = std::env::var_os("KITT_CUDA_PYTHON")
+        .map(std::path::PathBuf::from)
+        .or_else(installed);
     #[cfg(debug_assertions)]
     let configured = configured.or_else(|| {
         Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cohere/ui/.venv/bin/python"))

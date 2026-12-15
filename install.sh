@@ -40,7 +40,56 @@ if [ "$profile" = dev ]; then
 else
     (cd "$ROOT" && cargo build --release --offline)
     built="$ROOT/target/release/kitt"
+    # KITT_DICTATION=0 instala sin dictado; KITT_DICTATION_FROM indica auxiliares ya preparados.
+    dictation=${KITT_DICTATION_FROM:-}
+    if [ "${KITT_DICTATION:-1}" = 0 ]; then
+        dictation=
+    elif [ -z "$dictation" ]; then
+        if [ -f "$ROOT/target/release/cohere/model.safetensors" ] || [ -n "${COHERE_MODEL:-}" ]; then
+            "$ROOT/scripts/build-dictation.sh" --dev
+            dictation=$ROOT/target/release
+        else
+            warn 'Se instala sin dictado. Indica COHERE_MODEL con la ruta del modelo Nano.'
+        fi
+    fi
 fi
+# Copia un archivo del dictado; si no cambió, lo enlaza desde la instalación anterior.
+put() {
+    if [ -f "$LIBEXEC/$2" ] && cmp -s "$1" "$LIBEXEC/$2"; then
+        ln "$LIBEXEC/$2" "$stage/$2"
+    else
+        cp -L "$1" "$stage/$2"
+    fi
+}
+install_dictation() {
+    mkdir -p "$PREFIX/libexec"
+    stage=$(mktemp -d "$PREFIX/libexec/.kitt.XXXXXX")
+    chmod 755 "$stage"
+    trap 'rm -f "$tmp"; rm -rf "$stage"' EXIT HUP INT TERM
+    mkdir -p "$stage/lib" "$stage/fonts" "$stage/cohere/alignment_tokenizer"
+    for file in kitt-cohere kitt-dictation arrow-down-a-z.svg arrow-down-one-0.svg copy-01.svg \
+        fonts/Inter-Regular.ttf fonts/Inter-SemiBold.ttf fonts/OFL.txt \
+        lib/libtorch_cpu.so lib/libc10.so lib/libgomp-98b21ff3.so.1; do
+        put "$1/$file" "$file"
+    done
+    while read -r _ file; do
+        put "$1/cohere/$file" "cohere/$file"
+    done < "$ROOT/dictation/nano.sha256"
+    # Intérprete de confianza para CUDA: KITT_CUDA_PYTHON o el entorno de desarrollo junto al proyecto.
+    python=${KITT_CUDA_PYTHON:-}
+    if [ -z "$python" ] && [ -x "$ROOT/../cohere/ui/.venv/bin/python" ]; then
+        python=$(cd "$ROOT/.." && pwd)/cohere/ui/.venv/bin/python
+    fi
+    case $python in
+        /*) ln -s "$python" "$stage/cuda-python" ;;
+        '') ;;
+        *) warn 'KITT_CUDA_PYTHON debe ser una ruta absoluta; el dictado usará la CPU.' ;;
+    esac
+    rm -rf "$LIBEXEC.old"
+    if [ -e "$LIBEXEC" ]; then mv "$LIBEXEC" "$LIBEXEC.old"; fi
+    mv "$stage" "$LIBEXEC"
+    rm -rf "$LIBEXEC.old"
+}
 stop_app
 mkdir -p "$PREFIX/bin" "$THEME/scalable/apps" "$THEME/512x512/apps" "$DATA/applications"
 tmp=$(mktemp "$PREFIX/bin/.kitt.XXXXXX")
@@ -48,6 +97,9 @@ trap 'rm -f "$tmp"' EXIT HUP INT TERM
 cp "$built" "$tmp"
 chmod 755 "$tmp"
 mv -f "$tmp" "$BIN"
+if [ -n "${dictation:-}" ]; then
+    install_dictation "$dictation"
+fi
 rm -f "$THEME/scalable/apps/$APP_ID.svg"
 cp "$ROOT/assets/kitt-symbolic.svg" "$THEME/scalable/apps/kitt-symbolic.svg"
 cp "$ROOT/assets/kitt-512.png" "$THEME/512x512/apps/$APP_ID.png"
@@ -83,4 +135,5 @@ refresh_cache
 if "$start"; then
     setsid "$BIN" app >/dev/null 2>&1 &
 fi
+if [ -n "${dictation:-}" ]; then printf 'Dictado: %s\n' "$LIBEXEC"; fi
 printf 'Instalado: %s\nIconos: %s\nLanzador: %s\nDesinstalar: %s/uninstall.sh (con las mismas rutas PREFIX/XDG).\n' "$BIN" "$THEME" "$DESKTOP" "$ROOT"

@@ -18,6 +18,7 @@ if "$purge"; then
 fi
 stop_app
 rm -f "$BIN"
+rm -rf "$LIBEXEC"
 if [ -f "$DESKTOP" ] && {
     grep -qx 'X-Kitt-Installed=true' "$DESKTOP" ||
     grep -qx 'X-Kitt-Identity=true' "$DESKTOP" ||

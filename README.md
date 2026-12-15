@@ -40,7 +40,7 @@ just appimage
 ./target/Kitt-dictado-x86_64.AppImage
 ```
 
-Se pueden indicar los snapshots de lectura con `PHONON_MODEL` y `PHONON_VOICES`. La receta valida los archivos de Nano con `dictation/nano.sha256`. Para desarrollo, `scripts/build-dictation.sh` prepara los auxiliares junto a `target/release/kitt`. El instalador tradicional instala solo el ejecutable principal. Las pruebas de campo de texto se ejecutan con `scripts/test-dictation.sh` y requieren Xvfb, xdotool y PyGObject. Consulta el [registro de pruebas y pendientes](docs/PLAN-dictado-cohere.md).
+Se pueden indicar los snapshots de lectura con `PHONON_MODEL` y `PHONON_VOICES`. La receta valida los archivos de Nano con `dictation/nano.sha256`. Para desarrollo, `scripts/build-dictation.sh` prepara los auxiliares junto a `target/release/kitt`. `./install.sh` (o `just instalar`) copia también el dictado en `~/.local/libexec/kitt`: la barra, el motor, LibTorch y el modelo Nano (unos 1,3 GB). En las reinstalaciones enlaza los archivos que no cambiaron. Si existe `../cohere/ui/.venv/bin/python` junto al proyecto, o si instalas con `KITT_CUDA_PYTHON=/ruta/al/python`, deja allí un enlace `cuda-python` y el dictado puede usar la GPU sin variables al arrancar. Con `KITT_DICTATION=0` se instala sin dictado. Las pruebas de campo de texto se ejecutan con `scripts/test-dictation.sh` y requieren Xvfb, xdotool y PyGObject. Consulta el [registro de pruebas y pendientes](docs/PLAN-dictado-cohere.md).
 
 ## Requisitos
 
