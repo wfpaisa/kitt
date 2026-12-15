@@ -268,11 +268,14 @@ pub async fn place_widget(title: String, indicator: &'static str) -> anyhow::Res
         "belowIndicator":indicator, "margin":6, "above":true,
         "skipSwitcher":true, "focus":true
     });
-    for attempt in 0..5 {
-        match proxy.place_mine(&filter, &options.to_string(), 50).await {
+    // Tras un rato sin uso, la primera ventana tarda más en aparecer: con pocos
+    // intentos se agotaba la espera y GNOME la dejaba en su posición por defecto.
+    // Como en `place_hud`, esperas cortas la toman apenas tiene título (unos 2,4 s).
+    for attempt in 0..80 {
+        match proxy.place_mine(&filter, &options.to_string(), 30).await {
             Ok(_) => break,
-            Err(error) if attempt == 4 => return Err(error.into()),
-            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(15)).await,
+            Err(error) if attempt == 79 => return Err(error.into()),
+            Err(_) => {}
         }
     }
     tokio::time::sleep(std::time::Duration::from_millis(120)).await;
