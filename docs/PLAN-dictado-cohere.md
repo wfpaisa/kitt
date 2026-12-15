@@ -59,3 +59,5 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Etapas 3 y 4. Insertar por AT-SPI con comprobación del campo y el cursor. En automático se entregan frases finales. Sin campo verificable, solo se ofrece copiar. Se conserva el portapapeles salvo petición explícita de copia.
 - [x] Xvfb y GtkEntry. Inserción manual, automática con dos frases y bloqueo al desplazar el cursor. Repetir con scripts/test-dictation.sh.
 - [ ] Verificar en GNOME Wayland con micrófono físico, navegador y Electron. La validación de compatibilidad sigue abierta.
+- [x] Etapa 5. Generar AppImage x86_64 con Nano, libtorch CPU, auxiliares, Phonon y voces. Verificar los ocho archivos de Nano con SHA-256. Extraer la imagen, ejecutar AppRun --help y transcribir la muestra española con el motor y los pesos extraídos en un entorno de variables vacío.
+- [ ] Validar el montaje FUSE y el escritorio completo en otro equipo sin cachés. Revisar avisos de redistribución antes de publicar.

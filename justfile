@@ -122,3 +122,7 @@ lint-dev:
 # Pruebas en modo dev
 test-dev:
     cargo test --offline
+
+# Empaqueta Kitt, Phonon y el dictado local. Requiere COHERE_MODEL.
+appimage:
+    scripts/appimage.sh
