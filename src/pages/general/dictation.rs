@@ -15,6 +15,7 @@ destinations! {
         Automatic => ("app.autoDictate", Some("app.autoDictateDetail"), "app.dictate"),
     }
     "app.nav.indicator" => {
+        Monitor => ("app.monitor", None, "app.activeMonitor"),
         Position => ("app.position", None, "app.dictate"),
         Wave => ("app.wave", None, "app.dictate"),
         Timer => ("app.elapsed", None, "app.dictate"),
@@ -41,30 +42,78 @@ const LANGS: &[(&str, &str)] = &[
 pub(super) struct Controls {
     language: Entity<Select>,
     mic: Entity<Select>,
+    monitor: Entity<Select>,
+    screens: Vec<String>,
     sources: Vec<(String, String)>,
 }
-fn sources() -> Vec<(String, String)> {
-    let Ok(out) = std::process::Command::new("pactl")
-        .args(["-f", "json", "list", "sources"])
-        .output()
-    else {
-        return vec![];
-    };
-    serde_json::from_slice::<Vec<serde_json::Value>>(&out.stdout)
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|v| {
-            let id = v["name"].as_str()?;
-            if id.ends_with(".monitor") {
-                return None;
+fn inputs(sources: &[serde_json::Value]) -> Vec<(String, String)> {
+    let mut entries = vec![];
+    for source in sources {
+        let Some(id) = source["name"].as_str() else {
+            continue;
+        };
+        if id.ends_with(".monitor") {
+            continue;
+        }
+        let label = source["description"].as_str().unwrap_or(id);
+        let before = entries.len();
+        for port in source["ports"].as_array().into_iter().flatten() {
+            let Some(name) = port["name"].as_str() else {
+                continue;
+            };
+            if matches!(
+                port["availability"].as_str(),
+                Some("not available" | "unavailable" | "no")
+            ) {
+                continue;
             }
-            Some((id.into(), v["description"].as_str().unwrap_or(id).into()))
+            let desc = port["description"].as_str().unwrap_or(name);
+            entries.push((
+                format!("{id}|{name}"),
+                format!("{desc} – {}", label.trim_end_matches(" Analog Stereo")),
+            ));
+        }
+        if entries.len() == before {
+            entries.push((id.into(), label.into()));
+        }
+    }
+    entries
+}
+fn screens() -> Vec<String> {
+    crate::kitt::dictation::helper()
+        .ok()
+        .and_then(|path| {
+            std::process::Command::new(path)
+                .arg("--monitors")
+                .output()
+                .ok()
         })
-        .collect()
+        .map(|out| {
+            String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .map(String::from)
+                .collect()
+        })
+        .unwrap_or_default()
 }
 impl Controls {
     pub(super) fn new(cx: &mut Context<GeneralPage>) -> Self {
         let language = cx.new(|cx| Select::native(&[], 0, cx));
+        let monitor = cx.new(|cx| Select::native(&[], 0, cx));
+        cx.subscribe(&monitor, |page, _, e: &Selected, cx| {
+            if let Some(c) = &page.dictation {
+                let selected = if e.0 == 0 {
+                    String::new()
+                } else if let Some(name) = c.screens.get(e.0 - 1) {
+                    name.clone()
+                } else {
+                    return;
+                };
+                app::save(cx, |s| s.dictation_monitor = selected);
+                cx.notify();
+            }
+        })
+        .detach();
         let mic = cx.new(|cx| Select::native(&[], 0, cx));
         cx.subscribe(&language, |_, _, e: &Selected, cx| {
             app::save(cx, |s| s.dictation_language = LANGS[e.0].0.into());
@@ -85,6 +134,8 @@ impl Controls {
         .detach();
         Self {
             language,
+            monitor,
+            screens: vec![],
             mic,
             sources: vec![],
         }
@@ -167,6 +218,16 @@ impl Controls {
             ],
             cx,
         );
+        let mut monitors = vec![t("app.activeMonitor").into()];
+        monitors.extend(self.screens.iter().cloned().map(SharedString::from));
+        let selected = self
+            .screens
+            .iter()
+            .position(|m| m == &s.dictation_monitor)
+            .map_or(0, |i| i + 1);
+        self.monitor.update(cx, |v, cx| {
+            v.set_dynamic(monitors, selected, !self.screens.is_empty(), cx)
+        });
         let pos = segmented(
             "dictation-position",
             &["app.top", "app.bottom"],
@@ -202,6 +263,11 @@ impl Controls {
         let indicator = form.section(
             "app.nav.indicator",
             vec![
+                row(
+                    &ITEMS[Monitor as usize],
+                    div().w(u(255.)).child(self.monitor.clone()),
+                    cx,
+                ),
                 row(&ITEMS[Position as usize], pos, cx),
                 row(&ITEMS[Wave as usize], wave, cx),
                 row(&ITEMS[Timer as usize], timer, cx),
@@ -213,16 +279,34 @@ impl Controls {
 }
 impl GeneralPage {
     pub fn refresh_sources(&self, cx: &mut Context<Self>) {
-        let task = cx.background_executor().spawn(async { sources() });
+        let task = cx.background_executor().spawn(async {
+            (
+                inputs(&crate::kitt::dictation::sources().unwrap_or_default()),
+                screens(),
+            )
+        });
         cx.spawn(async move |page, cx| {
-            let list = task.await;
+            let (list, screens) = task.await;
             let _ = page.update(cx, |p, cx| {
                 if let Some(c) = &mut p.dictation {
                     c.sources = list;
+                    c.screens = screens;
                     cx.notify();
                 }
             });
         })
         .detach();
     }
+}
+
+#[core::prelude::v1::test]
+fn distinct_ports() {
+    let device = serde_json::json!({"name":"pc","description":"PC Analog Stereo","ports":[{"name":"front","description":"Mic frente"},{"name":"rear","description":"Mic atrás"},{"name":"line","availability":"not available"}]});
+    assert_eq!(
+        inputs(&[device]),
+        vec![
+            ("pc|front".into(), "Mic frente – PC".into()),
+            ("pc|rear".into(), "Mic atrás – PC".into())
+        ]
+    );
 }

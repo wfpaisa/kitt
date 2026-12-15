@@ -6,6 +6,78 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
+pub fn helper() -> Result<std::path::PathBuf> {
+    let dir = std::env::current_exe()?
+        .parent()
+        .context("Sin directorio del ejecutable")?
+        .to_owned();
+    let helper = dir.join("../libexec/kitt/kitt-dictation");
+    let path = if helper.is_file() {
+        helper
+    } else {
+        dir.join("kitt-dictation")
+    };
+    // instalar-dev copia únicamente kitt. Los auxiliares permanecen en el proyecto.
+    #[cfg(debug_assertions)]
+    let path = {
+        let local =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("target/release/kitt-dictation");
+        if local.is_file() { local } else { path }
+    };
+    Ok(path)
+}
+
+pub fn sources() -> Result<Vec<serde_json::Value>> {
+    let output = Command::new("pactl")
+        .args(["-f", "json", "list", "sources"])
+        .output()?;
+    anyhow::ensure!(
+        output.status.success(),
+        "No se pudieron consultar las entradas de audio"
+    );
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+fn current_port(device: &str) -> Option<String> {
+    sources().ok()?.into_iter().find(|v| v["name"] == device)?["active_port"]
+        .as_str()
+        .map(String::from)
+}
+struct Port {
+    device: String,
+    selected: String,
+    previous: String,
+}
+impl Port {
+    fn select(device: &str, selected: &str) -> Result<Option<Self>> {
+        let previous = current_port(device).context("El micrófono no está disponible")?;
+        if previous == selected {
+            return Ok(None);
+        }
+        anyhow::ensure!(
+            Command::new("pactl")
+                .args(["set-source-port", device, selected])
+                .status()?
+                .success(),
+            "No se pudo cambiar el puerto de audio"
+        );
+        Ok(Some(Self {
+            device: device.into(),
+            selected: selected.into(),
+            previous,
+        }))
+    }
+}
+impl Drop for Port {
+    fn drop(&mut self) {
+        if current_port(&self.device).as_deref() == Some(self.selected.as_str()) {
+            let _ = Command::new("pactl")
+                .args(["set-source-port", &self.device, &self.previous])
+                .status();
+        }
+    }
+}
+
 #[derive(Default)]
 pub struct Session(Option<Child>);
 impl Session {
@@ -20,23 +92,7 @@ impl Session {
                 .write_all(b"s")?;
             return Ok("deteniendo dictado");
         }
-        let dir = std::env::current_exe()?
-            .parent()
-            .context("Sin directorio del ejecutable")?
-            .to_owned();
-        let helper = dir.join("../libexec/kitt/kitt-dictation");
-        let path = if helper.is_file() {
-            helper
-        } else {
-            dir.join("kitt-dictation")
-        };
-        // instalar-dev copia únicamente kitt. Los auxiliares permanecen en el proyecto.
-        #[cfg(debug_assertions)]
-        let path = {
-            let local = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("target/release/kitt-dictation");
-            if local.is_file() { local } else { path }
-        };
+        let path = helper()?;
         let mut command = Command::new(path);
         let prefs = crate::app::prefs::Prefs::saved();
         let color = prefs.accent.color_with(prefs.custom_rgb());
@@ -62,8 +118,19 @@ impl Session {
             command.arg("--auto");
         }
         command.env("KITT_DICTATION_LANGUAGE", &settings.dictation_language);
+        command.env("KITT_MONITOR", settings.dictation_monitor.as_str());
+        let mut port = None;
         if !settings.dictation_device.is_empty() {
-            command.env("PULSE_SOURCE", &settings.dictation_device);
+            let device = if let Some((device, name)) = settings.dictation_device.split_once('|') {
+                port = Port::select(device, name)?;
+                device
+            } else {
+                &settings.dictation_device
+            };
+            command.env("PULSE_SOURCE", device);
+        }
+        if port.is_some() {
+            command.env("KITT_PORT_SIGNAL", "1").stdout(Stdio::piped());
         }
         self.0 = Some(
             command
@@ -71,6 +138,16 @@ impl Session {
                 .spawn()
                 .context("No se pudo iniciar la barra de dictado")?,
         );
+        if let Some(port) = port
+            && let Some(mut pipe) = self.0.as_mut().and_then(|c| c.stdout.take())
+        {
+            // El auxiliar avisa al soltar el micrófono. EOF también restaura tras un fallo.
+            std::thread::spawn(move || {
+                use std::io::Read;
+                let _ = pipe.read(&mut [0u8; 1]);
+                drop(port);
+            });
+        }
         Ok("dictando")
     }
 }

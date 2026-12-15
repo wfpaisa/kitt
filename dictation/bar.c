@@ -5,6 +5,7 @@
 #include <glib-unix.h>
 #include <gtk/gtk.h>
 #include <math.h>
+#include <stdio.h>
 #include <unistd.h>
 
 static GtkWidget *window, *label, *wave, *action, *status;
@@ -20,6 +21,8 @@ static char *directory;
 static int audio_fd = -1;
 
 static void stop_capture(void) {
+  if (!stopping && g_getenv("KITT_PORT_SIGNAL"))
+    g_print("released\n"), fflush(stdout);
   stopping = TRUE;
   gtk_widget_hide(mode);
   memset(levels, 0, sizeof levels);
@@ -326,6 +329,11 @@ static GtkWidget *button(Glyph glyph, const char *tip, GCallback callback) {
   g_signal_connect_swapped(b, "clicked", callback, NULL);
   return b;
 }
+static char *monitor_name(GdkDisplay *display, int index) {
+  GdkMonitor *m = gdk_display_get_monitor(display, index);
+  const char *model = gdk_monitor_get_model(m);
+  return g_strdup_printf("%d · %s", index + 1, model ? model : "Monitor");
+}
 int main(int argc, char **argv) {
   gdk_set_allowed_backends("x11");
 
@@ -334,6 +342,14 @@ int main(int argc, char **argv) {
   g_autofree char *fonts = g_build_filename(directory, "fonts", NULL);
   FcConfigAppFontAddDir(NULL, (const FcChar8 *)fonts);
   gtk_init(&argc, &argv);
+  GdkDisplay *display = gdk_display_get_default();
+  if (argc > 1 && !strcmp(argv[1], "--monitors")) {
+    for (int i = 0; i < gdk_display_get_n_monitors(display); i++) {
+      g_autofree char *name = monitor_name(display, i);
+      g_print("%s\n", name);
+    }
+    return 0;
+  }
   pending = g_string_new(NULL);
   written = g_string_new(NULL);
   destination = destination_capture();
@@ -348,12 +364,17 @@ int main(int argc, char **argv) {
   gtk_window_set_skip_taskbar_hint(win, TRUE);
   gtk_window_set_type_hint(win, GDK_WINDOW_TYPE_HINT_NOTIFICATION);
   gtk_window_set_resizable(win, FALSE);
-  GdkDisplay *display = gtk_widget_get_display(window);
+
   GdkDevice *pointer =
       gdk_seat_get_pointer(gdk_display_get_default_seat(display));
   int x, y;
   gdk_device_get_position(pointer, NULL, &x, &y);
   GdkMonitor *monitor = gdk_display_get_monitor_at_point(display, x, y);
+  for (int i = 0; i < gdk_display_get_n_monitors(display); i++) {
+    g_autofree char *name = monitor_name(display, i);
+    if (!g_strcmp0(name, g_getenv("KITT_MONITOR")))
+      monitor = gdk_display_get_monitor(display, i);
+  }
   GdkRectangle area;
   gdk_monitor_get_workarea(monitor, &area);
   GdkVisual *visual = gdk_screen_get_rgba_visual(gtk_widget_get_screen(window));
@@ -442,9 +463,12 @@ int main(int argc, char **argv) {
   gtk_widget_set_size_request(box, width, -1);
   gtk_window_move(win, area.x + (area.width - width) / 2,
                   area.y + (g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") == 0
-                                ? 40 : area.height - 124));
-  gtk_widget_set_no_show_all(wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
-  gtk_widget_set_no_show_all(timer, g_strcmp0(g_getenv("KITT_DICTATION_TIMER"), "0") == 0);
+                                ? 40
+                                : area.height - 124));
+  gtk_widget_set_no_show_all(
+      wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
+  gtk_widget_set_no_show_all(
+      timer, g_strcmp0(g_getenv("KITT_DICTATION_TIMER"), "0") == 0);
   gtk_widget_show_all(window);
   g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP, control, NULL);
   g_idle_add(start, NULL);
