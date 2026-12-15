@@ -43,7 +43,7 @@ pub(super) struct Controls {
     language: Entity<Select>,
     mic: Entity<Select>,
     monitor: Entity<Select>,
-    screens: Vec<String>,
+    screens: Vec<(String, String)>,
     sources: Vec<(String, String)>,
 }
 fn inputs(sources: &[serde_json::Value]) -> Vec<(String, String)> {
@@ -79,7 +79,7 @@ fn inputs(sources: &[serde_json::Value]) -> Vec<(String, String)> {
     }
     entries
 }
-fn screens() -> Vec<String> {
+fn screens() -> Vec<(String, String)> {
     crate::kitt::dictation::helper()
         .ok()
         .and_then(|path| {
@@ -91,7 +91,10 @@ fn screens() -> Vec<String> {
         .map(|out| {
             String::from_utf8_lossy(&out.stdout)
                 .lines()
-                .map(String::from)
+                .map(|line| {
+                    let (id, label) = line.split_once('\t').unwrap_or((line, line));
+                    (id.into(), label.into())
+                })
                 .collect()
         })
         .unwrap_or_default()
@@ -104,7 +107,7 @@ impl Controls {
             if let Some(c) = &page.dictation {
                 let selected = if e.0 == 0 {
                     String::new()
-                } else if let Some(name) = c.screens.get(e.0 - 1) {
+                } else if let Some((name, _)) = c.screens.get(e.0 - 1) {
                     name.clone()
                 } else {
                     return;
@@ -219,11 +222,20 @@ impl Controls {
             cx,
         );
         let mut monitors = vec![t("app.activeMonitor").into()];
-        monitors.extend(self.screens.iter().cloned().map(SharedString::from));
+        monitors.extend(
+            self.screens
+                .iter()
+                .map(|(_, label)| SharedString::from(label.clone())),
+        );
         let selected = self
             .screens
             .iter()
-            .position(|m| m == &s.dictation_monitor)
+            .position(|(id, _)| {
+                id == &s.dictation_monitor
+                    || s.dictation_monitor
+                        .split_once(" · ")
+                        .is_some_and(|(_, old)| old == id)
+            })
             .map_or(0, |i| i + 1);
         self.monitor.update(cx, |v, cx| {
             v.set_dynamic(monitors, selected, !self.screens.is_empty(), cx)

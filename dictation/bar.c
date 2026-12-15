@@ -409,6 +409,47 @@ static char *monitor_name(GdkDisplay *display, int index) {
   const char *model = gdk_monitor_get_model(m);
   return g_strdup_printf("%d · %s", index + 1, model ? model : "Monitor");
 }
+// Mutter enumera las pantallas físicas en el orden del panel de GNOME.
+// GDK/XWayland puede enumerar primero la principal. Cruzar por conector.
+static gboolean list_gnome_monitors(GdkDisplay *display) {
+  g_autoptr(GDBusConnection) bus =
+      g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
+  if (!bus)
+    return FALSE;
+  g_autoptr(GVariant) state = g_dbus_connection_call_sync(
+      bus, "org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig",
+      "org.gnome.Mutter.DisplayConfig", "GetCurrentState", NULL, NULL,
+      G_DBUS_CALL_FLAGS_NO_AUTO_START, 1200, NULL, NULL);
+  if (!state || g_variant_n_children(state) < 2)
+    return FALSE;
+  g_autoptr(GVariant) physical = g_variant_get_child_value(state, 1);
+  if (!g_variant_is_of_type(physical,
+                            G_VARIANT_TYPE("a((ssss)a(siiddada{sv})a{sv})")))
+    return FALSE;
+  g_autoptr(GString) rows = g_string_new(NULL);
+  int matched = 0;
+  for (gsize i = 0; i < g_variant_n_children(physical); i++) {
+    g_autoptr(GVariant) item = g_variant_get_child_value(physical, i);
+    g_autoptr(GVariant) spec = g_variant_get_child_value(item, 0);
+    g_autoptr(GVariant) props = g_variant_get_child_value(item, 2);
+    const char *connector, *name;
+    g_variant_get_child(spec, 0, "&s", &connector);
+    if (!g_variant_lookup(props, "display-name", "&s", &name))
+      name = connector;
+    for (int j = 0; j < gdk_display_get_n_monitors(display); j++) {
+      GdkMonitor *screen = gdk_display_get_monitor(display, j);
+      if (g_strcmp0(gdk_monitor_get_model(screen), connector))
+        continue;
+      g_string_append_printf(rows, "%s\t%zu · %s\n", connector, i + 1, name);
+      matched++;
+      break;
+    }
+  }
+  if (!matched || matched != gdk_display_get_n_monitors(display))
+    return FALSE;
+  g_print("%s", rows->str);
+  return TRUE;
+}
 int main(int argc, char **argv) {
   gdk_set_allowed_backends("x11");
 
@@ -419,9 +460,13 @@ int main(int argc, char **argv) {
   gtk_init(&argc, &argv);
   GdkDisplay *display = gdk_display_get_default();
   if (argc > 1 && !strcmp(argv[1], "--monitors")) {
+    if (list_gnome_monitors(display))
+      return 0;
     for (int i = 0; i < gdk_display_get_n_monitors(display); i++) {
       g_autofree char *name = monitor_name(display, i);
-      g_print("%s\n", name);
+      const char *connector =
+          gdk_monitor_get_model(gdk_display_get_monitor(display, i));
+      g_print("%s\t%s\n", connector ? connector : name, name);
     }
     return 0;
   }
@@ -469,8 +514,15 @@ int main(int argc, char **argv) {
   GdkMonitor *monitor = gdk_display_get_monitor_at_point(display, x, y);
   for (int i = 0; i < gdk_display_get_n_monitors(display); i++) {
     g_autofree char *name = monitor_name(display, i);
-    if (!g_strcmp0(name, g_getenv("KITT_MONITOR")))
-      monitor = gdk_display_get_monitor(display, i);
+    GdkMonitor *candidate = gdk_display_get_monitor(display, i);
+    const char *saved = g_getenv("KITT_MONITOR");
+    const char *legacy = saved ? strstr(saved, " · ") : NULL;
+    const char *connector = gdk_monitor_get_model(candidate);
+    if (saved && *saved &&
+        (connector
+             ? !g_strcmp0(connector, legacy ? legacy + strlen(" · ") : saved)
+             : !g_strcmp0(name, saved)))
+      monitor = candidate;
   }
   GdkRectangle area;
   gdk_monitor_get_workarea(monitor, &area);
