@@ -20,13 +20,21 @@ En **Voz a texto → Dictado** puedes elegir el atajo, el idioma y el micrófono
 
 En **Indicador** puedes seleccionar el monitor de la barra manual, colocarla arriba o abajo y mostrar u ocultar la onda y el tiempo. En GNOME, las pantallas se muestran con el número y el nombre de Ajustes de pantalla cuando se pueden identificar por conector. El monitor activo sigue al puntero al iniciar la sesión. Los ajustes se aplican al siguiente dictado. El audio y el texto no se añaden al historial de lectura.
 
+### Dictados largos y recuperación
+
+Kitt procesa bloques de hasta unos 12 segundos. La barra dibuja solo el texto reciente. Al crecer cada bloque, las actualizaciones provisionales se espacian de 300 a 750 ms. Copiar e insertar conservan el texto completo.
+
+Con el historial habilitado, Kitt actualiza una misma entrada de **Voz a texto** al confirmar cada bloque. Si la aplicación se interrumpe, allí quedan el texto confirmado y los subtítulos. **×** elimina el borrador al cancelar. **No guardar** desactiva estas escrituras. El audio permanece en memoria.
+
+Si el proceso de inferencia falla, Kitt intenta reiniciarlo una vez en CPU y repetir el bloque pendiente. Si también falla el segundo intento, el audio sin confirmar puede perderse. Para ver los diagnósticos del motor, inicia Kitt con `KITT_DICTATION_DEBUG=1`.
+
 ### Procesamiento del dictado
 
 En el widget de **Voz a texto** o en **Voz a texto → Dictado → Transcripción**, activa **Quitar muletillas** para que el modelo omita «eh», «este» y las repeticiones (modo *clean* de Cohere). Desactivada, transcribe palabra por palabra (*verbatim*). Los cambios se aplican al siguiente dictado. El texto siempre se inserta sin tiempos, pero Kitt calcula los tiempos por palabra al cerrar cada tramo. Al terminar, abre el widget y pulsa **Texto** para copiar el último dictado o **SRT** para copiarlo como subtítulos. El botón de idiomas abre la lista **Traducir y copiar a**. Al elegir un idioma, Kitt traduce el dictado en el equipo con el mismo traductor de **Lectura** y lo copia. Si falta el traductor de ese par, lo descarga primero. Si activas **Voz a texto → Dictado → Indicador → Botón para copiar SRT**, la barra muestra un botón más que termina el dictado y copia los subtítulos. Como en [Cohere Transcribe UI](https://github.com/simonw/cohere-transcribe-ui), cada subtítulo contiene hasta siete palabras y se corta al terminar una oración o tras una pausa mayor de 0,8 segundos.
 
 En **Voz a texto → Dictado → Procesamiento**, elige **CPU** (predeterminada), **Automático** (primera GPU Vulkan disponible) o una tarjeta por nombre. El cambio se aplica al próximo dictado. Kitt conserva el UUID de las tarjetas NVIDIA que ya tenían una preferencia guardada. Si la GPU no está disponible o devuelve un error, vuelve a intentarlo en CPU.
 
-El dictado usa [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) con Cohere Transcribe 2 Nano GGUF Q8_0. La CPU y Vulkan comparten el mismo modelo local. No hace falta instalar Python ni CUDA. El selector consulta los dispositivos Vulkan del sistema, incluso si Kitt eligió un controlador concreto para dibujar la interfaz. Si defines `VK_DRIVER_FILES` antes de arrancar, también se respeta en el dictado. En el equipo de [prueba](docs/RESULTADOS-transcribe-cpp.md) la CPU fue más rápida que la Intel UHD 770.
+El dictado usa [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) con Cohere Transcribe 2 Nano GGUF Q8_0. La CPU y Vulkan comparten el mismo modelo local. No hace falta instalar Python ni CUDA. El selector consulta los dispositivos Vulkan del sistema, incluso si Kitt eligió un controlador concreto para dibujar la interfaz. Si defines `VK_DRIVER_FILES` antes de arrancar, también se respeta en el dictado.
 
 ### Probar cambios sin empaquetar
 

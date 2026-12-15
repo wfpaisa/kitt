@@ -1,8 +1,8 @@
 //! PCM S16LE mono 16 kHz por stdin. Una línea por evento en stdout.
 mod backend;
 mod hypothesis;
+mod worker;
 use anyhow::{Context, Result};
-use backend::Backend;
 use hypothesis::Hypothesis;
 use std::{
     io::{self, Read},
@@ -10,6 +10,7 @@ use std::{
     sync::mpsc,
     time::Instant,
 };
+use worker::Engine as Backend;
 
 const RATE: usize = 16000;
 const FRAME: usize = 480;
@@ -26,6 +27,26 @@ struct Segment {
 }
 
 impl Segment {
+    fn reset(&mut self) {
+        self.samples.clear();
+        self.voiced = 0;
+        self.quiet = 0;
+        self.last = 0;
+    }
+
+    fn needs_preview(&self) -> bool {
+        // Mantener el primer resultado rápido. Cuando crece el coste del
+        // bloque, espaciar las hipótesis y evitar recalcular solo silencio.
+        let interval = match self.samples.len() / RATE {
+            0..=2 => 10,
+            3..=5 => 15,
+            6..=8 => 20,
+            _ => 25,
+        } * FRAME;
+        let added = self.samples.len().saturating_sub(self.last);
+        added >= interval && self.quiet < added
+    }
+
     fn push(&mut self, frame: &[f32], speech: bool) {
         self.samples.extend_from_slice(frame);
         if speech {
@@ -81,9 +102,34 @@ fn level(frame: &[f32]) -> f32 {
     (frame.iter().map(|x| x * x).sum::<f32>() / frame.len().max(1) as f32).sqrt()
 }
 
+struct Diagnostics;
+impl log::Log for Diagnostics {
+    fn enabled(&self, meta: &log::Metadata) -> bool {
+        meta.level() <= log::max_level()
+    }
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            eprintln!("{}", record.args());
+        }
+    }
+    fn flush(&self) {}
+}
+
 fn main() -> Result<()> {
+    log::set_logger(&Diagnostics).expect("registro del motor");
+    log::set_max_level(
+        if std::env::var("KITT_DICTATION_DEBUG").as_deref() == Ok("1") {
+            log::LevelFilter::Debug
+        } else {
+            log::LevelFilter::Warn
+        },
+    );
+    transcribe_cpp::init_logging();
     let mut args = std::env::args().skip(1);
     let dir = args.next().context("Falta el directorio de Cohere Nano")?;
+    if dir == "--worker" {
+        return worker::run(Path::new(&args.next().context("Falta el modelo")?));
+    }
     if dir == "--list-devices" {
         return backend::list_devices();
     }
@@ -98,7 +144,10 @@ fn main() -> Result<()> {
     let mut model = Backend::load(Path::new(&dir))?;
     eprintln!("Modelo cargado en {:?}", start.elapsed());
     println!("ready");
-    let mut segment = Segment::default();
+    let mut segment = Segment {
+        samples: Vec::with_capacity(LIMIT + FRAME),
+        ..Default::default()
+    };
     let mut frame = rx.recv().ok();
     let mut elapsed = 0usize;
     while let Some(samples) = frame {
@@ -114,7 +163,7 @@ fn main() -> Result<()> {
         // siguiente bloque. No insertar esa cola antes de conocer el corte.
         let partial = !eof
             && frame.is_none()
-            && segment.samples.len() >= segment.last + 4800
+            && segment.needs_preview()
             && (!hypothesis.automatic || segment.samples.len() < LIMIT - 2 * RATE);
         if segment.audible() && (close || partial) {
             if let Some(cut) = transcribe(
@@ -137,7 +186,7 @@ fn main() -> Result<()> {
             segment.last = segment.samples.len();
         }
         if close {
-            segment = Segment::default();
+            segment.reset();
         }
         if frame.is_none() {
             frame = rx.recv().ok();
@@ -193,6 +242,9 @@ fn transcribe(
         }
         println!("words {}", serde_json::to_string(&words)?);
     }
+    if final_result && !text.is_empty() && std::env::var("KITT_CHECKPOINT").as_deref() == Ok("1") {
+        println!("checkpoint {text}");
+    }
     emit(hypothesis, &text, final_result);
     Ok(cut)
 }
@@ -227,6 +279,30 @@ mod tests {
         );
     }
 
+    #[test]
+    fn preview_adapts_and_skips_silence() {
+        let mut s = Segment::default();
+        for _ in 0..10 {
+            s.push(&[0.1; FRAME], true);
+        }
+        assert!(s.needs_preview());
+        s.last = s.samples.len();
+        for _ in 0..12 {
+            s.push(&[0.; FRAME], false);
+        }
+        assert!(!s.needs_preview());
+        for _ in 0..300 {
+            s.push(&[0.1; FRAME], true);
+        }
+        s.last = s.samples.len() - 10 * FRAME;
+        assert!(!s.needs_preview());
+        s.last -= 15 * FRAME;
+        assert!(s.needs_preview());
+        let capacity = s.samples.capacity();
+        s.reset();
+        assert_eq!(s.samples.capacity(), capacity);
+        assert!(!s.needs_preview());
+    }
     #[test]
     fn silence_is_bounded_and_never_transcribed() {
         let mut s = Segment::default();

@@ -134,6 +134,14 @@ static void cancel(void) {
     g_subprocess_force_exit(engine);
   gtk_main_quit();
 }
+// Distinguir una cancelación explícita de un cierre inesperado del servicio.
+static void discard(void) {
+  if (g_getenv("KITT_PORT_SIGNAL")) {
+    g_print("discard\n");
+    fflush(stdout);
+  }
+  cancel();
+}
 static void clicked(void);
 static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
   char c;
@@ -249,7 +257,7 @@ static gboolean tick(gpointer unused) {
   gtk_label_set_text(GTK_LABEL(timer), text);
   return G_SOURCE_CONTINUE;
 }
-// El texto completo permanece en GtkLabel para accesibilidad. Dibujar la línea
+// El dictado completo permanece en pending/written. Dibujar la línea
 // sin elipsis permite desplazarla por píxeles en vez de saltar entre palabras.
 static double scroll_x, scroll_from, scroll_to;
 static gint64 scroll_start;
@@ -422,12 +430,30 @@ static gboolean flash_step(gpointer unused) {
   return G_SOURCE_REMOVE;
 }
 
+// Acotar tanto las mediciones de Pango como la matriz de alineación.
+// El límite en caracteres también cubre idiomas sin espacios entre palabras.
+static const char *recent(const char *end, const char *begin) {
+  const char *p = end;
+  int spaces = 0;
+  for (int i = 0; i < 256 && p > begin; i++) {
+    const char *prev = g_utf8_prev_char(p);
+    if (g_unichar_isspace(g_utf8_get_char(prev)) && ++spaces == 24)
+      break;
+    p = prev;
+  }
+  return p;
+}
+static const char *tail(const GString *text) {
+  return recent(text->str + text->len, text->str);
+}
 static void preview(const char *partial) {
   if (hidden)
     return;
-  const char *history = destination_lost ? "" : written->str;
-  g_autofree char *confirmed = g_strconcat(
-      history, *history && pending->len ? " " : "", pending->str, NULL);
+  const char *history = destination_lost ? "" : tail(written);
+  g_autofree char *combined = g_strconcat(
+      history, *history && pending->len ? " " : "", tail(pending), NULL);
+  g_autofree char *confirmed = g_strdup(recent(combined + strlen(combined), combined));
+  partial = recent(partial + strlen(partial), partial);
   gboolean placeholder = !*confirmed && !*partial;
   if (placeholder) {
     partial = stopping ? "Sin voz detectada" : "";
@@ -608,7 +634,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     }
     if (!stopping)
       peak = MAX(peak, g_ascii_strtod(line + 6, NULL));
-  } else if (g_str_has_prefix(line, "words ")) {
+  } else if (g_str_has_prefix(line, "words ") ||
+             g_str_has_prefix(line, "checkpoint ")) {
     if (g_getenv("KITT_PORT_SIGNAL")) {
       g_print("%s\n", line);
       fflush(stdout);
@@ -972,7 +999,7 @@ int main(int argc, char **argv) {
   gtk_widget_set_margin_start(buttons, 10);
   controls = reveal(buttons, GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT);
   gtk_container_add(GTK_CONTAINER(box), controls);
-  GtkWidget *close_button = button(CLOSE, "Cancelar", G_CALLBACK(cancel));
+  GtkWidget *close_button = button(CLOSE, "Cancelar", G_CALLBACK(discard));
   gtk_widget_set_name(close_button, "close");
   close_control = reveal(close_button, GTK_REVEALER_TRANSITION_TYPE_CROSSFADE);
   gtk_widget_set_halign(close_control, GTK_ALIGN_END);

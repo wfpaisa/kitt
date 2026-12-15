@@ -97,17 +97,8 @@ fn update(
     })
     .detach();
 }
-fn reload(cx: &mut App) {
+pub(crate) fn reload(cx: &mut App) {
     update(cx, |_| Ok(()));
-}
-
-/// Guarda un dictado terminado, salvo que el historial esté desactivado.
-pub fn record(text: String, srt: Option<String>, cx: &mut App) {
-    if cx.global::<Shared>().get().dictation_retention == HistoryRetention::Off {
-        return;
-    }
-    let entry = Entry::new(text, srt, chrono::Local::now());
-    update(cx, move |dir| dictations::save(dir, &entry));
 }
 
 fn filter(entries: &[Entry], query: &str) -> Vec<usize> {

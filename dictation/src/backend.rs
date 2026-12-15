@@ -6,7 +6,7 @@ use transcribe_cpp::{
     SessionOptions, TimestampKind, TranscriptStyle,
 };
 
-type Prediction = (String, Vec<(String, f64, f64)>);
+pub type Prediction = (String, Vec<(String, f64, f64)>);
 
 fn init(gpu: bool) -> Result<()> {
     let modules = std::env::current_exe()?.with_file_name("transcribe");

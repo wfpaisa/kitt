@@ -474,7 +474,7 @@ impl Engine {
         self.dictation
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .toggle(&self.shared.get(), editor)
+            .toggle(&self.shared, editor)
     }
     pub fn language(&self) -> crate::kitt::i18n::Language {
         self.shared.get().language

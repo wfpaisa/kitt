@@ -28,7 +28,11 @@ fi
 echo ready
 echo 'partial Una prueba de texto suficientemente larga para alcanzar el ancho máximo de la barra sin recortar los botones.'
 sleep .5
-echo 'final Una prueba.'
+if [ "$TEST_MODE" = long ]; then
+    python3 -c 'print("partial " + "áéíóú 🎤 " * 1000); print("checkpoint " + "áéíóú 🎤 " * 1000 + "fin"); print("final " + "áéíóú 🎤 " * 1000 + "fin")'
+else
+    echo 'final Una prueba.'
+fi
 cat >/dev/null
 echo 'final Sí, sí.'
 echo done
@@ -71,7 +75,7 @@ if sys.argv[1] in ("selected-all", "copy"):
 e.connect("changed", lambda e: print(e.get_text(), flush=True))
 Gtk.main()
 PY
-for mode in multiline selection selected-all bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
+for mode in long multiline selection selected-all bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
     /usr/bin/python3 "$tmp/entry.py" "$mode" >"$tmp/result" &
     pid=$!
     sleep .6
@@ -114,7 +118,7 @@ for mode in multiline selection selected-all bridge bridge-hidden reposition aut
         sleep .35
         if xdotool search --onlyvisible --name 'Dictado de Kitt'; then exit 1; fi
     fi
-    if [[ $mode == auto || $mode == shortcut || $mode == selected-all || $mode == multiline || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
+    if [[ $mode == auto || $mode == shortcut || $mode == long || $mode == selected-all || $mode == multiline || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
     sleep .8
     if [[ $mode == copy ]]; then
         grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
@@ -123,7 +127,16 @@ for mode in multiline selection selected-all bridge bridge-hidden reposition aut
     exec 3>&-
     wait "$job"
     kill "$pid"
-    if [[ $mode == bridge* ]]; then
+    if [[ $mode == long ]]; then
+        python3 - "$tmp/events" "$tmp/result" <<'PYTEST'
+import pathlib, sys
+events = pathlib.Path(sys.argv[1]).read_text().splitlines()
+text = "áéíóú 🎤 " * 1000 + "fin"
+assert "checkpoint " + text in events
+assert "last " + text + " Sí, sí." in events
+assert pathlib.Path(sys.argv[2]).read_text().splitlines()[-1] == "AB" + text + " Sí, sí."
+PYTEST
+    elif [[ $mode == bridge* ]]; then
         test "$(grep -Ec '^(insert|last|copy) ' "$tmp/events")" = 1
         grep -Fxq 'insert Una prueba. Sí, sí.' "$tmp/events"
     elif [[ $mode == moved || $mode == copy ]]; then

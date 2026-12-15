@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 export CARGO_TARGET_DIR="$PWD/target/transcribe-build"
 export KITT_RUNTIME_MANIFEST="$CARGO_TARGET_DIR/runtime.paths"
+export TRANSCRIBE_CMAKE_ARGS="${TRANSCRIBE_CMAKE_ARGS:-} -DCMAKE_PROJECT_INCLUDE=$PWD/dictation/scratch.cmake -DKITT_SCRATCH_REV=$(cksum <dictation/scratch.cmake | cut -d' ' -f1)"
 cargo build --locked --release --manifest-path dictation/Cargo.toml
 cargo test --locked --release --manifest-path dictation/Cargo.toml
 out=target/release

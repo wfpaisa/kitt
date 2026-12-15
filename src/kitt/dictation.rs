@@ -1,5 +1,5 @@
 //! Una barra por servicio. Cerrar el canal también cancela la captura al salir.
-use super::settings::Settings;
+use super::{dictations, history::HistoryRetention, settings::Shared};
 use anyhow::{Context, Result};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -173,7 +173,7 @@ impl Session {
     }
     pub fn toggle(
         &mut self,
-        settings: &Settings,
+        shared: &Shared,
         mut editor: Option<super::shell_bridge::EditorTarget>,
     ) -> Result<&'static str> {
         if let Some(child) = &mut self.child
@@ -189,6 +189,8 @@ impl Session {
         if let Some(task) = self.listener.take() {
             let _ = task.join();
         }
+        let settings = shared.get();
+        let shared = shared.clone();
         let path = helper()?;
         let mut command = Command::new(path);
         let runtime = tokio::runtime::Handle::current();
@@ -220,6 +222,10 @@ impl Session {
         for (name, enabled) in [
             // Los tiempos por palabra se calculan siempre al cerrar cada tramo para ofrecer SRT.
             ("KITT_WORD_TIMESTAMPS", true),
+            (
+                "KITT_CHECKPOINT",
+                settings.dictation_retention != HistoryRetention::Off,
+            ),
             ("KITT_DICTATION_TOP", settings.dictation_top),
             ("KITT_DICTATION_WAVE", settings.dictation_wave),
             ("KITT_DICTATION_TIMER", settings.dictation_timer),
@@ -261,6 +267,8 @@ impl Session {
             // Mantener el puerto elegido hasta el cierre, incluso tras recibir audio.
             self.listener = Some(std::thread::spawn(move || {
                 let mut words = Vec::new();
+                let mut draft = Draft::new(shared);
+                let mut completed = false;
                 for line in BufReader::new(pipe)
                     .lines()
                     .map_while(std::result::Result::ok)
@@ -271,6 +279,10 @@ impl Session {
                                 words.extend(batch);
                             }
                         }
+                        line if line.starts_with("checkpoint ") => {
+                            draft.append(&line[11..], &words);
+                        }
+                        "discard" if !completed => draft.discard(),
                         "recording" => recording.store(true, Ordering::Relaxed),
                         "released" => {
                             released.store(true, Ordering::Relaxed);
@@ -292,6 +304,11 @@ impl Session {
                                         }
                                     });
                                 }
+                                let srt = subtitles(&words);
+                                if !completed {
+                                    draft.finish(text, srt.clone());
+                                    completed = true;
+                                }
                                 ui.send(super::bridge::UiEvent::DictationText {
                                     text: text.to_owned(),
                                     copy: match event {
@@ -299,11 +316,23 @@ impl Session {
                                         "srt" => Some(true),
                                         _ => None,
                                     },
-                                    srt: subtitles(&words),
+                                    srt,
                                 });
                             }
                         }
                     }
+                }
+                // Si la barra desaparece sin confirmar ni cancelar, recuperar
+                // solo lo consolidado. Nunca escribir en un editor sin foco.
+                if !completed
+                    && !draft.entry.text.is_empty()
+                    && let Some(ui) = &ui
+                {
+                    ui.send(super::bridge::UiEvent::DictationText {
+                        text: draft.entry.text,
+                        srt: draft.entry.srt,
+                        copy: None,
+                    });
                 }
                 drop(port);
             }));
@@ -321,6 +350,100 @@ impl Drop for Session {
             let _ = task.join();
         }
     }
+}
+
+// Un único archivo atómico por sesión, escrito en orden por el lector de la
+// barra. "No guardar" se consulta de nuevo antes de cada escritura.
+struct Draft {
+    shared: Shared,
+    directory: std::path::PathBuf,
+    entry: dictations::Entry,
+    enabled: bool,
+}
+impl Draft {
+    fn new(shared: Shared) -> Self {
+        let enabled = shared.get().dictation_retention != HistoryRetention::Off;
+        let directory = dictations::directory(shared.own_dir().parent().unwrap());
+        Self {
+            shared,
+            directory,
+            enabled,
+            entry: dictations::Entry::new(String::new(), None, chrono::Local::now()),
+        }
+    }
+    fn append(&mut self, part: &str, words: &[Word]) {
+        if !self.enabled || part.is_empty() {
+            return;
+        }
+        if !self.entry.text.is_empty() {
+            self.entry.text.push(' ');
+        }
+        self.entry.text.push_str(part);
+        self.entry.srt = subtitles(words);
+        self.persist();
+    }
+    fn finish(&mut self, text: &str, srt: Option<String>) {
+        if !self.enabled {
+            return;
+        }
+        self.entry.text = text.to_owned();
+        self.entry.srt = srt;
+        self.persist();
+    }
+    fn persist(&mut self) {
+        if self.shared.get().dictation_retention == HistoryRetention::Off {
+            self.discard();
+        } else if let Err(error) = dictations::save(&self.directory, &self.entry) {
+            tracing::warn!(%error, "No se pudo guardar el dictado");
+        }
+    }
+    fn discard(&mut self) {
+        if self.enabled
+            && let Err(error) = dictations::delete(&self.directory, &self.entry.id)
+        {
+            tracing::warn!(%error, "No se pudo eliminar el borrador");
+        }
+        self.enabled = false;
+        self.entry.text.clear();
+    }
+}
+
+#[test]
+fn checkpoint_recovers_replaces_and_respects_privacy() {
+    use super::settings::Settings;
+    let root = tempfile::tempdir().unwrap();
+    let shared = Shared::new(
+        Settings {
+            dictation_retention: HistoryRetention::Day,
+            ..Default::default()
+        },
+        root.path().join("settings.json"),
+    );
+    let mut draft = Draft::new(shared);
+    draft.append("Hola", &[("Hola".into(), 0., 1.)]);
+    draft.append(
+        "mundo",
+        &[("Hola".into(), 0., 1.), ("mundo".into(), 1., 2.)],
+    );
+    let dir = draft.directory.clone();
+    let recovered = dictations::list(&dir);
+    assert_eq!(recovered.len(), 1);
+    assert_eq!(recovered[0].text, "Hola mundo");
+    assert_eq!(recovered[0].duration_s(), Some(2.));
+    draft.finish("Hola mundo.", None);
+    assert_eq!(dictations::list(&dir), [draft.entry.clone()]);
+    draft.discard();
+    assert!(dictations::list(&dir).is_empty());
+    let mut off = Draft::new(Shared::new(
+        Settings {
+            dictation_retention: HistoryRetention::Off,
+            ..Default::default()
+        },
+        root.path().join("settings.json"),
+    ));
+    off.append("privado", &[]);
+    off.finish("privado", None);
+    assert!(dictations::list(&dir).is_empty());
 }
 
 type Word = (String, f64, f64);
