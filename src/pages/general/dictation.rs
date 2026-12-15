@@ -10,6 +10,7 @@ destinations! {
         Dictate => ("app.dictate", Some("app.dictateDetail"), "app.shortcutWords"),
     }
     "app.nav.dictation" => {
+        Processor => ("app.dictationProcessor", Some("app.processorDetail"), "app.processorKeywords"),
         Mic => ("app.mic", None, "app.dictate"),
         Language => ("app.spoken", None, "app.detect"),
         Automatic => ("app.autoDictate", Some("app.autoDictateDetail"), "app.dictate"),
@@ -41,6 +42,8 @@ const LANGS: &[(&str, &str)] = &[
 
 pub(super) struct Controls {
     language: Entity<Select>,
+    processor: Entity<Select>,
+    devices: Vec<(String, String)>,
     mic: Entity<Select>,
     monitor: Entity<Select>,
     screens: Vec<(String, String)>,
@@ -101,6 +104,22 @@ fn screens() -> Vec<(String, String)> {
 }
 impl Controls {
     pub(super) fn new(cx: &mut Context<GeneralPage>) -> Self {
+        let processor = cx.new(|cx| Select::native(&[], 0, cx));
+        cx.subscribe(&processor, |page, _, e: &Selected, cx| {
+            if let Some(c) = &page.dictation {
+                let choice = match e.0 {
+                    0 => String::new(),
+                    1 => "auto".to_owned(),
+                    i => match c.devices.get(i - 2) {
+                        Some((id, _)) => id.clone(),
+                        None => return,
+                    },
+                };
+                app::save(cx, |s| s.dictation_processor = choice);
+                cx.notify();
+            }
+        })
+        .detach();
         let language = cx.new(|cx| Select::native(&[], 0, cx));
         let monitor = cx.new(|cx| Select::native(&[], 0, cx));
         cx.subscribe(&monitor, |page, _, e: &Selected, cx| {
@@ -136,6 +155,8 @@ impl Controls {
         })
         .detach();
         Self {
+            processor,
+            devices: vec![],
             language,
             monitor,
             screens: vec![],
@@ -204,9 +225,31 @@ impl Controls {
             }),
             cx,
         );
+        let mut options = vec![SharedString::from("CPU"), t("app.auto").into()];
+        options.extend(
+            self.devices
+                .iter()
+                .map(|(_, name)| SharedString::from(name.clone())),
+        );
+        let selected = match s.dictation_processor.as_str() {
+            "" => 0,
+            "auto" => 1,
+            id => self
+                .devices
+                .iter()
+                .position(|(uuid, _)| uuid == id)
+                .map_or(0, |i| i + 2),
+        };
+        self.processor
+            .update(cx, |v, cx| v.set_dynamic(options, selected, true, cx));
         let input = form.section(
             "app.nav.dictation",
             vec![
+                row(
+                    &ITEMS[Processor as usize],
+                    div().w(u(275.)).child(self.processor.clone()),
+                    cx,
+                ),
                 row(
                     &ITEMS[Mic as usize],
                     div().w(u(255.)).child(self.mic.clone()),
@@ -295,12 +338,14 @@ impl GeneralPage {
             (
                 inputs(&crate::kitt::dictation::sources().unwrap_or_default()),
                 screens(),
+                crate::kitt::dictation::accelerators(),
             )
         });
         cx.spawn(async move |page, cx| {
-            let (list, screens) = task.await;
+            let (list, screens, devices) = task.await;
             let _ = page.update(cx, |p, cx| {
                 if let Some(c) = &mut p.dictation {
+                    c.devices = devices;
                     c.sources = list;
                     c.screens = screens;
                     cx.notify();

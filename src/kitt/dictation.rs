@@ -32,6 +32,53 @@ pub fn helper() -> Result<std::path::PathBuf> {
     Ok(path)
 }
 
+fn cuda_python() -> Option<std::path::PathBuf> {
+    let configured = std::env::var_os("KITT_CUDA_PYTHON").map(std::path::PathBuf::from);
+    #[cfg(debug_assertions)]
+    let configured = configured.or_else(|| {
+        Some(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../cohere/ui/.venv/bin/python"))
+    });
+    configured.filter(|p| p.is_absolute() && p.is_file())
+}
+
+pub fn accelerators() -> Vec<(String, String)> {
+    if cuda_python().is_none() {
+        return vec![];
+    }
+    let Ok(out) = Command::new("nvidia-smi")
+        .args(["--query-gpu=index,uuid,name", "--format=csv,noheader"])
+        .output()
+    else {
+        return vec![];
+    };
+    if !out.status.success() {
+        return vec![];
+    }
+    parse_gpus(&String::from_utf8_lossy(&out.stdout))
+}
+
+fn parse_gpus(lines: &str) -> Vec<(String, String)> {
+    lines
+        .lines()
+        .filter_map(|line| {
+            let mut cols = line.splitn(3, ',').map(str::trim);
+            let index = cols.next()?.parse::<u32>().ok()?;
+            let id = cols.next()?.strip_prefix("GPU-")?;
+            let name = cols.next()?.trim_start_matches("NVIDIA ");
+            Some((format!("GPU-{id}"), format!("GPU {index} · {name}")))
+        })
+        .collect()
+}
+
+#[test]
+fn cuda_ids_survive_reordering() {
+    let devices = parse_gpus(
+        "1, GPU-abcd, NVIDIA GeForce RTX 5060 Ti\n0, GPU-efgh, NVIDIA GeForce RTX 5070 Ti",
+    );
+    assert_eq!(devices[0].0, "GPU-abcd");
+    assert_eq!(devices[1].1, "GPU 0 · GeForce RTX 5070 Ti");
+}
+
 pub fn sources() -> Result<Vec<serde_json::Value>> {
     let output = Command::new("pactl")
         .args(["-f", "json", "list", "sources"])
@@ -171,6 +218,24 @@ impl Session {
         }
         if settings.dictation_auto {
             command.arg("--auto");
+        }
+        command.env_remove("KITT_CUDA_DEVICE");
+        let choice = &settings.dictation_processor;
+        if !choice.is_empty()
+            && let Some(python) = cuda_python()
+        {
+            let device = if choice == "auto" {
+                Some("0")
+            } else if choice.starts_with("GPU-") {
+                Some(choice.as_str())
+            } else {
+                None
+            };
+            if let Some(device) = device {
+                command
+                    .env("KITT_CUDA_PYTHON", python)
+                    .env("KITT_CUDA_DEVICE", device);
+            }
         }
         command.env("KITT_DICTATION_LANGUAGE", &settings.dictation_language);
         command.env("KITT_MONITOR", settings.dictation_monitor.as_str());
