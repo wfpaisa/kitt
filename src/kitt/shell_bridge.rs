@@ -349,10 +349,22 @@ pub async fn place_hud(
 ) -> anyhow::Result<()> {
     let filter = serde_json::json!({"title":title});
     let options = serde_json::json!({"anchor":if bottom{"bottom"}else{"top"},"margin":24,"above":true,"sticky":true,"skipSwitcher":true,"focus":false});
-    RawProxy::new(&conn)
-        .await?
-        .place_mine(&filter.to_string(), &options.to_string(), 2000)
-        .await?;
+    let proxy = RawProxy::new(&conn).await?;
+    let (filter, options) = (filter.to_string(), options.to_string());
+    // PlaceMine falla si la ventana ya existe pero aún sin título: no la ve entre las
+    // existentes y espera una nueva que no llega. Se reintenta con esperas cortas.
+    let mut tries = 0;
+    loop {
+        match proxy.place_mine(&filter, &options, 400).await {
+            Ok(_) => break,
+            Err(error) if tries >= 6 => return Err(error.into()),
+            Err(_) => tries += 1,
+        }
+    }
+    // Si la ventana existía pero GNOME aún no la mostraba, al mostrarla la vuelve a
+    // mover. Una segunda llamada, ya visible, la deja en su sitio.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    proxy.place_mine(&filter, &options, 400).await?;
     Ok(())
 }
 
