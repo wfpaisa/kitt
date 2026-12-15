@@ -20,6 +20,7 @@ use crate::{
     },
 };
 use gpui::{prelude::*, *};
+use recorder::Shortcut;
 pub(crate) use recorder::shortcut_caps;
 use std::time::Duration;
 
@@ -27,9 +28,11 @@ destinations! {
     General, GeneralAnchor,
     "app.shortcuts" => {
         Read => ("app.read", Some("app.readDetail"), "app.shortcutWords"),
+        Dictate => ("app.dictate", Some("app.dictateDetail"), "app.shortcutWords"),
         Next => ("app.next", None, "app.shortcutWords"),
     }
     "app.system" => {
+        Automatic => ("app.autoDictate", Some("app.autoDictateDetail"), "app.dictate"),
         Login => ("app.login", None, "app.system"),
         Media => ("app.media", None, "app.media"),
         Volume => ("app.volume", None, "app.volume"),
@@ -39,7 +42,7 @@ destinations! {
 pub struct GeneralPage {
     form: Form,
     volume: Entity<Slider>,
-    copied: [Option<Task<()>>; 2],
+    copied: [Option<Task<()>>; 3],
     recorder: recorder::Recorder,
 }
 fn volume_slider(cx: &mut Context<Slider>) -> Slider {
@@ -72,7 +75,11 @@ impl GeneralPage {
             .reveal(Anchor::General(anchor), w, cx, |p| &mut p.form.targets)
     }
     fn command(&self, i: usize, cx: &Context<Self>) -> Div {
-        let (id, key) = [("copy-read", "app.cmdRead"), ("copy-next", "app.cmdNext")][i];
+        let (id, key) = [
+            ("copy-read", "app.cmdRead"),
+            ("copy-next", "app.cmdNext"),
+            ("copy-dictate", "app.cmdDictate"),
+        ][i];
         let copied = self.copied[i].is_some();
         div()
             .flex()
@@ -158,20 +165,37 @@ impl Render for GeneralPage {
             vec![
                 row(
                     &ITEMS[Read as usize],
-                    self.record(false, &s.shortcut, cx),
+                    self.record(Shortcut::Read, &s.shortcut, cx),
+                    cx,
+                ),
+                row(
+                    &ITEMS[Dictate as usize],
+                    self.record(Shortcut::Dictate, &s.dictation_shortcut, cx),
                     cx,
                 ),
                 row(
                     &ITEMS[Next as usize],
-                    self.record(true, &s.next_voice_shortcut, cx),
+                    self.record(Shortcut::Next, &s.next_voice_shortcut, cx),
                     cx,
                 ),
             ],
             cx,
         );
+        let automatic = switch(
+            "dictation-auto",
+            "",
+            s.dictation_auto,
+            true,
+            cx.listener(|_, _, _, cx| {
+                app::save(cx, |s| s.dictation_auto = !s.dictation_auto);
+                cx.notify();
+            }),
+            cx,
+        );
         let system = self.form.section(
             "app.system",
             vec![
+                row(&ITEMS[Automatic as usize], automatic, cx),
                 row(&ITEMS[Login as usize], start, cx),
                 row(&ITEMS[Media as usize], media, cx),
                 row(

@@ -13,11 +13,17 @@ use crate::{
 use gpui::{prelude::*, *};
 use std::time::Duration;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Shortcut {
+    Read,
+    Next,
+    Dictate,
+}
 pub(super) struct Recorder {
     pub focus: FocusHandle,
-    active: Option<bool>,
+    active: Option<Shortcut>,
     held: String,
-    saved: Option<(bool, Task<()>)>,
+    saved: Option<(Shortcut, Task<()>)>,
     shared: Shared,
 }
 impl Recorder {
@@ -56,34 +62,33 @@ impl GeneralPage {
         self.recorder.stop();
         cx.notify();
     }
-    fn assign(&mut self, next: bool, combo: String, cx: &mut Context<Self>) {
+    fn assign(&mut self, action: Shortcut, combo: String, cx: &mut Context<Self>) {
         let current = self.recorder.shared.get();
-        let other = if next {
-            current.shortcut
-        } else {
-            current.next_voice_shortcut
-        };
-        if !combo.is_empty() && normalize_trigger(&other) == combo {
-            toast::push(
-                cx,
-                Tone::Error,
-                "app.shortcutError",
-                if next { "app.usedRead" } else { "app.usedNext" },
-            );
-            return;
-        }
-        let ok = app::save(cx, |s| {
-            if next {
-                s.next_voice_shortcut = combo
-            } else {
-                s.shortcut = combo
+        let bindings = [
+            (Shortcut::Read, &current.shortcut, "app.usedRead"),
+            (Shortcut::Next, &current.next_voice_shortcut, "app.usedNext"),
+            (
+                Shortcut::Dictate,
+                &current.dictation_shortcut,
+                "app.usedDictate",
+            ),
+        ];
+        for (other, binding, message) in bindings {
+            if action != other && !combo.is_empty() && normalize_trigger(binding) == combo {
+                toast::push(cx, Tone::Error, "app.shortcutError", message);
+                return;
             }
+        }
+        let ok = app::save(cx, |s| match action {
+            Shortcut::Read => s.shortcut = combo,
+            Shortcut::Next => s.next_voice_shortcut = combo,
+            Shortcut::Dictate => s.dictation_shortcut = combo,
         });
         self.cancel(cx);
         if ok {
             let timer = cx.background_executor().timer(Duration::from_secs(1));
             self.recorder.saved = Some((
-                next,
+                action,
                 cx.spawn(async move |weak, cx| {
                     timer.await;
                     let _ = weak.update(cx, |page, cx| {
@@ -95,29 +100,33 @@ impl GeneralPage {
         }
     }
     pub(super) fn key(&mut self, key: &Keystroke, cx: &mut Context<Self>) {
-        let Some(next) = self.recorder.active else {
+        let Some(action) = self.recorder.active else {
             return;
         };
         cx.stop_propagation();
         if key.key == "escape" {
             self.cancel(cx);
         } else if let Some(combo) = portal_shortcut(key) {
-            self.assign(next, combo, cx);
+            self.assign(action, combo, cx);
         } else {
             toast::push(cx, Tone::Error, "app.shortcutError", "keys.invalid");
         }
     }
-    pub(super) fn record(&self, next: bool, combo: &str, cx: &Context<Self>) -> Div {
+    pub(super) fn record(&self, action: Shortcut, combo: &str, cx: &Context<Self>) -> Div {
         let tokens = cx.theme().tokens;
-        let active = self.recorder.active == Some(next);
+        let active = self.recorder.active == Some(action);
         let saved = self
             .recorder
             .saved
             .as_ref()
-            .is_some_and(|(n, _)| *n == next);
+            .is_some_and(|(n, _)| *n == action);
         let normalized = normalize_trigger(combo);
         let face = div()
-            .id(if next { "next-key" } else { "read-key" })
+            .id(match action {
+                Shortcut::Read => "read-key",
+                Shortcut::Next => "next-key",
+                Shortcut::Dictate => "dictate-key",
+            })
             .flex()
             .items_center()
             .gap(u(3.))
@@ -133,12 +142,12 @@ impl GeneralPage {
                 window.focus(&page.recorder.focus, cx);
                 page.recorder.saved = None;
                 page.recorder.held.clear();
-                page.recorder.active = Some(next);
+                page.recorder.active = Some(action);
                 page.recorder.shared.recording.send_replace(true);
                 cx.notify();
             }))
             .on_mouse_down_out(cx.listener(move |page, _, _, cx| {
-                if page.recorder.active == Some(next) {
+                if page.recorder.active == Some(action) {
                     page.cancel(cx)
                 }
             }));
@@ -175,26 +184,37 @@ impl GeneralPage {
             .flex()
             .items_center()
             .gap(u(4.))
-            .when(!next && normalized != Settings::default().shortcut, |d| {
+            .when(
+                action == Shortcut::Read && normalized != Settings::default().shortcut,
+                |d| {
+                    d.child(
+                        icon_button("restore-key", Icon::Reset, cx)
+                            .tooltip(|_, cx| cx.new(|_| Tooltip("keys.restore")).into())
+                            .on_click(cx.listener(|page, _, _, cx| {
+                                page.assign(Shortcut::Read, Settings::default().shortcut, cx)
+                            })),
+                    )
+                },
+            )
+            .when(action != Shortcut::Read && !combo.is_empty(), |d| {
                 d.child(
-                    icon_button("restore-key", Icon::Reset, cx)
-                        .tooltip(|_, cx| cx.new(|_| Tooltip("keys.restore")).into())
-                        .on_click(cx.listener(|page, _, _, cx| {
-                            page.assign(false, Settings::default().shortcut, cx)
-                        })),
-                )
-            })
-            .when(next && !combo.is_empty(), |d| {
-                d.child(
-                    icon_button("clear-key", Icon::Delete, cx)
-                        .tooltip(|_, cx| cx.new(|_| Tooltip("app.remove")).into())
-                        .on_click(
-                            cx.listener(|page, _, _, cx| page.assign(true, String::new(), cx)),
-                        ),
+                    icon_button(
+                        if action == Shortcut::Next {
+                            "clear-key"
+                        } else {
+                            "clear-dictation-key"
+                        },
+                        Icon::Delete,
+                        cx,
+                    )
+                    .tooltip(|_, cx| cx.new(|_| Tooltip("app.remove")).into())
+                    .on_click(
+                        cx.listener(move |page, _, _, cx| page.assign(action, String::new(), cx)),
+                    ),
                 )
             })
             .child(face)
-            .child(self.command(usize::from(next), cx))
+            .child(self.command(action as usize, cx))
     }
 }
 

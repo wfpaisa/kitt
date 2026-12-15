@@ -61,3 +61,4 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [ ] Verificar en GNOME Wayland con micrófono físico, navegador y Electron. La validación de compatibilidad sigue abierta.
 - [x] Etapa 5. Generar AppImage x86_64 con Nano, libtorch CPU, auxiliares, Phonon y voces. Verificar los ocho archivos de Nano con SHA-256. Extraer la imagen, ejecutar AppRun --help y transcribir la muestra española con el motor y los pesos extraídos en un entorno de variables vacío.
 - [ ] Validar el montaje FUSE y el escritorio completo en otro equipo sin cachés. Revisar avisos de redistribución antes de publicar.
+- [x] Ajustes → General. Cambiar el atajo, detectar conflictos con lectura y voz favorita, copiar la orden y activar la inserción automática. Traducir estos controles a los cinco idiomas de Kitt.
