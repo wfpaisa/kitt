@@ -13,7 +13,35 @@ static GSubprocess *mic, *engine;
 static GString *pending, *written;
 static gboolean stopping, finished, insert_on_finish, copied;
 static gboolean automatic, destination, delivered, review;
-static double levels[5];
+static double levels[5], peak, envelope;
+static GtkWidget *overlay;
+static int center_x, bar_y, max_width, text_width = 160, current_width;
+static gboolean hovering;
+
+static void fit_bar(void) {
+  int width = MIN(max_width, MAX(text_width, hovering ? 246 : 160));
+  if (width == current_width)
+    return;
+  current_width = width;
+  gtk_widget_set_size_request(overlay, width, 57);
+  gtk_window_move(GTK_WINDOW(window), center_x - width / 2, bar_y);
+}
+
+// Agrupar tres muestras por paso y dejar caer el nivel más lentamente.
+static gboolean animate_wave(gpointer unused) {
+  if (stopping || finished)
+    return G_SOURCE_REMOVE;
+  double normalized = CLAMP((peak - .009) / .105, 0., 1.);
+  double target = pow(normalized, .75);
+  peak = 0;
+  envelope += (target - envelope) * (target > envelope ? .78 : .36);
+  if (envelope < .035)
+    envelope = 0;
+  memmove(levels, levels + 1, sizeof(levels) - sizeof(double));
+  levels[4] = envelope;
+  gtk_widget_queue_draw(wave);
+  return G_SOURCE_CONTINUE;
+}
 static GdkRGBA accent;
 static GtkWidget *timer;
 static GdkPixbuf *cursor_icon;
@@ -63,12 +91,12 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
 static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   double r = gtk_widget_get_allocated_width(widget) / 2.;
   cairo_translate(cr, r, gtk_widget_get_allocated_height(widget) / 2.);
-  cairo_set_line_width(cr, 3);
+  cairo_set_line_width(cr, 2.4);
   cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
   for (int i = 0; i < 5; i++) {
     double x = (i - 2) * 5;
-    double h = levels[i] * 11;
-    if (h > .6)
+    double h = levels[i] * 14;
+    if (h > .3)
       gdk_cairo_set_source_rgba(cr, &accent);
     else
       cairo_set_source_rgba(cr, 1, 1, 1, .28);
@@ -137,10 +165,18 @@ static void preview(const char *partial) {
   const char *history = review ? "" : written->str;
   g_autofree char *confirmed = g_strconcat(
       history, *history && pending->len ? " " : "", pending->str, NULL);
-  if (!*confirmed && !*partial)
-    partial = stopping  ? "Sin voz detectada"
-              : started ? "Habla para empezar…"
-                        : "Preparando dictado…";
+  if (!*confirmed && !*partial) {
+    partial = stopping ? "Sin voz detectada" : started ? "" : "…";
+    if (stopping)
+      text_width = MAX(text_width, 270);
+  } else if (!automatic && text_width < max_width) {
+    g_autofree char *line = g_strconcat(confirmed, " ", partial, NULL);
+    g_autoptr(PangoLayout) layout = gtk_widget_create_pango_layout(label, line);
+    int pixels = 0;
+    pango_layout_get_pixel_size(layout, &pixels, NULL);
+    text_width = MAX(text_width, MIN(max_width, pixels + 136));
+  }
+  fit_bar();
   g_autofree char *markup = g_markup_printf_escaped(
       "%s%s<span foreground='#c3c7cf'>%s</span>", confirmed,
       *confirmed && *partial ? " " : "", partial);
@@ -205,6 +241,8 @@ static void fail(const char *message) {
   automatic = FALSE;
   gtk_widget_show_all(window);
   stop_capture();
+  text_width = max_width;
+  fit_bar();
   gtk_label_set_text(GTK_LABEL(label), message);
   gtk_widget_set_sensitive(action, FALSE);
 }
@@ -229,9 +267,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       return;
     }
   } else if (g_str_has_prefix(line, "level ")) {
-    memmove(levels, levels + 1, sizeof(levels) - sizeof(double));
-    levels[4] = MIN(1., sqrt(g_ascii_strtod(line + 6, NULL) * 7));
-    gtk_widget_queue_draw(wave);
+    if (!stopping)
+      peak = MAX(peak, g_ascii_strtod(line + 6, NULL));
   } else if (g_str_has_prefix(line, "partial ")) {
     preview(line + 8);
   } else if (g_str_has_prefix(line, "review ")) {
@@ -283,6 +320,8 @@ static void start_mic(void) {
     started = g_get_monotonic_time();
     preview("");
     g_timeout_add(250, tick, NULL);
+    if (!automatic && gtk_widget_get_visible(wave))
+      g_timeout_add(90, animate_wave, NULL);
   }
 }
 static gboolean start(gpointer unused) {
@@ -338,6 +377,8 @@ static gboolean hover(GtkWidget *widget, GdkEventCrossing *event,
   if (event->detail == GDK_NOTIFY_INFERIOR)
     return FALSE;
   gboolean show = event->type == GDK_ENTER_NOTIFY;
+  hovering = show;
+  fit_bar();
   gtk_revealer_set_reveal_child(GTK_REVEALER(controls), show);
   gtk_revealer_set_reveal_child(GTK_REVEALER(close_control), show);
   return FALSE;
@@ -458,7 +499,7 @@ int main(int argc, char **argv) {
       gtk_widget_get_screen(window), GTK_STYLE_PROVIDER(css),
       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
   g_object_unref(css);
-  GtkWidget *overlay = gtk_overlay_new();
+  overlay = gtk_overlay_new();
   gtk_container_add(GTK_CONTAINER(window), overlay);
   GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
   gtk_widget_set_name(box, "bar");
@@ -475,9 +516,10 @@ int main(int argc, char **argv) {
   label = gtk_label_new("");
   gtk_label_set_xalign(GTK_LABEL(label), 0);
   gtk_label_set_single_line_mode(GTK_LABEL(label), TRUE);
+  // El ancho lo decide la barra. El texto largo se recorta por el inicio.
+  gtk_label_set_max_width_chars(GTK_LABEL(label), 1);
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_START);
   gtk_box_pack_start(GTK_BOX(box), label, TRUE, TRUE, 0);
-  preview("");
   g_autofree char *svg = g_build_filename(directory, "type-cursor.svg", NULL);
   cursor_icon = gdk_pixbuf_new_from_file_at_scale(svg, 20, 20, TRUE, NULL);
   primary = INSERT;
@@ -497,12 +539,12 @@ int main(int argc, char **argv) {
   g_signal_connect(window, "enter-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "leave-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "destroy", G_CALLBACK(cancel), NULL);
-  int width = MIN(460, area.width - 24);
-  gtk_widget_set_size_request(overlay, width, 57);
-  gtk_window_move(win, area.x + (area.width - width) / 2,
-                  area.y + (g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") == 0
-                                ? 40
-                                : area.height - 88));
+  max_width = MIN(600, area.width - 24);
+  center_x = area.x + area.width / 2;
+  bar_y =
+      area.y +
+      (!g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") ? 40 : area.height - 88);
+  preview("");
   gtk_widget_set_no_show_all(
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
   gtk_widget_set_no_show_all(
