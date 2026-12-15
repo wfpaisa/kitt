@@ -27,6 +27,7 @@ pub struct Prefs {
     pub scale: u16,
     /// Tamaño y grosor del texto y de los títulos.
     pub typography: Typography,
+    pub skip_bridge_notice: bool,
     pub sidebar_collapsed: bool,
     pub page: Page,
     pub open_groups: BTreeSet<String>,
@@ -170,6 +171,7 @@ mod tests {
                 title_scale: 125,
                 title_weight: 700,
             },
+            skip_bridge_notice: true,
             sidebar_collapsed: true,
             page: Page::History,
             open_groups: ["data".to_owned()].into(),

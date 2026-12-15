@@ -1,4 +1,46 @@
 pub const STRINGS: &[(&str, &str)] = &[
+    ("bridge.preview", "预览 Shell Bridge 对话框"),
+    (
+        "bridge.unauthorized",
+        "Shell Bridge 已启用。请授权 Kitt 显示指示器。 权限包括窗口控制、选中文本、剪贴板、键盘和截图。",
+    ),
+    ("bridge.authorize", "授权 Kitt"),
+    ("bridge.title", "Shell Bridge"),
+    ("bridge.summary", "朗读指示器需要此 GNOME Shell 扩展。"),
+    (
+        "bridge.body",
+        "在 Wayland 下，GNOME 决定窗口位置。Shell Bridge 能让指示器置顶。安装时将授权 Kitt 控制窗口、读取选中文本和剪贴板、模拟按键并截图。不安装也能朗读。",
+    ),
+    ("bridge.never", "不再提醒"),
+    ("bridge.close", "关闭"),
+    ("bridge.link", "在 GitHub 上查看源码和手动安装步骤 ↗"),
+    (
+        "bridge.missing",
+        "安装 Shell Bridge 并授权 Kitt 显示指示器。 权限包括窗口控制、选中文本、剪贴板、键盘和截图。",
+    ),
+    (
+        "bridge.active",
+        "Shell Bridge 已启用，Kitt 已获授权显示指示器。",
+    ),
+    (
+        "bridge.disabled",
+        "启用 Shell Bridge 并授权 Kitt 显示指示器。 权限包括窗口控制、选中文本、剪贴板、键盘和截图。",
+    ),
+    (
+        "bridge.restart",
+        "请注销并重新登录，然后在设置中启用 Shell Bridge。",
+    ),
+    (
+        "bridge.unsupported",
+        "内置版本需要 GNOME Shell 49、50 或 51。",
+    ),
+    ("bridge.permissions", "权限"),
+    ("bridge.enable", "启用"),
+    ("bridge.error", "无法配置 Shell Bridge"),
+    (
+        "search.keywords.bridge",
+        "GNOME 扩展 指示器 安装 Wayland 权限",
+    ),
     ("nav.overview", "概览"),
     ("nav.reports", "报告"),
     ("nav.metrics", "指标"),

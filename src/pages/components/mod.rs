@@ -73,6 +73,11 @@ enum Dialog {
     Delete,
 }
 
+#[cfg(debug_assertions)]
+pub struct PreviewBridge;
+#[cfg(debug_assertions)]
+impl EventEmitter<PreviewBridge> for ComponentsPage {}
+
 pub struct ComponentsPage {
     scroll: ScrollHandle,
     targets: Targets,

@@ -5,6 +5,7 @@ mod assets;
 mod desktop;
 pub use desktop::{action, clear_sample, playing, sample, save, status};
 use desktop::{quit, sync_language};
+pub mod extension;
 pub mod launcher;
 mod nav;
 pub mod prefs;

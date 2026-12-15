@@ -14,8 +14,20 @@ use crate::{
 };
 use gpui::{prelude::*, *};
 
+struct BridgePromptSeen;
+impl Global for BridgePromptSeen {}
+
+#[derive(Clone, Copy)]
+enum BridgePrompt {
+    Install,
+    #[cfg(debug_assertions)]
+    Preview(bool),
+}
+
 pub struct Shell {
     focus: FocusHandle,
+    bridge_focus: FocusHandle,
+    bridge_prompt: Option<BridgePrompt>,
     // kitt: páginas del servicio.
     general: Entity<pages::GeneralPage>,
     indicator: Entity<pages::IndicatorPage>,
@@ -45,6 +57,27 @@ impl Shell {
         window.focus(&focus, cx);
         tablet::attach(window, cx);
         let settings = cx.new(|cx| SettingsPage::new(allow_blur, cx));
+        let detection = cx.background_spawn(async { super::extension::detect() });
+        cx.spawn_in(window, async move |weak, cx| {
+            let state = detection.await;
+            let _ = weak.update_in(cx, |this, window, cx| {
+                this.settings.update(cx, |page, cx| {
+                    page.bridge = state;
+                    cx.notify();
+                });
+                if super::extension::State::needs_prompt(
+                    state,
+                    this.prefs.skip_bridge_notice,
+                    cx.has_global::<BridgePromptSeen>(),
+                ) {
+                    cx.set_global(BridgePromptSeen);
+                    this.bridge_prompt = Some(BridgePrompt::Install);
+                    window.focus(&this.bridge_focus, cx);
+                }
+                cx.notify();
+            });
+        })
+        .detach();
         cx.subscribe(&settings, |this, _, change: &LanguageChanged, cx| {
             crate::i18n::set(change.0);
             this.prefs.lang = change.0;
@@ -114,8 +147,22 @@ impl Shell {
             cx.notify();
         })
         .detach();
+        let components = cx.new(|cx| ComponentsPage::new(window, cx));
+        #[cfg(debug_assertions)]
+        cx.subscribe_in(
+            &components,
+            window,
+            |this, _, _: &pages::PreviewBridge, w, cx| {
+                this.bridge_prompt = Some(BridgePrompt::Preview(false));
+                w.focus(&this.bridge_focus, cx);
+                cx.notify();
+            },
+        )
+        .detach();
         Self {
             search,
+            bridge_focus: cx.focus_handle(),
+            bridge_prompt: None,
             search_pick: 0,
             results_scroll: ScrollHandle::new(),
             focus,
@@ -127,10 +174,86 @@ impl Shell {
             phonon: cx.new(pages::PhononPage::new),
             reading: cx.new(pages::ReadingPage::new),
             history: cx.new(pages::HistoryPage::new),
-            components: cx.new(|cx| ComponentsPage::new(window, cx)),
+            components,
             prefs,
             drag: DragState::default(),
         }
+    }
+
+    fn close_bridge(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        self.bridge_prompt = None;
+        w.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    fn bridge_dialog(&self, prompt: BridgePrompt, w: &Window, cx: &Context<Self>) -> Deferred {
+        use crate::{
+            theme::u,
+            ui::{button::Button, dialog::dialog, toggle::checkbox},
+        };
+        let footer = div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(u(14.))
+            .child(pages::bridge_link(cx))
+            .child(checkbox(
+                "bridge.never",
+                match prompt {
+                    BridgePrompt::Install => self.prefs.skip_bridge_notice,
+                    #[cfg(debug_assertions)]
+                    BridgePrompt::Preview(checked) => checked,
+                },
+                cx.listener(|this, _, _, cx| {
+                    match &mut this.bridge_prompt {
+                        Some(BridgePrompt::Install) => {
+                            this.prefs.skip_bridge_notice = !this.prefs.skip_bridge_notice;
+                            this.prefs.save(cx);
+                        }
+                        #[cfg(debug_assertions)]
+                        Some(BridgePrompt::Preview(checked)) => *checked = !*checked,
+                        None => return,
+                    }
+                    cx.notify();
+                }),
+                cx,
+            ))
+            .child(
+                div()
+                    .flex()
+                    .justify_end()
+                    .gap(u(8.))
+                    .child(
+                        Button::new("bridge-close", "bridge.close")
+                            .on_click(cx.listener(|this, _, w, cx| this.close_bridge(w, cx))),
+                    )
+                    .child(
+                        Button::new("bridge-install", "settings.launcher.install")
+                            .primary()
+                            .on_click(cx.listener(move |this, _, w, cx| {
+                                this.close_bridge(w, cx);
+                                if !matches!(prompt, BridgePrompt::Install) {
+                                    return;
+                                }
+                                this.select_page(Page::Settings, cx);
+                                this.settings.update(cx, |page, cx| {
+                                    page.reveal(pages::SettingsAnchor::Bridge, w, cx);
+                                    page.change_bridge(cx);
+                                });
+                            })),
+                    ),
+            );
+        let close = cx.processor(|this, (), w, cx| this.close_bridge(w, cx));
+        dialog(
+            "bridge.title",
+            "bridge.summary",
+            "bridge.body",
+            footer,
+            &self.bridge_focus,
+            move |w, cx| close((), w, cx),
+            w,
+            cx,
+        )
     }
 
     pub(super) fn save_navigation(&self, cx: &mut Context<Self>) {
@@ -148,7 +271,13 @@ impl Shell {
     }
 
     pub(super) fn search_results(&self, cx: &App) -> Vec<search::Hit> {
-        search::find(self.search.read(cx).value())
+        let mut results = search::find(self.search.read(cx).value());
+        if self.settings.read(cx).bridge.is_none() {
+            results.retain(
+                |hit| !matches!(hit, search::Hit::Item(item) if item.anchor == pages::Anchor::Settings(pages::SettingsAnchor::Bridge)),
+            );
+        }
+        results
     }
 
     /// Vacía el buscador y devuelve el foco a la ventana.
@@ -232,7 +361,7 @@ impl Shell {
             self.general.update(cx, |page, cx| page.cancel(cx));
             if page == Page::Settings {
                 self.settings
-                    .update(cx, |settings, cx| settings.refresh_launcher(cx));
+                    .update(cx, |settings, cx| settings.refresh_integration(cx));
             }
             // kitt: escuchar los cambios de pantalla solo mientras se ve el indicador.
             if page == Page::Indicator || self.prefs.page == Page::Indicator {
@@ -276,9 +405,16 @@ impl Render for Shell {
                 Page::Indicator => self.indicator.clone().into_any_element(),
             });
         let root = window::frame(window, self.sidebar(cx), main, cx);
+        let root = root.when_some(self.bridge_prompt, |d, prompt| {
+            d.child(self.bridge_dialog(prompt, window, cx))
+        });
         text::selection_root(root.child(toast::stack(cx)), self.focus.clone())
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if this.bridge_prompt.is_some() {
+                    cx.stop_propagation();
+                    return;
+                }
                 let key = &event.keystroke;
                 if key.key == "tab" && !key.modifiers.control && !key.modifiers.alt {
                     if key.modifiers.shift {

@@ -1,4 +1,49 @@
 pub const STRINGS: &[(&str, &str)] = &[
+    ("bridge.preview", "Shell Bridge संवाद देखें"),
+    (
+        "bridge.unauthorized",
+        "Shell Bridge सक्रिय है। संकेतक दिखाने के लिए Kitt को अनुमति दें। अनुमति में विंडो नियंत्रण, चयन, क्लिपबोर्ड, कीबोर्ड और स्क्रीनशॉट शामिल हैं।",
+    ),
+    ("bridge.authorize", "Kitt को अनुमति दें"),
+    ("bridge.title", "Shell Bridge"),
+    (
+        "bridge.summary",
+        "पठन संकेतक के लिए यह GNOME Shell एक्सटेंशन ज़रूरी है।",
+    ),
+    (
+        "bridge.body",
+        "Wayland पर GNOME विंडो का स्थान तय करता है। Shell Bridge संकेतक को ऊपर रखता है। स्थापना से Kitt को विंडो नियंत्रण, चयन और क्लिपबोर्ड पढ़ने, कुंजी दबाने और स्क्रीनशॉट लेने की अनुमति मिलती है। इसके बिना भी सुन सकते हैं।",
+    ),
+    ("bridge.never", "फिर सूचना न दें"),
+    ("bridge.close", "बंद करें"),
+    ("bridge.link", "GitHub पर कोड और स्थापना निर्देश देखें ↗"),
+    (
+        "bridge.missing",
+        "Shell Bridge स्थापित करें और संकेतक दिखाने के लिए Kitt को अनुमति दें। अनुमति में विंडो नियंत्रण, चयन, क्लिपबोर्ड, कीबोर्ड और स्क्रीनशॉट शामिल हैं।",
+    ),
+    (
+        "bridge.active",
+        "Shell Bridge सक्रिय है और Kitt को संकेतक दिखाने की अनुमति है।",
+    ),
+    (
+        "bridge.disabled",
+        "Shell Bridge सक्रिय करें और संकेतक दिखाने के लिए Kitt को अनुमति दें। अनुमति में विंडो नियंत्रण, चयन, क्लिपबोर्ड, कीबोर्ड और स्क्रीनशॉट शामिल हैं।",
+    ),
+    (
+        "bridge.restart",
+        "लॉग आउट करके फिर लॉग इन करें और सेटिंग में Shell Bridge सक्रिय करें।",
+    ),
+    (
+        "bridge.unsupported",
+        "इस संस्करण के लिए GNOME Shell 49, 50 या 51 चाहिए।",
+    ),
+    ("bridge.permissions", "अनुमतियाँ"),
+    ("bridge.enable", "सक्रिय करें"),
+    ("bridge.error", "Shell Bridge कॉन्फ़िगर नहीं हो सका"),
+    (
+        "search.keywords.bridge",
+        "GNOME एक्सटेंशन संकेतक स्थापना Wayland अनुमतियाँ",
+    ),
     ("nav.overview", "सारांश"),
     ("nav.reports", "रिपोर्ट"),
     ("nav.metrics", "मेट्रिक्स"),

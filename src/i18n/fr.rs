@@ -1,4 +1,49 @@
 pub const STRINGS: &[(&str, &str)] = &[
+    ("bridge.preview", "Tester la fenêtre Shell Bridge"),
+    (
+        "bridge.unauthorized",
+        "Shell Bridge est active. Autorisez Kitt à afficher l’indicateur. L’accès inclut le contrôle des fenêtres, la sélection, le presse-papiers, le clavier et les captures d’écran.",
+    ),
+    ("bridge.authorize", "Autoriser Kitt"),
+    ("bridge.title", "Shell Bridge"),
+    (
+        "bridge.summary",
+        "L’indicateur de lecture nécessite cette extension GNOME Shell.",
+    ),
+    (
+        "bridge.body",
+        "Sous Wayland, GNOME place les fenêtres. Shell Bridge maintient l’indicateur au premier plan. L’installation autorise Kitt à contrôler les fenêtres, lire la sélection et le presse-papiers, simuler des frappes et capturer l’écran. La lecture reste possible sans extension.",
+    ),
+    ("bridge.never", "Ne plus me le rappeler"),
+    ("bridge.close", "Fermer"),
+    ("bridge.link", "Code et installation manuelle sur GitHub ↗"),
+    (
+        "bridge.missing",
+        "Installez Shell Bridge et autorisez Kitt à afficher l’indicateur. L’accès inclut le contrôle des fenêtres, la sélection, le presse-papiers, le clavier et les captures d’écran.",
+    ),
+    (
+        "bridge.active",
+        "Shell Bridge est active et Kitt peut afficher l’indicateur.",
+    ),
+    (
+        "bridge.disabled",
+        "Activez Shell Bridge et autorisez Kitt à afficher l’indicateur. L’accès inclut le contrôle des fenêtres, la sélection, le presse-papiers, le clavier et les captures d’écran.",
+    ),
+    (
+        "bridge.restart",
+        "Rouvrez votre session puis activez Shell Bridge dans les paramètres.",
+    ),
+    (
+        "bridge.unsupported",
+        "Cette version nécessite GNOME Shell 49, 50 ou 51.",
+    ),
+    ("bridge.permissions", "Permissions"),
+    ("bridge.enable", "Activer"),
+    ("bridge.error", "Configuration de Shell Bridge impossible"),
+    (
+        "search.keywords.bridge",
+        "GNOME extension indicateur installer Wayland permissions",
+    ),
     ("nav.overview", "Vue d’ensemble"),
     ("nav.reports", "Rapports"),
     ("nav.metrics", "Indicateurs"),

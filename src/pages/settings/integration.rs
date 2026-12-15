@@ -1,5 +1,7 @@
-//! Estado y acciones del lanzador de escritorio.
+//! Integración con el lanzador de escritorio y GNOME Shell.
 use super::SettingsAnchor;
+use crate::app::extension::{self, State};
+
 use super::{SettingsPage, description, path_text, row};
 use crate::theme::u;
 use crate::{
@@ -12,9 +14,59 @@ use crate::{
 use gpui::{prelude::*, *};
 
 impl SettingsPage {
-    pub fn refresh_launcher(&mut self, cx: &mut Context<Self>) {
+    pub fn refresh_integration(&mut self, cx: &mut Context<Self>) {
+        // El usuario puede instalar o activar la extensión desde GNOME.
+        if let Some(previous) = self.bridge
+            && !self.bridge_busy
+        {
+            let check = cx.background_spawn(async { extension::detect() });
+            cx.spawn(async move |weak, cx| {
+                let next = check.await;
+                let _ = weak.update(cx, |page, cx| {
+                    if !page.bridge_busy && page.bridge == Some(previous) {
+                        page.bridge = next;
+                        cx.notify();
+                    }
+                });
+            })
+            .detach();
+        }
+        self.refresh_launcher(cx);
+    }
+
+    fn refresh_launcher(&mut self, cx: &mut Context<Self>) {
         self.launcher = launcher::status();
         cx.notify();
+    }
+
+    pub fn change_bridge(&mut self, cx: &mut Context<Self>) {
+        let Some(state) = self.bridge else { return };
+        if self.bridge_busy {
+            return;
+        }
+        self.bridge_busy = true;
+        cx.notify();
+        let job = cx.background_spawn(async move { extension::change(state) });
+        cx.spawn(async move |weak, cx| {
+            let result = job.await;
+            let _ = weak.update(cx, |page, cx| {
+                page.bridge_busy = false;
+                match result {
+                    Ok(after) => {
+                        page.bridge = Some(after);
+                        if state != State::Active {
+                            toast::push(cx, Tone::Info, "bridge.title", after.label());
+                        }
+                    }
+                    Err(e) => {
+                        page.refresh_integration(cx);
+                        toast::push(cx, Tone::Error, "bridge.error", e.to_string());
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     /// Instala o actualiza el lanzador y su ícono; `uninstall` quita los dos.
@@ -83,10 +135,46 @@ impl SettingsPage {
                     .flex_1()
                     .min_w_0(),
             );
-        self.section(
-            "settings.launcher.section",
-            vec![(SettingsAnchor::Launcher, launcher)],
-            cx,
-        )
+        let mut rows = vec![(SettingsAnchor::Launcher, launcher)];
+        if let Some(state) = self.bridge {
+            let detail = div()
+                .flex()
+                .flex_col()
+                .gap(u(5.))
+                .child(description("bridge-status", state.label(), cx))
+                .when(matches!(state, State::Active | State::Unauthorized), |d| {
+                    d.child(path_text(
+                        "bridge-exe",
+                        std::env::current_exe()
+                            .unwrap_or_default()
+                            .display()
+                            .to_string(),
+                        cx,
+                    ))
+                })
+                .child(super::bridge_link(cx));
+            let action = match state {
+                State::Missing => Some("settings.launcher.install"),
+                State::Unauthorized => Some("bridge.authorize"),
+                State::Active => Some("bridge.permissions"),
+                State::Disabled => Some("bridge.enable"),
+                _ => None,
+            };
+            let buttons = div().when_some(action, |d, label| {
+                let mut button = Button::new("bridge-action", label);
+                if state != State::Active {
+                    button = button.primary();
+                }
+                if self.bridge_busy {
+                    button = button.disabled();
+                }
+                d.child(button.on_click(cx.listener(|page, _, _, cx| page.change_bridge(cx))))
+            });
+            rows.push((
+                SettingsAnchor::Bridge,
+                row("bridge.title", detail, buttons, cx),
+            ));
+        }
+        self.section("settings.launcher.section", rows, cx)
     }
 }

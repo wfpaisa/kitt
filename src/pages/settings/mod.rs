@@ -21,6 +21,16 @@ use crate::{
     i18n::{self, Lang},
     ui::select::{Select, Selected},
 };
+pub fn bridge_link(cx: &App) -> Stateful<Div> {
+    div()
+        .id("bridge-link")
+        .cursor_pointer()
+        .text_size(u(FONT_SM))
+        .text_color(cx.theme().tokens.accent_ink)
+        .hover(|d| d.underline())
+        .child(i18n::t("bridge.link"))
+        .on_click(|_, _, cx| cx.open_url(crate::app::extension::REPO))
+}
 pub struct LanguageChanged(pub Lang);
 impl EventEmitter<LanguageChanged> for SettingsPage {}
 pub struct ResetPreferences;
@@ -37,6 +47,8 @@ pub struct SettingsPage {
     targets: Targets,
     allow_blur: bool,
     launcher: LauncherStatus,
+    pub(crate) bridge: Option<crate::app::extension::State>,
+    bridge_busy: bool,
     confirming: bool,
     focus: FocusHandle,
     previous: Option<FocusHandle>,
@@ -114,6 +126,8 @@ impl SettingsPage {
             scroll,
             allow_blur,
             launcher: launcher::status(),
+            bridge: None,
+            bridge_busy: false,
             confirming: false,
             focus: cx.focus_handle(),
             previous: None,

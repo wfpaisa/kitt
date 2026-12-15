@@ -78,6 +78,11 @@ impl ComponentsPage {
                 Button::new("open-delete", "components.messages.delete")
                     .on_click(cx.listener(|this, _, w, cx| this.open(Dialog::Delete, w, cx))),
             );
+        #[cfg(debug_assertions)]
+        let dialogs = dialogs.child(
+            Button::new("preview-bridge", "bridge.preview")
+                .on_click(cx.listener(|_, _, _, cx| cx.emit(super::PreviewBridge))),
+        );
         self.group(ComponentsAnchor::Messages, cx)
             .child(self.card(ComponentsAnchor::Alerts, alerts, cx))
             .child(pair(

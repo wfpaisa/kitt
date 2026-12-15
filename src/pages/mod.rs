@@ -7,7 +7,9 @@ use index::Targets;
 pub use index::{Anchor, Item, items};
 mod settings;
 pub use components::ComponentsPage;
-pub use settings::{LanguageChanged, ResetPreferences, SettingsPage};
+#[cfg(debug_assertions)]
+pub use components::PreviewBridge;
+pub use settings::{LanguageChanged, ResetPreferences, SettingsAnchor, SettingsPage, bridge_link};
 
 use crate::ui::Icon;
 use serde::{Deserialize, Serialize};
