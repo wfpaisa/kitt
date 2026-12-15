@@ -337,8 +337,17 @@ pub async fn hud_connection() -> anyhow::Result<zbus::Connection> {
     );
     Ok(conn)
 }
-pub async fn place_hud(conn: zbus::Connection, bottom: bool) -> anyhow::Result<()> {
-    let filter = serde_json::json!({"title":HUD_TITLE});
+/// Título de cada ventana del indicador. Lleva la generación: al reabrir seguido, la
+/// ventana anterior aún existe y PlaceMine la tomaría en lugar de la nueva.
+pub fn hud_title(generation: u64) -> String {
+    format!("{HUD_TITLE}-{generation}")
+}
+pub async fn place_hud(
+    conn: zbus::Connection,
+    title: String,
+    bottom: bool,
+) -> anyhow::Result<()> {
+    let filter = serde_json::json!({"title":title});
     let options = serde_json::json!({"anchor":if bottom{"bottom"}else{"top"},"margin":24,"above":true,"sticky":true,"skipSwitcher":true,"focus":false});
     RawProxy::new(&conn)
         .await?

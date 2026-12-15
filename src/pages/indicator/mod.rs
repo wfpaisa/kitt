@@ -136,14 +136,7 @@ impl IndicatorPage {
             .gap(u(6.))
             .children(IndicatorColor::ALL.into_iter().map(|color| {
                 let key = names[color as usize];
-                let [a, b, c] = color.palette().map(rgb);
-                let half = |top, bottom| {
-                    div().w_full().h(u(10.)).bg(linear_gradient(
-                        180.,
-                        linear_color_stop(top, 0.),
-                        linear_color_stop(bottom, 1.),
-                    ))
-                };
+                let [a, _, c] = color.palette().map(rgb);
                 div()
                     .id(key)
                     .cursor_pointer()
@@ -165,12 +158,13 @@ impl IndicatorPage {
                         cx.notify();
                     }))
                     .child(
-                        div()
-                            .size(u(20.))
-                            .rounded_full()
-                            .overflow_hidden()
-                            .child(half(a, b).rounded_t(u(10.)))
-                            .child(half(b, c).rounded_b(u(10.))),
+                        // Un solo círculo: GPUI limita el radio de cada mitad a la mitad de su alto
+                        // y las dos mitades se veían como un cuadrado redondeado.
+                        div().size(u(20.)).rounded_full().bg(linear_gradient(
+                            180.,
+                            linear_color_stop(a, 0.),
+                            linear_color_stop(c, 1.),
+                        )),
                     )
             }))
     }

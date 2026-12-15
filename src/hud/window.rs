@@ -259,7 +259,12 @@ fn reopen(cx: &mut App) {
         let Ok(Ok(conn)) = check.await else { return };
         // PlaceMine se pide antes de abrir: si la ventana ya existe la ubica al instante
         // y GNOME la vuelve a mover al mostrarla; esperándola, la ubica al dibujarse.
-        let placing = runtime.spawn(shell_bridge::place_hud(conn, position == Position::Bottom));
+        let title = shell_bridge::hud_title(generation);
+        let placing = runtime.spawn(shell_bridge::place_hud(
+            conn,
+            title.clone(),
+            position == Position::Bottom,
+        ));
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 return None;
@@ -272,7 +277,7 @@ fn reopen(cx: &mut App) {
                 focus: false,
                 // Shell Bridge busca la ventana por título en cuanto aparece: debe nacer con él.
                 titlebar: Some(TitlebarOptions {
-                    title: Some(shell_bridge::HUD_TITLE.into()),
+                    title: Some(title.clone().into()),
                     ..Default::default()
                 }),
                 is_resizable: false,
@@ -281,8 +286,7 @@ fn reopen(cx: &mut App) {
                 ..Default::default()
             };
             Some(cx.open_window(options, |w, cx| {
-                w.set_window_title(shell_bridge::HUD_TITLE);
-                w.set_input_region(Some(&[]));
+                                w.set_input_region(Some(&[]));
                 cx.new(|_| Overlay::default())
             }))
         });
