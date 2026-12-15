@@ -30,6 +30,13 @@ impl Session {
         } else {
             dir.join("kitt-dictation")
         };
+        // instalar-dev copia únicamente kitt. Los auxiliares permanecen en el proyecto.
+        #[cfg(debug_assertions)]
+        let path = {
+            let local = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("target/release/kitt-dictation");
+            if local.is_file() { local } else { path }
+        };
         let mut command = Command::new(path);
         let prefs = crate::app::prefs::Prefs::saved();
         let color = prefs.accent.color_with(prefs.custom_rgb());

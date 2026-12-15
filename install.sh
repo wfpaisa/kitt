@@ -32,6 +32,11 @@ esac
 if [ "$profile" = dev ]; then
     (cd "$ROOT" && cargo build --offline)
     built="$ROOT/target/debug/kitt"
+    if [ -f "$ROOT/target/release/cohere/model.safetensors" ] || [ -n "${COHERE_MODEL:-}" ]; then
+        "$ROOT/scripts/build-dictation.sh" --dev
+    else
+        warn 'Dictado sin preparar. Indica COHERE_MODEL con la ruta del modelo Nano.'
+    fi
 else
     (cd "$ROOT" && cargo build --release --offline)
     built="$ROOT/target/release/kitt"

@@ -13,6 +13,10 @@ Con el AppImage de dictado abierto, coloca el cursor en un campo de texto y puls
 
 En **Voz a texto → Dictado** puedes cambiar el atajo, el micrófono y el idioma. En la sección **Indicador** puedes colocar la barra arriba o abajo y mostrar u ocultar la onda y el tiempo transcurrido. Los cambios se aplican al iniciar el siguiente dictado. El idioma inicial es español. En `settings.json`, `dictation_language` acepta códigos como `es`, `en` o `auto`. Con `dictation_device` vacío se usa la entrada predeterminada de PulseAudio o PipeWire Pulse. El dictado no añade grabaciones al historial de lectura.
 
+### Probar cambios sin empaquetar
+
+Ejecuta `just instalar-dev` para instalar y reiniciar Kitt en modo desarrollo. Reutiliza el motor y el modelo de `target/release` y actualiza los auxiliares si cambian sus fuentes. Si todavía no has preparado el modelo, usa `COHERE_MODEL=/ruta/al/snapshot just instalar-dev` la primera vez. Mantén el directorio del proyecto mientras uses esta instalación.
+
 ### Construir el AppImage de dictado
 
 Esta variante x86_64 incluye Phonon, voces, Cohere Nano, libtorch CPU y parec. Requiere XWayland, GTK 3, AT-SPI, las bibliotecas de PulseAudio y el servidor de audio del escritorio. La construcción usa el entorno de Arch Linux, con compilador C/C++, pkg-config, curl, unzip, squashfs-tools y licencias SPDX. La primera compilación descarga dependencias del auxiliar. El paquete resultante usa el modelo local sin servidor web.
