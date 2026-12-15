@@ -9,7 +9,7 @@ export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" NO_AT_BRIDGE=0
 /usr/lib/at-spi2-registryd &
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp target/release/{kitt-dictation,type-cursor.svg} "$tmp/"
+cp target/release/{kitt-dictation,type-cursor.svg,copy-01.svg} "$tmp/"
 export PATH="$tmp:$PATH"
 cat > "$tmp/parec" <<'MOCK'
 #!/bin/sh
@@ -18,7 +18,7 @@ MOCK
 cat > "$tmp/kitt-cohere" <<'MOCK'
 #!/bin/sh
 echo ready
-echo 'partial Una pru'
+echo 'partial Una prueba de texto suficientemente larga para alcanzar el ancho máximo de la barra sin recortar los botones.'
 sleep .5
 echo 'final Una prueba.'
 cat >/dev/null
@@ -58,10 +58,10 @@ for mode in auto manual shortcut moved copy; do
     elif [[ $mode == manual || $mode == copy ]]; then
         sleep 1
         id=$(xdotool search --name 'Dictado de Kitt' | head -1)
-        xdotool mousemove --window "$id" 100 32
+        xdotool mousemove --window "$id" 278 32
         sleep .3
         width=$(xdotool getwindowgeometry --shell "$id" | sed -n 's/^WIDTH=//p')
-        ((width <= 600))
+        ((width == 557))
         offset=38
         if [[ $mode == copy ]]; then offset=73; fi
         xdotool mousemove --window "$id" "$((width-offset))" 32 click 1

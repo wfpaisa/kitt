@@ -11,7 +11,9 @@ else
     cp target/cohere-build/release/kitt-cohere "$out/"
 fi
 mkdir -p "$out/fonts"
-sed 's/currentColor/#ffffff/g' assets/icons/type-cursor.svg > "$out/type-cursor.svg"
+for icon in type-cursor copy-01; do
+    sed 's/currentColor/#ffffff/g' "assets/icons/$icon.svg" > "$out/$icon.svg"
+done
 cp assets/fonts/inter/{Inter-Regular.ttf,Inter-SemiBold.ttf,OFL.txt} "$out/fonts/"
 if [[ ${1:-} != --dev || ! -x $out/kitt-dictation ||
       dictation/bar.c -nt $out/kitt-dictation || dictation/destination.c -nt $out/kitt-dictation ||

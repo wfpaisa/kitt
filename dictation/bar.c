@@ -17,16 +17,58 @@ static gboolean stopping, finished, insert_on_finish, copy_on_finish;
 static gboolean automatic, destination, delivered, review;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
-static int center_x, bar_y, max_width, text_width = 160, current_width;
-static gboolean hovering;
-
-static void fit_bar(void) {
-  int width = MIN(max_width, MAX(text_width, hovering ? 246 : 160));
-  if (width == current_width)
+// La ventana transparente no cambia de geometría. Solo la cápsula centrada
+// recibe eventos, incluso durante la transición.
+static GtkWidget *content;
+static int max_width, text_width = 160, current_width = 160, initial_width;
+static gint64 transition_start;
+static guint animation;
+static void input_region(GtkWidget *widget, GtkAllocation *allocation,
+                         gpointer unused) {
+  if (!gtk_widget_get_realized(window))
     return;
-  current_width = width;
-  gtk_widget_set_size_request(overlay, width, 57);
-  gtk_window_move(GTK_WINDOW(window), center_x - width / 2, bar_y);
+  int x, y;
+  if (!gtk_widget_translate_coordinates(widget, window, 0, 0, &x, &y))
+    return;
+  cairo_rectangle_int_t rect = {x, y, allocation->width, allocation->height};
+  cairo_region_t *region = cairo_region_create_rectangle(&rect);
+  gtk_widget_input_shape_combine_region(window, region);
+  cairo_region_destroy(region);
+}
+static void mapped(GtkWidget *widget, gpointer unused) {
+  GtkAllocation allocation;
+  gtk_widget_get_allocation(widget, &allocation);
+  input_region(widget, &allocation, NULL);
+}
+static gboolean resize_step(GtkWidget *widget, GdkFrameClock *clock,
+                            gpointer unused) {
+  double t = CLAMP((gdk_frame_clock_get_frame_time(clock) - transition_start) /
+                       200000.,
+                   0., 1.);
+  double ease = 1. - (1. - t) * (1. - t) * (1. - t);
+  current_width =
+      initial_width + (int)round((text_width - initial_width) * ease);
+  gtk_widget_set_size_request(content, current_width - 35, 32);
+  if (t < 1.)
+    return G_SOURCE_CONTINUE;
+  animation = 0;
+  return G_SOURCE_REMOVE;
+}
+static void fit_bar(void) {
+  static int target;
+  text_width = MIN(text_width, max_width);
+  if (target == text_width)
+    return;
+  target = text_width;
+  if (!gtk_widget_get_mapped(window)) {
+    current_width = text_width;
+    gtk_widget_set_size_request(content, current_width - 35, 32);
+    return;
+  }
+  initial_width = current_width;
+  transition_start = g_get_monotonic_time();
+  if (!animation)
+    animation = gtk_widget_add_tick_callback(window, resize_step, NULL, NULL);
 }
 
 // Agrupar tres muestras por paso y dejar caer el nivel más lentamente.
@@ -46,7 +88,7 @@ static gboolean animate_wave(gpointer unused) {
 }
 static GdkRGBA accent;
 static GtkWidget *timer;
-static GdkPixbuf *cursor_icon;
+static GdkPixbuf *cursor_icon, *copy_icon;
 static gint64 started;
 static char *directory;
 static int audio_fd = -1;
@@ -136,6 +178,11 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
     }
     break;
   case COPY:
+    if (copy_icon) {
+      gdk_cairo_set_source_pixbuf(cr, copy_icon, -10, -10);
+      cairo_paint(cr);
+      break;
+    }
     cairo_rectangle(cr, -4, -4, 13, 14);
     cairo_move_to(cr, -8, 4);
     cairo_line_to(cr, -9, 4);
@@ -396,8 +443,7 @@ static gboolean hover(GtkWidget *widget, GdkEventCrossing *event,
   if (event->detail == GDK_NOTIFY_INFERIOR)
     return FALSE;
   gboolean show = event->type == GDK_ENTER_NOTIFY;
-  hovering = show;
-  fit_bar();
+
   gtk_revealer_set_reveal_child(GTK_REVEALER(controls), show);
   gtk_revealer_set_reveal_child(GTK_REVEALER(close_control), show);
   return FALSE;
@@ -568,8 +614,15 @@ int main(int argc, char **argv) {
       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
   g_object_unref(css);
   overlay = gtk_overlay_new();
-  gtk_container_add(GTK_CONTAINER(window), overlay);
-  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+  GtkWidget *host = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+  gtk_container_add(GTK_CONTAINER(window), host);
+  gtk_widget_set_halign(overlay, GTK_ALIGN_CENTER);
+  gtk_container_add(GTK_CONTAINER(host), overlay);
+  g_signal_connect(overlay, "map", G_CALLBACK(mapped), NULL);
+  g_signal_connect(overlay, "size-allocate", G_CALLBACK(input_region), NULL);
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+  content = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+  gtk_container_add(GTK_CONTAINER(box), content);
   gtk_widget_set_name(box, "bar");
   gtk_widget_set_margin_top(box, 9);
   gtk_widget_set_margin_end(box, 9);
@@ -577,19 +630,21 @@ int main(int argc, char **argv) {
   wave = gtk_drawing_area_new();
   gtk_widget_set_size_request(wave, 26, 32);
   g_signal_connect(wave, "draw", G_CALLBACK(draw), NULL);
-  gtk_container_add(GTK_CONTAINER(box), wave);
+  gtk_container_add(GTK_CONTAINER(content), wave);
   timer = gtk_label_new("0:00");
   gtk_widget_set_name(timer, "detail");
-  gtk_container_add(GTK_CONTAINER(box), timer);
+  gtk_container_add(GTK_CONTAINER(content), timer);
   label = gtk_label_new("");
   gtk_label_set_xalign(GTK_LABEL(label), 0);
   gtk_label_set_single_line_mode(GTK_LABEL(label), TRUE);
   // El ancho lo decide la barra. El texto largo se recorta por el inicio.
   gtk_label_set_max_width_chars(GTK_LABEL(label), 1);
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_START);
-  gtk_box_pack_start(GTK_BOX(box), label, TRUE, TRUE, 0);
+  gtk_box_pack_start(GTK_BOX(content), label, TRUE, TRUE, 0);
   g_autofree char *svg = g_build_filename(directory, "type-cursor.svg", NULL);
   cursor_icon = gdk_pixbuf_new_from_file_at_scale(svg, 20, 20, TRUE, NULL);
+  g_autofree char *copy_svg = g_build_filename(directory, "copy-01.svg", NULL);
+  copy_icon = gdk_pixbuf_new_from_file_at_scale(copy_svg, 20, 20, TRUE, NULL);
   GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
   copy_button = button(COPY, "Copiar", G_CALLBACK(copy_clicked));
   action = button(INSERT, "Insertar", G_CALLBACK(clicked));
@@ -601,6 +656,7 @@ int main(int argc, char **argv) {
   gtk_container_add(GTK_CONTAINER(buttons), action);
   if (!destination)
     copy_mode();
+  gtk_widget_set_margin_start(buttons, 10);
   controls = reveal(buttons, GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT);
   gtk_container_add(GTK_CONTAINER(box), controls);
   GtkWidget *close_button = button(CLOSE, "Cancelar", G_CALLBACK(cancel));
@@ -613,11 +669,13 @@ int main(int argc, char **argv) {
   g_signal_connect(window, "enter-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "leave-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "destroy", G_CALLBACK(cancel), NULL);
-  max_width = MIN(600, area.width - 24);
-  center_x = area.x + area.width / 2;
-  bar_y =
+  max_width = MIN(480, area.width - 24 - 77);
+  int host_width = max_width + 77;
+  gtk_widget_set_size_request(host, host_width, 57);
+  int bar_y =
       area.y +
       (!g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") ? 40 : area.height - 88);
+  gtk_window_move(win, area.x + (area.width - host_width) / 2, bar_y);
   preview("");
   gtk_widget_set_no_show_all(
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
