@@ -97,3 +97,11 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Usar copy-01.svg y transferir el texto al proceso principal para cerrar la barra al copiar.
 - [x] Abrir el widget de dictado desde la bandeja, mostrar el último texto en memoria y ofrecer copia completa, micrófono y ajustes.
 - [ ] Validar con `just instalar-dev` el foco al iniciar desde el widget, el portapapeles tras cerrar la barra y la transición al dictar textos largos.
+
+### Procesamiento y texto provisional
+
+- [x] Añadir el selector CPU, Automático y GPU NVIDIA por UUID. Mantener la CPU como valor inicial y respaldo.
+- [x] Añadir la plantilla de transcripción al manifiesto y probar el auxiliar CUDA con la muestra española en las RTX 5070 Ti y 5060 Ti, con español explícito y detección automática.
+- [x] Conectar el clic derecho de Shell Bridge al widget y ofrecer la opción en el menú de bandeja estándar.
+- [x] Resaltar en rojo la última palabra provisional y animar el desplazamiento con margen derecho.
+- [ ] Comprobar en la instalación de desarrollo el selector, la captura con cada dispositivo, el clic derecho y el desplazamiento del texto.

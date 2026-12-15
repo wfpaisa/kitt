@@ -4,17 +4,23 @@ Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPU
 
 ## Dictado local en el AppImage
 
-Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** para empezar directamente. También puedes abrir **Voz a texto** con un clic en el icono de dictado de la bandeja y pulsar el micrófono. Mientras se prepara el dictado, el fondo parpadea en amarillo. Se pone rojo al recibir audio del micrófono. Durante la captura, repite el atajo o haz clic en la bandeja para terminar.
+Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** para empezar directamente. También puedes abrir **Voz a texto** con un clic en el icono de dictado de la bandeja y pulsar el micrófono. Mientras se prepara el dictado, el fondo parpadea en amarillo. Se pone rojo al recibir audio del micrófono. Durante la captura, repite el atajo o haz clic izquierdo en la bandeja para terminar. En GNOME con Shell Bridge, el clic derecho abre el widget. En la bandeja estándar, elige **Voz a texto** en el menú contextual.
 
 El widget de **Voz a texto** permite copiar el último dictado, cambiar **Ocultar indicador** y abrir los ajustes de dictado. La vista previa muestra solo una parte si el texto es largo. **Copiar** guarda el texto completo en el portapapeles. Kitt conserva el último dictado en memoria hasta que lo sustituye otro o se cierra la aplicación.
 
-- **Con indicador**. La barra se mantiene centrada y crece de 160 a 480 píxeles según el texto. Los botones se despliegan en 77 píxeles adicionales al pasar el puntero. La onda atenúa el ruido de fondo. Pasa el puntero por la barra para ver **Copiar**, **Insertar** y **×**. Repetir el atajo o pulsar **Insertar** termina el dictado, procesa el último fragmento e inserta el texto. **Copiar** termina la captura, guarda el texto en el portapapeles y cierra la barra. **×** cancela.
+- **Con indicador**. La barra se mantiene centrada y crece de 160 a 480 píxeles según el texto. Los botones se despliegan en 77 píxeles adicionales al pasar el puntero. La onda atenúa el ruido de fondo. La última palabra provisional se muestra en rojo mientras el texto se desplaza. Pasa el puntero por la barra para ver **Copiar**, **Insertar** y **×**. Repetir el atajo o pulsar **Insertar** termina el dictado, procesa el último fragmento e inserta el texto. **Copiar** termina la captura, guarda el texto en el portapapeles y cierra la barra. **×** cancela.
 - **Sin indicador**. Activa **Voz a texto → Dictado → Ocultar indicador**. Kitt escribe en el cursor del campo inicial en cuanto una palabra coincide en dos transcripciones sucesivas, incluso si es la última. Al terminar la frase se entrega lo que falte.
 - **Destino**. Kitt usa el cursor de escritura. Si AT-SPI no identifica un campo editable, el modo automático avisa y no graba. El modo manual permite copiar. Si cambia el foco o se mueve el cursor durante la inserción, Kitt detiene el envío y ofrece el texto pendiente para revisar. Solo el botón de copia sustituye el portapapeles.
 
 En **Voz a texto → Dictado** puedes elegir el atajo, el idioma y el micrófono. Si eliges un puerto de la tarjeta de audio, Kitt cambia esa entrada del sistema durante la captura y restaura la anterior si el puerto sigue siendo el mismo. Con **Predeterminado del sistema** se respeta la entrada actual.
 
 En **Indicador** puedes seleccionar el monitor de la barra manual, colocarla arriba o abajo y mostrar u ocultar la onda y el tiempo. En GNOME, las pantallas se muestran con el número y el nombre de Ajustes de pantalla cuando se pueden identificar por conector. El monitor activo sigue al puntero al iniciar la sesión. Los ajustes se aplican al siguiente dictado. El audio y el texto no se añaden al historial de lectura.
+
+### Procesamiento del dictado
+
+En **Voz a texto → Dictado → Procesamiento**, elige **CPU** (predeterminada), **Automático** (primera GPU CUDA visible) o una tarjeta NVIDIA por nombre. El cambio se aplica al próximo dictado. Kitt recuerda el identificador de la tarjeta aunque cambie su número. Si CUDA falla, el motor reintenta en CPU.
+
+La CPU usa LibTorch incluido. Para CUDA, el motor ejecuta un auxiliar local con Python, PyTorch CUDA, NumPy, Accelerate y Transformers compatible con Cohere Transcribe 2. El modelo se comparte con la CPU y se abre sin acceso a la red. El selector descubre las tarjetas con `nvidia-smi`. En desarrollo se busca `../cohere/ui/.venv/bin/python` junto al proyecto. Para definir otra ruta o usar CUDA en el AppImage, inicia Kitt con la ruta absoluta del intérprete de confianza en `KITT_CUDA_PYTHON`. El entorno CUDA se instala por separado.
 
 ### Probar cambios sin empaquetar
 
