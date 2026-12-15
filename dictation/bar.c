@@ -12,7 +12,8 @@ static GtkWidget *window, *label, *wave, *action, *copy_button, *controls,
     *close_control;
 static GSubprocess *mic, *engine;
 static GString *pending, *written;
-static gboolean receiving;
+static gboolean receiving, model_ready;
+static GtkWidget *spinner;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish;
 static gboolean automatic, hidden, destination, delivered, destination_lost;
 static double levels[5], peak, envelope;
@@ -263,7 +264,7 @@ static void preview(const char *partial) {
   g_autofree char *confirmed = g_strconcat(
       history, *history && pending->len ? " " : "", pending->str, NULL);
   if (!*confirmed && !*partial) {
-    partial = stopping ? "Sin voz detectada" : started ? "" : "…";
+    partial = stopping ? "Sin voz detectada" : "";
     if (stopping)
       text_width = MAX(text_width, 270);
   } else if (!automatic && text_width < max_width) {
@@ -371,7 +372,18 @@ static void finish_capture(gboolean copy) {
 }
 static void clicked(void) { finish_capture(FALSE); }
 static void copy_clicked(void) { finish_capture(TRUE); }
+static void stop_loading(void) {
+  gtk_spinner_stop(GTK_SPINNER(spinner));
+  gtk_widget_hide(spinner);
+}
+static void signal_recording(void) {
+  if (model_ready && receiving && !stopping && g_getenv("KITT_PORT_SIGNAL")) {
+    g_print("recording\n");
+    fflush(stdout);
+  }
+}
 static void fail(const char *message) {
+  stop_loading();
   automatic = FALSE;
   stop_capture();
   if (hidden) {
@@ -400,17 +412,14 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     return;
   }
   if (!strcmp(line, "ready")) {
-    if (!stopping)
-      start_mic();
-    else {
-      cancel();
-      return;
-    }
+    model_ready = TRUE;
+    stop_loading();
+    signal_recording();
+    // EOF durante la carga también tiene resultados pendientes.
   } else if (g_str_has_prefix(line, "level ")) {
-    if (!stopping && !receiving && g_getenv("KITT_PORT_SIGNAL")) {
+    if (!receiving) {
       receiving = TRUE;
-      g_print("recording\n");
-      fflush(stdout);
+      signal_recording();
     }
     if (!stopping)
       peak = MAX(peak, g_ascii_strtod(line + 6, NULL));
@@ -501,6 +510,7 @@ static gboolean start(gpointer unused) {
   if (!engine)
     fail("No se encontró el motor de dictado");
   else {
+    start_mic();
     g_autoptr(GDataInputStream) in =
         g_data_input_stream_new(g_subprocess_get_stdout_pipe(engine));
     g_data_input_stream_read_line_async(in, G_PRIORITY_DEFAULT, NULL, event,
@@ -665,6 +675,7 @@ int main(int argc, char **argv) {
       "rgba(255,255,255,.13);border-radius:24px;}"
       "label {font-family:\"%s\",\"Inter "
       "18pt\",sans-serif;font-size:14px;color:#f7f7fa;}"
+      "spinner {color:#f7f7fa;}"
       "label#detail "
       "{font-size:13px;color:#c3c7cf;font-feature-settings:'tnum';}"
       "button#close {background:#35383f;color:white;border:1px solid "
@@ -706,6 +717,12 @@ int main(int argc, char **argv) {
   timer = gtk_label_new("0:00");
   gtk_widget_set_name(timer, "detail");
   gtk_container_add(GTK_CONTAINER(content), timer);
+  spinner = gtk_spinner_new();
+  gtk_widget_set_size_request(spinner, 16, 16);
+  gtk_widget_set_valign(spinner, GTK_ALIGN_CENTER);
+  gtk_widget_set_tooltip_text(spinner, "Cargando modelo · capturando audio");
+  gtk_widget_set_no_show_all(spinner, TRUE);
+  gtk_box_pack_start(GTK_BOX(content), spinner, FALSE, FALSE, 0);
   label = gtk_label_new("");
   gtk_label_set_xalign(GTK_LABEL(label), 0);
   gtk_widget_set_margin_end(label, 12);
@@ -755,8 +772,11 @@ int main(int argc, char **argv) {
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
   gtk_widget_set_no_show_all(
       timer, g_strcmp0(g_getenv("KITT_DICTATION_TIMER"), "0") == 0);
-  if (!hidden)
+  if (!hidden) {
     gtk_widget_show_all(window);
+    gtk_widget_show(spinner);
+    gtk_spinner_start(GTK_SPINNER(spinner));
+  }
   g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP, control, NULL);
   g_idle_add(start, NULL);
   gtk_main();

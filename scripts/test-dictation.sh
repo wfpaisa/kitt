@@ -13,10 +13,18 @@ cp target/release/{kitt-dictation,type-cursor.svg,copy-01.svg} "$tmp/"
 export PATH="$tmp:$PATH"
 cat > "$tmp/parec" <<'MOCK'
 #!/bin/sh
+echo audio
 exec sleep 10
 MOCK
 cat > "$tmp/kitt-cohere" <<'MOCK'
 #!/bin/sh
+# El micrófono debe suministrar datos antes de que el modelo esté listo.
+read -r first && test "$first" = audio || exit 1
+echo 'level 0.04'
+if [ "$TEST_MODE" = early ]; then
+    cat >/dev/null
+    sleep .15
+fi
 echo ready
 echo 'partial Una prueba de texto suficientemente larga para alcanzar el ancho máximo de la barra sin recortar los botones.'
 sleep .5
@@ -40,7 +48,7 @@ e.set_position(2)
 e.connect("changed", lambda e: print(e.get_text(), flush=True))
 Gtk.main()
 PY
-for mode in auto manual shortcut moved copy; do
+for mode in auto manual shortcut early moved copy; do
     /usr/bin/python3 "$tmp/entry.py" >"$tmp/result" &
     pid=$!
     sleep .6
@@ -50,9 +58,13 @@ for mode in auto manual shortcut moved copy; do
     if [[ $mode == auto || $mode == moved ]]; then args+=(--auto); fi
     mkfifo "$tmp/input-$mode"
     exec 3<>"$tmp/input-$mode"
-    KITT_PORT_SIGNAL=1 "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- >"$tmp/events" &
+    TEST_MODE="$mode" KITT_PORT_SIGNAL=1 "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- >"$tmp/events" &
     job=$!
-    if [[ $mode == moved ]]; then
+    if [[ $mode == early ]]; then
+        sleep .5
+        printf s >&3
+        sleep .4
+    elif [[ $mode == moved ]]; then
         sleep .3
         xdotool key Left
     elif [[ $mode == manual || $mode == copy ]]; then
@@ -80,6 +92,9 @@ for mode in auto manual shortcut moved copy; do
     kill "$pid"
     if [[ $mode == moved || $mode == copy ]]; then
         test ! -s "$tmp/result"
+        if [[ $mode == moved ]]; then
+            grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
+        fi
     else
         grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
         test "$(tail -1 "$tmp/result")" = "ABUna prueba. Sí, sí."

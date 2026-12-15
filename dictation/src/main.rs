@@ -14,6 +14,8 @@ use std::{
 const RATE: usize = 16000;
 const FRAME: usize = 480;
 const LIMIT: usize = 20 * RATE;
+// Dos minutos de audio mono f32 (aprox. 7,7 MB), sin archivos temporales.
+const QUEUED_FRAMES: usize = 120 * RATE / FRAME;
 #[derive(Default)]
 struct Segment {
     samples: Vec<f32>,
@@ -44,7 +46,10 @@ impl Segment {
 }
 
 fn capture(tx: mpsc::SyncSender<Vec<f32>>) -> io::Result<()> {
-    let mut input = io::stdin().lock();
+    read_frames(io::stdin().lock(), tx)
+}
+
+fn read_frames(mut input: impl Read, tx: mpsc::SyncSender<Vec<f32>>) -> io::Result<()> {
     let mut bytes = [0; FRAME * 2];
     loop {
         let mut n = 0;
@@ -79,11 +84,13 @@ fn main() -> Result<()> {
     let mut hypothesis = Hypothesis::default();
     hypothesis.automatic = args.next().as_deref() == Some("--auto");
     let start = Instant::now();
+    // Empezar a drenar la tubería antes de inicializar CPU o CUDA. La misma
+    // cola conserva el orden y el EOF si el usuario detiene durante la carga.
+    let (tx, rx) = mpsc::sync_channel(QUEUED_FRAMES);
+    let reader = std::thread::spawn(move || capture(tx));
     let mut model = Backend::load(Path::new(&dir), &lang)?;
     eprintln!("Modelo cargado en {:?}", start.elapsed());
     println!("ready");
-    let (tx, rx) = mpsc::sync_channel(400);
-    let reader = std::thread::spawn(move || capture(tx));
     let mut segment = Segment::default();
     let mut frame = rx.recv().ok();
     while let Some(samples) = frame {
@@ -163,6 +170,23 @@ fn emit(hypothesis: &mut Hypothesis, text: &str, end: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stop_during_load_preserves_the_first_and_last_samples() {
+        let (tx, rx) = mpsc::sync_channel(QUEUED_FRAMES);
+        let mut samples = vec![123i16; FRAME];
+        samples.extend([456i16; 17]);
+        let bytes: Vec<_> = samples.iter().flat_map(|x| x.to_le_bytes()).collect();
+        read_frames(bytes.as_slice(), tx).unwrap();
+        let received: Vec<_> = rx.into_iter().flatten().collect();
+        assert_eq!(
+            received,
+            samples
+                .into_iter()
+                .map(|v| v as f32 / 32768.)
+                .collect::<Vec<_>>()
+        );
+    }
+
     #[test]
     fn silence_is_bounded_and_never_transcribed() {
         let mut s = Segment::default();
