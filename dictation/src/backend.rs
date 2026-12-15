@@ -1,4 +1,4 @@
-//! Una sesión de transcribe.cpp por dictado. Los parciales reutilizan el modelo.
+//! Una sesión de transcribe.cpp por motor. Los dictados y parciales reutilizan el modelo.
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 use transcribe_cpp::{
@@ -124,7 +124,13 @@ impl Backend {
         })
     }
 
-    pub fn predict(&mut self, samples: &[f32], language: &str, align: bool) -> Result<Prediction> {
+    pub fn predict(
+        &mut self,
+        samples: &[f32],
+        language: &str,
+        align: bool,
+        clean: bool,
+    ) -> Result<Prediction> {
         let options = RunOptions {
             language: (language != "auto").then(|| language.to_owned()),
             timestamps: if align {
@@ -132,7 +138,7 @@ impl Backend {
             } else {
                 TimestampKind::None
             },
-            transcript_style: if std::env::var("KITT_DICTATION_MODE").as_deref() == Ok("clean") {
+            transcript_style: if clean {
                 TranscriptStyle::Clean
             } else {
                 TranscriptStyle::Verbatim

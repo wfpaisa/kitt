@@ -130,6 +130,9 @@ fn main() -> Result<()> {
     if dir == "--worker" {
         return worker::run(Path::new(&args.next().context("Falta el modelo")?));
     }
+    if dir == "--serve" {
+        return worker::serve(Path::new(&args.next().context("Falta el modelo")?));
+    }
     if dir == "--list-devices" {
         return backend::list_devices();
     }
@@ -218,7 +221,8 @@ fn transcribe(
     split: bool,
 ) -> Result<Option<usize>> {
     let timestamps = final_result && std::env::var("KITT_WORD_TIMESTAMPS").as_deref() == Ok("1");
-    let (mut text, mut words) = model.predict(samples, language, split || timestamps)?;
+    let clean = std::env::var("KITT_DICTATION_MODE").as_deref() == Ok("clean");
+    let (mut text, mut words) = model.predict(samples, language, split || timestamps, clean)?;
     let mut cut = None;
     if split {
         for (i, pair) in words.windows(2).enumerate().rev() {
