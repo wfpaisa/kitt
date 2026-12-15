@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 : "${COHERE_MODEL:?Indica el directorio de Cohere Nano GGUF Q8_0 en COHERE_MODEL}"
 export COHERE_MODEL="$(realpath "$COHERE_MODEL")"
-hub=${PHONON_HUB:-/home/projects/ia/tts-prueba/.cache/huggingface/hub}
+hub=${PHONON_HUB:-$HOME/.cache/huggingface/hub}
 phonon=${PHONON_MODEL:-$hub/models--gradium--phonon-40m-es/snapshots/e5e052b26e31abd5918ade71d3135e69d51a66f8}
 voices=${PHONON_VOICES:-$hub/models--gradium--phonon-voices/snapshots/da6c9ec0d47be8df5c87c730a3aa97187f3229c3}
 mkdir -p target
@@ -42,6 +42,9 @@ cp "${native[0]}/LICENSE" "$data/licenses/transcribe.cpp-LICENSE"
 cp "${native[0]}/THIRD-PARTY-LICENSES.md" "$data/licenses/"
 printf '%s\n' 'Cohere Transcribe 2 Nano, GGUF Q8_0 (Apache-2.0)' \
   'https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf' > "$data/licenses/cohere-nano.txt"
+printf '%s\n' 'Phonon 40m español y voces de Gradium' \
+  'Phonon: CC BY-NC 4.0, solo uso no comercial. Cada voz tiene sus propios términos.' \
+  'https://huggingface.co/gradium/phonon-40m-es' > "$data/licenses/phonon.txt"
 cp assets/kitt-512.png "$root/kitt.png"
 ln -s kitt.png "$root/.DirIcon"
 cat > "$root/dev.kitt.Kitt.desktop" <<'DESKTOP'
