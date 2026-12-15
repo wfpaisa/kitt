@@ -38,9 +38,10 @@ impl Page {
     }
     pub fn label_key(self) -> &'static str {
         match self {
-            Self::HowTts | Self::HowStt => "app.nav.howItWorks",
+            Self::HowTts => "app.nav.howTts",
+            Self::HowStt => "app.nav.howStt",
             Self::Dictation => "app.nav.dictation",
-            Self::DictationHistory => "app.nav.history",
+            Self::DictationHistory => "app.nav.dictationHistory",
             Self::General => "app.nav.general",
             Self::Voices => "app.nav.voices",
             Self::Phonon => "app.nav.phonon",
