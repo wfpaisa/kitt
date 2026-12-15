@@ -1,7 +1,8 @@
 //! PCM S16LE mono 16 kHz por stdin. Una línea por evento en stdout.
+mod backend;
 mod hypothesis;
 use anyhow::{Context, Result};
-use cohere_transcribe_rs::model::{Model, TranscribeOptions};
+use backend::Backend;
 use hypothesis::Hypothesis;
 use std::{
     io::{self, Read},
@@ -78,7 +79,7 @@ fn main() -> Result<()> {
     let mut hypothesis = Hypothesis::default();
     hypothesis.automatic = args.next().as_deref() == Some("--auto");
     let start = Instant::now();
-    let model = Model::load(Path::new(&dir))?;
+    let mut model = Backend::load(Path::new(&dir), &lang)?;
     eprintln!("Modelo cargado en {:?}", start.elapsed());
     println!("ready");
     let (tx, rx) = mpsc::sync_channel(400);
@@ -94,7 +95,7 @@ fn main() -> Result<()> {
         if segment.audible() && (close || partial) {
             if let Some(cut) = transcribe(
                 &mut hypothesis,
-                &model,
+                &mut model,
                 &lang,
                 &segment.samples,
                 close,
@@ -121,7 +122,7 @@ fn main() -> Result<()> {
     if segment.audible() {
         transcribe(
             &mut hypothesis,
-            &model,
+            &mut model,
             &lang,
             &segment.samples,
             true,
@@ -134,35 +135,15 @@ fn main() -> Result<()> {
 
 fn transcribe(
     hypothesis: &mut Hypothesis,
-    model: &Model,
+    model: &mut Backend,
     language: &str,
     samples: &[f32],
     final_result: bool,
     split: bool,
 ) -> Result<Option<usize>> {
-    let options = TranscribeOptions {
-        language,
-        word_timestamps: split,
-        ..Default::default()
-    };
-    let result = model.transcribe_detailed(samples, &options)?;
-    // Cortar en el hueco entre palabras y volver a procesar solo la cola.
-    if split && let Some(words) = result.words {
-        for (i, pair) in words.windows(2).enumerate().rev() {
-            let cut = ((pair[0].end + pair[1].start) * RATE as f64 / 2.) as usize;
-            if cut >= RATE && cut + RATE <= samples.len() {
-                let prefix = words[..=i]
-                    .iter()
-                    .map(|w| w.text.as_str())
-                    .collect::<Vec<_>>()
-                    .join(" ");
-                emit(hypothesis, &prefix, true);
-                return Ok(Some(cut));
-            }
-        }
-    }
-    emit(hypothesis, &result.text, final_result);
-    Ok(None)
+    let (text, cut) = model.predict(samples, language, split)?;
+    emit(hypothesis, &text, final_result);
+    Ok(cut)
 }
 
 fn emit(hypothesis: &mut Hypothesis, text: &str, end: bool) {

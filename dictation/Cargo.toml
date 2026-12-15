@@ -8,3 +8,4 @@ edition = "2024"
 [dependencies]
 anyhow = "1"
 cohere-transcribe-rs = "=2.0.1"
+serde_json = "1"
