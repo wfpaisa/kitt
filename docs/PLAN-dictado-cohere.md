@@ -84,3 +84,9 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Separar Copiar e Insertar y finalizar con inserción al repetir el atajo.
 - [x] Renombrar la opción a Ocultar indicador y confirmar la última palabra estable sin esperar palabras adicionales.
 - [ ] Validar en desarrollo la onda, el ancho máximo, el segundo atajo, la copia y el cierre de frases cortas.
+
+### Bandeja y pantallas
+
+- [x] Distinguir carga con fondo amarillo intermitente, captura en rojo y reposo sin fondo.
+- [x] Usar los nombres y el orden de GNOME. Verificar con GDK la correspondencia de HDMI-2 con el Dell de 24″ y DP-4 con el de 27″.
+- [ ] Validar el parpadeo y la selección en la interfaz de desarrollo.

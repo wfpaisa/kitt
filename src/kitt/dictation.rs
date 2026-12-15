@@ -2,8 +2,13 @@
 use super::settings::Settings;
 use anyhow::{Context, Result};
 use std::{
-    io::Write,
+    io::{BufRead, BufReader, Write},
     process::{Child, Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Instant,
 };
 
 pub fn helper() -> Result<std::path::PathBuf> {
@@ -78,17 +83,55 @@ impl Drop for Port {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Capture {
+    #[default]
+    Idle,
+    Loading(bool),
+    Recording,
+}
+impl Capture {
+    pub fn background(self) -> Option<&'static str> {
+        match self {
+            Self::Loading(true) => Some("#f6d32d"),
+            Self::Recording => Some("#e01b24"),
+            _ => None,
+        }
+    }
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Idle => "Iniciar dictado",
+            Self::Loading(_) => "Preparando dictado…",
+            Self::Recording => "Detener dictado",
+        }
+    }
+}
+
 #[derive(Default)]
-pub struct Session(Option<Child>, Option<std::thread::JoinHandle<()>>);
+pub struct Session {
+    child: Option<Child>,
+    listener: Option<std::thread::JoinHandle<()>>,
+    started: Option<Instant>,
+    recording: Arc<AtomicBool>,
+}
 impl Session {
-    pub fn active(&mut self) -> bool {
-        self.0
+    pub fn state(&mut self) -> Capture {
+        if !self
+            .child
             .as_mut()
             .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
-            && self.1.as_ref().is_some_and(|task| !task.is_finished())
+            || self.listener.as_ref().is_none_or(|task| task.is_finished())
+        {
+            return Capture::Idle;
+        }
+        if self.recording.load(Ordering::Relaxed) {
+            return Capture::Recording;
+        }
+        let elapsed = self.started.map_or(0, |t| t.elapsed().as_millis());
+        Capture::Loading((elapsed / 350).is_multiple_of(2))
     }
     pub fn toggle(&mut self, settings: &Settings) -> Result<&'static str> {
-        if let Some(child) = &mut self.0
+        if let Some(child) = &mut self.child
             && child.try_wait()?.is_none()
         {
             child
@@ -98,7 +141,7 @@ impl Session {
                 .write_all(b"s")?;
             return Ok("deteniendo dictado");
         }
-        if let Some(task) = self.1.take() {
+        if let Some(task) = self.listener.take() {
             let _ = task.join();
         }
         let path = helper()?;
@@ -139,17 +182,28 @@ impl Session {
             command.env("PULSE_SOURCE", device);
         }
         command.env("KITT_PORT_SIGNAL", "1").stdout(Stdio::piped());
-        self.0 = Some(
+        self.child = Some(
             command
                 .stdin(Stdio::piped())
                 .spawn()
                 .context("No se pudo iniciar la barra de dictado")?,
         );
-        if let Some(mut pipe) = self.0.as_mut().and_then(|c| c.stdout.take()) {
-            // El auxiliar avisa al soltar el micrófono. EOF también restaura tras un fallo.
-            self.1 = Some(std::thread::spawn(move || {
-                use std::io::Read;
-                let _ = pipe.read(&mut [0u8; 1]);
+        if let Some(pipe) = self.child.as_mut().and_then(|c| c.stdout.take()) {
+            self.started = Some(Instant::now());
+            self.recording.store(false, Ordering::Relaxed);
+            let recording = self.recording.clone();
+            // Mantener el puerto elegido hasta el cierre, incluso tras recibir audio.
+            self.listener = Some(std::thread::spawn(move || {
+                for line in BufReader::new(pipe)
+                    .lines()
+                    .map_while(std::result::Result::ok)
+                {
+                    match line.as_str() {
+                        "recording" => recording.store(true, Ordering::Relaxed),
+                        "released" => break,
+                        _ => {}
+                    }
+                }
                 drop(port);
             }));
         }
@@ -158,11 +212,11 @@ impl Session {
 }
 impl Drop for Session {
     fn drop(&mut self) {
-        if let Some(child) = &mut self.0 {
+        if let Some(child) = &mut self.child {
             drop(child.stdin.take());
             let _ = child.wait();
         }
-        if let Some(task) = self.1.take() {
+        if let Some(task) = self.listener.take() {
             let _ = task.join();
         }
     }

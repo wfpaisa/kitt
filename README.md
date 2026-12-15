@@ -4,7 +4,7 @@ Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPU
 
 ## Dictado local en el AppImage
 
-Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** o haz clic en el icono de dictado de la bandeja. El fondo rojo indica una sesión activa. Repite el atajo o el clic para detener la captura.
+Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** o haz clic en el icono de dictado de la bandeja. Mientras se prepara el dictado, el fondo parpadea en amarillo. Se pone rojo al recibir audio del micrófono. Repite el atajo o el clic para detener la captura.
 
 - **Con indicador**. La barra se mantiene centrada y crece de 160 a 600 píxeles según el texto. La onda atenúa el ruido de fondo. Pasa el puntero por la barra para ver **Copiar**, **Insertar** y **×**. Repetir el atajo o pulsar **Insertar** termina el dictado, procesa el último fragmento e inserta el texto. **Copiar** termina la captura y guarda el texto en el portapapeles. **×** cancela.
 - **Sin indicador**. Activa **Voz a texto → Dictado → Ocultar indicador**. Kitt escribe en el cursor del campo inicial en cuanto una palabra coincide en dos transcripciones sucesivas, incluso si es la última. Al terminar la frase se entrega lo que falte.
@@ -12,7 +12,7 @@ Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** o 
 
 En **Voz a texto → Dictado** puedes elegir el atajo, el idioma y el micrófono. Si eliges un puerto de la tarjeta de audio, Kitt cambia esa entrada del sistema durante la captura y restaura la anterior si el puerto sigue siendo el mismo. Con **Predeterminado del sistema** se respeta la entrada actual.
 
-En **Indicador** puedes seleccionar el monitor de la barra manual, colocarla arriba o abajo y mostrar u ocultar la onda y el tiempo. El monitor activo sigue al puntero al iniciar la sesión. Los ajustes se aplican al siguiente dictado. El audio y el texto no se añaden al historial de lectura.
+En **Indicador** puedes seleccionar el monitor de la barra manual, colocarla arriba o abajo y mostrar u ocultar la onda y el tiempo. En GNOME, las pantallas se muestran con el número y el nombre de Ajustes de pantalla cuando se pueden identificar por conector. El monitor activo sigue al puntero al iniciar la sesión. Los ajustes se aplican al siguiente dictado. El audio y el texto no se añaden al historial de lectura.
 
 ### Probar cambios sin empaquetar
 

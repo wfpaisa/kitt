@@ -12,6 +12,7 @@ static GtkWidget *window, *label, *wave, *action, *copy_button, *controls,
     *close_control;
 static GSubprocess *mic, *engine;
 static GString *pending, *written;
+static gboolean receiving;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish;
 static gboolean automatic, destination, delivered, review;
 static double levels[5], peak, envelope;
@@ -276,6 +277,11 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       return;
     }
   } else if (g_str_has_prefix(line, "level ")) {
+    if (!stopping && !receiving && g_getenv("KITT_PORT_SIGNAL")) {
+      receiving = TRUE;
+      g_print("recording\n");
+      fflush(stdout);
+    }
     if (!stopping)
       peak = MAX(peak, g_ascii_strtod(line + 6, NULL));
   } else if (g_str_has_prefix(line, "partial ")) {

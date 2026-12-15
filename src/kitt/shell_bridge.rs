@@ -225,22 +225,18 @@ pub fn look(state: &str, icons: &Icons) -> IndicatorOptions {
         ..Default::default()
     }
 }
-fn dictation_options(active: bool, icons: &Icons) -> String {
-    let mut options = look(if active { "hablando" } else { "listo" }, icons);
+fn dictation_options(active: super::dictation::Capture, icons: &Icons) -> String {
+    let mut options = look("listo", icons);
+    if let Some(style) = options.box_style.as_mut() {
+        style.background = Some(active.background().unwrap_or("transparent").into());
+    }
     options.icon = Some(icons.dictation.clone());
     options.content = Some(vec![Part::Icon {
         icon: options.icon.clone(),
         style: None,
         animation: None,
     }]);
-    options.tooltip = Some(
-        if active {
-            "Detener dictado"
-        } else {
-            "Iniciar dictado"
-        }
-        .into(),
-    );
+    options.tooltip = Some(active.title().into());
     options.animation = None;
     serde_json::to_string(&options).expect("opciones válidas")
 }
@@ -477,6 +473,20 @@ mod tests {
             dictation: "/i/dictation.svg".into(),
             light: "/i/light.svg".into(),
             dark: "/i/dark.svg".into(),
+        }
+    }
+    #[test]
+    fn fondo_del_dictado() {
+        use crate::kitt::dictation::Capture::*;
+        for (state, color) in [
+            (Idle, "transparent"),
+            (Loading(true), "#f6d32d"),
+            (Loading(false), "transparent"),
+            (Recording, "#e01b24"),
+        ] {
+            let json: serde_json::Value =
+                serde_json::from_str(&dictation_options(state, &icons())).unwrap();
+            assert_eq!(json["boxStyle"]["background"], color);
         }
     }
     #[test]

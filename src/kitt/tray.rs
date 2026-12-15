@@ -111,19 +111,14 @@ impl TrayItem {
 pub const DICTATION_SVG: &str = include_str!("../../assets/icons/speach-to-text.svg");
 struct DictationTray {
     tx: Sender<Action>,
-    active: bool,
+    active: super::dictation::Capture,
 }
 impl ksni::Tray for DictationTray {
     fn id(&self) -> String {
         format!("{}.Dictation", crate::identity::APP_ID)
     }
     fn title(&self) -> String {
-        if self.active {
-            "Detener dictado"
-        } else {
-            "Iniciar dictado"
-        }
-        .into()
+        self.active.title().into()
     }
     fn tool_tip(&self) -> ksni::ToolTip {
         ksni::ToolTip {
@@ -136,7 +131,7 @@ impl ksni::Tray for DictationTray {
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         use resvg::{tiny_skia, usvg};
-        let bg = if self.active { "#e01b24" } else { "none" };
+        let bg = self.active.background().unwrap_or("none");
         let svg=DICTATION_SVG.replace("currentColor","#ffffff").replacen("<path",&format!(r#"<circle cx="12" cy="12" r="12" fill="{bg}"/><path transform="translate(3 3) scale(.75)""#),1);
         let Ok(tree) = usvg::Tree::from_str(&svg, &usvg::Options::default()) else {
             return vec![];
@@ -295,7 +290,7 @@ impl Indicator {
         let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
         let dictation = DictationTray {
             tx: tx.clone(),
-            active: false,
+            active: Default::default(),
         };
         let tray = Tray {
             tx,

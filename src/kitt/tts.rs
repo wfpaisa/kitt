@@ -438,11 +438,11 @@ impl Engine {
     pub fn copy_selection(&self) -> bool {
         self.shared.get().copy_selection
     }
-    pub fn dictating(&self) -> bool {
+    pub fn dictating(&self) -> super::dictation::Capture {
         self.dictation
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .active()
+            .state()
     }
     pub fn dictate(&self) -> Result<&'static str> {
         if matches!(self.status(), Status::Hablando) {
