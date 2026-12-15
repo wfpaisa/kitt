@@ -49,6 +49,7 @@ pub(crate) struct Popup {
     visibility: Visibility,
     handle: Option<WindowHandle<Card>>,
     generation: u64,
+    last_dictation: Option<String>,
     view: View,
     tray: Sender<Action>,
     runtime: tokio::runtime::Handle,
@@ -66,10 +67,18 @@ pub fn init(tray: Sender<Action>, runtime: tokio::runtime::Handle, cx: &mut App)
         visibility: Visibility::default(),
         handle: None,
         generation: 0,
+        last_dictation: None,
         view: View::new(&crate::kitt::tts::Status::Listo, false, false),
         tray,
         runtime,
     });
+}
+pub fn remember_dictation(text: String, cx: &mut App) {
+    let popup = cx.global_mut::<Popup>();
+    popup.last_dictation = Some(text);
+    if let Some(handle) = popup.handle {
+        let _ = handle.update(cx, |_, _, cx| cx.notify());
+    }
 }
 pub fn receive(view: View, cx: &mut App) {
     let popup = cx.global_mut::<Popup>();

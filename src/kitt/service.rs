@@ -336,6 +336,7 @@ pub async fn app(
     let mut audio = AudioRecovery::new(stream);
     let monitor = history::Monitor::start(paths.audios.clone(), shared.clone())?;
     let engine = Engine::start(shared.clone(), player.clone(), paths.audios.clone())?;
+    engine.connect_dictation(window.clone());
     let (tray_tx, mut tray_rx) = tray_channel;
     let mut clicks = tray::Clicks::default();
     let mut popup_view: Option<View> = None;

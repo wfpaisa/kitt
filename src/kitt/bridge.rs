@@ -13,6 +13,10 @@ pub enum UiEvent {
     VoiceError(String),
     ShortcutError(String),
     SaveError(String),
+    DictationText {
+        text: String,
+        copy: bool,
+    },
     PopupToggle,
     PopupView(View),
     Hud(HudEvent),

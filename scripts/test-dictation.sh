@@ -50,7 +50,7 @@ for mode in auto manual shortcut moved copy; do
     if [[ $mode == auto || $mode == moved ]]; then args+=(--auto); fi
     mkfifo "$tmp/input-$mode"
     exec 3<>"$tmp/input-$mode"
-    "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- &
+    KITT_PORT_SIGNAL=1 "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- >"$tmp/events" &
     job=$!
     if [[ $mode == moved ]]; then
         sleep .3
@@ -65,27 +65,23 @@ for mode in auto manual shortcut moved copy; do
         offset=38
         if [[ $mode == copy ]]; then offset=73; fi
         xdotool mousemove --window "$id" "$((width-offset))" 32 click 1
-        if [[ $mode == copy ]]; then
-            sleep .5
-            /usr/bin/python3 - <<'CHECK'
-import gi
-gi.require_version("Gtk","3.0")
-from gi.repository import Gtk,Gdk
-assert Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).wait_for_text()=="Una prueba. Sí, sí."
-CHECK
-        fi
     elif [[ $mode == auto ]]; then
         sleep .35
         if xdotool search --onlyvisible --name 'Dictado de Kitt'; then exit 1; fi
     fi
-    if [[ $mode != manual ]]; then sleep .8; printf s >&3; fi
-    sleep .5
+    if [[ $mode == auto || $mode == shortcut ]]; then sleep .8; printf s >&3; fi
+    sleep .8
+    if [[ $mode == copy ]]; then
+        grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
+        if kill -0 "$job" 2>/dev/null; then exit 1; fi
+    fi
     exec 3>&-
     wait "$job"
     kill "$pid"
     if [[ $mode == moved || $mode == copy ]]; then
         test ! -s "$tmp/result"
     else
+        grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
         test "$(tail -1 "$tmp/result")" = "ABUna prueba. Sí, sí."
     fi
     echo "$mode OK"

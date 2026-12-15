@@ -438,6 +438,9 @@ impl Engine {
     pub fn copy_selection(&self) -> bool {
         self.shared.get().copy_selection
     }
+    pub fn connect_dictation(&self, ui: super::bridge::UiHandle) {
+        self.dictation.lock().unwrap_or_else(|e| e.into_inner()).ui = Some(ui);
+    }
     pub fn dictating(&self) -> super::dictation::Capture {
         self.dictation
             .lock()

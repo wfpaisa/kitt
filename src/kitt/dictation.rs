@@ -109,6 +109,8 @@ impl Capture {
 
 #[derive(Default)]
 pub struct Session {
+    pub(super) ui: Option<super::bridge::UiHandle>,
+    released: Arc<AtomicBool>,
     child: Option<Child>,
     listener: Option<std::thread::JoinHandle<()>>,
     started: Option<Instant>,
@@ -120,6 +122,7 @@ impl Session {
             .child
             .as_mut()
             .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+            || self.released.load(Ordering::Relaxed)
             || self.listener.as_ref().is_none_or(|task| task.is_finished())
         {
             return Capture::Idle;
@@ -192,6 +195,9 @@ impl Session {
             self.started = Some(Instant::now());
             self.recording.store(false, Ordering::Relaxed);
             let recording = self.recording.clone();
+            self.released.store(false, Ordering::Relaxed);
+            let released = self.released.clone();
+            let ui = self.ui.clone();
             // Mantener el puerto elegido hasta el cierre, incluso tras recibir audio.
             self.listener = Some(std::thread::spawn(move || {
                 for line in BufReader::new(pipe)
@@ -200,8 +206,22 @@ impl Session {
                 {
                     match line.as_str() {
                         "recording" => recording.store(true, Ordering::Relaxed),
-                        "released" => break,
-                        _ => {}
+                        "released" => {
+                            released.store(true, Ordering::Relaxed);
+                            drop(port.take());
+                        }
+                        _ => {
+                            if let Some(ui) = &ui
+                                && let Some((event, text)) = line.split_once(' ')
+                                && matches!(event, "last" | "copy")
+                                && !text.is_empty()
+                            {
+                                ui.send(super::bridge::UiEvent::DictationText {
+                                    text: text.to_owned(),
+                                    copy: event == "copy",
+                                });
+                            }
+                        }
                     }
                 }
                 drop(port);

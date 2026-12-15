@@ -243,12 +243,17 @@ static void copy_mode(void) {
 static void copy_text(void) {
   if (!pending->len)
     return;
+  // Kitt conserva la propiedad del portapapeles tras cerrar este proceso.
+  if (g_getenv("KITT_PORT_SIGNAL")) {
+    g_print("copy %s\n", pending->str);
+    fflush(stdout);
+    gtk_main_quit();
+    return;
+  }
   GtkClipboard *clip = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   gtk_clipboard_set_text(clip, pending->str, -1);
   gtk_clipboard_store(clip);
-  text_width = MAX(text_width, 360);
-  fit_bar();
-  gtk_label_set_text(GTK_LABEL(label), "Copiado · pega antes de cerrar");
+  gtk_main_quit();
 }
 static void deliver(void) {
   if (!pending->len || !destination)
@@ -361,6 +366,12 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       preview("");
     gtk_widget_set_sensitive(action, destination && pending->len > 0);
     gtk_widget_set_sensitive(copy_button, pending->len > 0);
+    if (requested && !review && !copy_on_finish &&
+        g_getenv("KITT_PORT_SIGNAL") && (written->len || pending->len)) {
+      g_print("last %s%s%s\n", written->str,
+              written->len && pending->len ? " " : "", pending->str);
+      fflush(stdout);
+    }
     if (copy_on_finish && pending->len)
       copy_text();
     else if (requested && !review && !pending->len)
