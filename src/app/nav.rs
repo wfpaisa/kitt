@@ -28,21 +28,21 @@ pub const SECTIONS: &[Section] = &[
     Section {
         label: "app.nav.section",
         entries: &[
-            Entry::Page(Page::HowTts),
             Entry::Page(Page::General),
             Entry::Page(Page::Voices),
             Entry::Page(Page::Phonon),
             Entry::Page(Page::Reading),
             Entry::Page(Page::History),
             Entry::Page(Page::Indicator),
+            Entry::Page(Page::HowTts),
         ],
     },
     Section {
         label: "app.stt",
         entries: &[
-            Entry::Page(Page::HowStt),
             Entry::Page(Page::Dictation),
             Entry::Page(Page::DictationHistory),
+            Entry::Page(Page::HowStt),
         ],
     },
     Section {
