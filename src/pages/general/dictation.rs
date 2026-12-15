@@ -23,6 +23,7 @@ destinations! {
         Position => ("app.position", None, "app.dictate"),
         Wave => ("app.wave", None, "app.dictate"),
         Timer => ("app.elapsed", None, "app.dictate"),
+        SrtButton => ("app.srtButton", Some("app.srtButtonDetail"), "app.subtitleKeywords"),
     }
 }
 const LANGS: &[(&str, &str)] = &[
@@ -334,6 +335,17 @@ impl Controls {
             }),
             cx,
         );
+        let srt_button = switch(
+            "dictation-srt-button",
+            "",
+            s.dictation_srt_button,
+            true,
+            cx.listener(|_, _, _, cx| {
+                app::save(cx, |s| s.dictation_srt_button = !s.dictation_srt_button);
+                cx.notify();
+            }),
+            cx,
+        );
         let indicator = form.section(
             "app.nav.indicator",
             vec![
@@ -345,6 +357,7 @@ impl Controls {
                 row(&ITEMS[Position as usize], pos, cx),
                 row(&ITEMS[Wave as usize], wave, cx),
                 row(&ITEMS[Timer as usize], timer, cx),
+                row(&ITEMS[SrtButton as usize], srt_button, cx),
             ],
             cx,
         );

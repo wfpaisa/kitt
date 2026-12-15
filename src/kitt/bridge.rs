@@ -16,7 +16,8 @@ pub enum UiEvent {
     DictationText {
         srt: Option<String>,
         text: String,
-        copy: bool,
+        /// Copia al portapapeles: `Some(true)` como SRT, `Some(false)` como texto.
+        copy: Option<bool>,
     },
     DictationPopup,
     PopupToggle,

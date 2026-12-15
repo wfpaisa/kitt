@@ -110,7 +110,7 @@ impl TrayItem {
     }
 }
 
-pub const DICTATION_SVG: &str = include_str!("../../assets/icons/speach-to-text.svg");
+pub const DICTATION_SVG: &str = include_str!("../../assets/icons/text-square.svg");
 struct DictationTray {
     tx: Sender<Action>,
     active: super::dictation::Capture,

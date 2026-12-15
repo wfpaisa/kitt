@@ -60,8 +60,13 @@ pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
 pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
     match event {
         UiEvent::DictationText { text, copy, srt } => {
-            if copy {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
+            // Some(true) pide los subtítulos; sin tiempos se copia el texto.
+            if let Some(as_srt) = copy {
+                let value = srt
+                    .clone()
+                    .filter(|_| as_srt)
+                    .unwrap_or_else(|| text.clone());
+                cx.write_to_clipboard(gpui::ClipboardItem::new_string(value));
             }
             crate::widget::remember_dictation(text, srt, cx);
         }

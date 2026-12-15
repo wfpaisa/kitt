@@ -223,6 +223,7 @@ impl Session {
             ("KITT_DICTATION_TOP", settings.dictation_top),
             ("KITT_DICTATION_WAVE", settings.dictation_wave),
             ("KITT_DICTATION_TIMER", settings.dictation_timer),
+            ("KITT_DICTATION_SRT", settings.dictation_srt_button),
         ] {
             command.env(name, if enabled { "1" } else { "0" });
         }
@@ -294,12 +295,16 @@ impl Session {
                         _ => {
                             if let Some(ui) = &ui
                                 && let Some((event, text)) = line.split_once(' ')
-                                && matches!(event, "last" | "copy")
+                                && matches!(event, "last" | "copy" | "srt")
                                 && !text.is_empty()
                             {
                                 ui.send(super::bridge::UiEvent::DictationText {
                                     text: text.to_owned(),
-                                    copy: event == "copy",
+                                    copy: match event {
+                                        "copy" => Some(false),
+                                        "srt" => Some(true),
+                                        _ => None,
+                                    },
                                     srt: subtitles(&words),
                                 });
                             }

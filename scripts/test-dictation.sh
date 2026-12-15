@@ -9,7 +9,7 @@ export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" NO_AT_BRIDGE=0
 /usr/lib/at-spi2-registryd &
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp target/release/{kitt-dictation,type-cursor.svg,copy-01.svg} "$tmp/"
+cp target/release/{kitt-dictation,arrow-down-a-z.svg,arrow-down-one-0.svg,copy-01.svg} "$tmp/"
 export PATH="$tmp:$PATH"
 cat > "$tmp/parec" <<'MOCK'
 #!/bin/sh

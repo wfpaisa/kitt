@@ -11,6 +11,12 @@ pub const ES: &[(&str, &str)] = &[
     ("app.popup.repeat", "Repetir"),
     ("app.plainText", "Texto"),
     ("app.srt", "SRT"),
+    ("app.srtButton", "Botón para copiar SRT"),
+    (
+        "app.srtButtonDetail",
+        "Muestra en la barra un botón que termina y copia el dictado como subtítulos",
+    ),
+    ("app.subtitleKeywords", "SRT subtítulos tiempos"),
     ("app.transcript", "Transcripción"),
     ("app.removeFillers", "Quitar muletillas"),
     (
@@ -320,6 +326,12 @@ pub const EN: &[(&str, &str)] = &[
     ("app.popup.repeat", "Repeat"),
     ("app.plainText", "Text"),
     ("app.srt", "SRT"),
+    ("app.srtButton", "SRT copy button"),
+    (
+        "app.srtButtonDetail",
+        "Shows a button on the bar that finishes and copies the dictation as subtitles",
+    ),
+    ("app.subtitleKeywords", "SRT subtitles timestamps"),
     ("app.transcript", "Transcription"),
     ("app.removeFillers", "Remove filler words"),
     (
@@ -623,6 +635,12 @@ pub const ZH: &[(&str, &str)] = &[
     ("app.popup.repeat", "重读"),
     ("app.plainText", "文本"),
     ("app.srt", "SRT"),
+    ("app.srtButton", "复制 SRT 按钮"),
+    (
+        "app.srtButtonDetail",
+        "在语音条上显示按钮，结束并将听写复制为字幕",
+    ),
+    ("app.subtitleKeywords", "SRT 字幕 时间戳"),
     ("app.transcript", "转写"),
     ("app.removeFillers", "去除口头语"),
     ("app.removeFillersDetail", "省略“嗯”“那个”和重复的词"),
@@ -905,6 +923,12 @@ pub const HI: &[(&str, &str)] = &[
     ("app.popup.repeat", "दोहराएँ"),
     ("app.plainText", "पाठ"),
     ("app.srt", "SRT"),
+    ("app.srtButton", "SRT कॉपी बटन"),
+    (
+        "app.srtButtonDetail",
+        "बार पर एक बटन दिखाता है जो श्रुतलेख खत्म करके उपशीर्षक के रूप में कॉपी करता है",
+    ),
+    ("app.subtitleKeywords", "SRT उपशीर्षक समय"),
     ("app.transcript", "प्रतिलेखन"),
     ("app.removeFillers", "भराव शब्द हटाएँ"),
     (
@@ -1196,6 +1220,12 @@ pub const FR: &[(&str, &str)] = &[
     ("app.popup.repeat", "Relire"),
     ("app.plainText", "Texte"),
     ("app.srt", "SRT"),
+    ("app.srtButton", "Bouton copier SRT"),
+    (
+        "app.srtButtonDetail",
+        "Affiche sur la barre un bouton qui termine et copie la dictée en sous-titres",
+    ),
+    ("app.subtitleKeywords", "SRT sous-titres horodatage"),
     ("app.transcript", "Transcription"),
     ("app.removeFillers", "Retirer les hésitations"),
     (

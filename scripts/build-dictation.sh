@@ -11,7 +11,7 @@ else
     cp target/cohere-build/release/kitt-cohere "$out/"
 fi
 mkdir -p "$out/fonts"
-for icon in type-cursor copy-01; do
+for icon in arrow-down-a-z arrow-down-one-0 copy-01; do
     sed 's/currentColor/#ffffff/g' "assets/icons/$icon.svg" > "$out/$icon.svg"
 done
 cp assets/fonts/inter/{Inter-Regular.ttf,Inter-SemiBold.ttf,OFL.txt} "$out/fonts/"

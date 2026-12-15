@@ -8,13 +8,14 @@
 #include <stdio.h>
 #include <unistd.h>
 
-static GtkWidget *window, *label, *wave, *action, *copy_button, *controls,
+static GtkWidget *window, *label, *wave, *action, *copy_button, *srt_button,
+    *controls,
     *close_control;
 static GSubprocess *mic, *engine;
 static GString *pending, *written;
 static gboolean receiving, model_ready;
 static GtkWidget *spinner;
-static gboolean stopping, finished, insert_on_finish, copy_on_finish;
+static gboolean stopping, finished, insert_on_finish, copy_on_finish, copy_srt;
 static gboolean automatic, hidden, destination, delivered, destination_lost;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
@@ -89,7 +90,7 @@ static gboolean animate_wave(gpointer unused) {
 }
 static GdkRGBA accent;
 static GtkWidget *timer;
-static GdkPixbuf *cursor_icon, *copy_icon;
+static GdkPixbuf *cursor_icon, *copy_icon, *srt_icon;
 static gint64 started;
 static char *directory;
 static int audio_fd = -1;
@@ -152,7 +153,7 @@ static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   return FALSE;
 }
 
-typedef enum { INSERT, COPY, CLOSE } Glyph;
+typedef enum { INSERT, COPY, SRT, CLOSE } Glyph;
 static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
   Glyph glyph = GPOINTER_TO_INT(data);
   cairo_translate(cr, gtk_widget_get_allocated_width(widget) / 2.,
@@ -189,6 +190,15 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
     cairo_line_to(cr, -9, 4);
     cairo_line_to(cr, -9, -9);
     cairo_line_to(cr, 4, -9);
+    break;
+  case SRT:
+    if (srt_icon) {
+      gdk_cairo_set_source_pixbuf(cr, srt_icon, -10, -10);
+      cairo_paint(cr);
+      break;
+    }
+    cairo_move_to(cr, 0, -7);
+    cairo_line_to(cr, 0, 7);
     break;
   case CLOSE:
     cairo_move_to(cr, -4, -4);
@@ -313,13 +323,16 @@ static void copy_mode(void) {
   gtk_widget_set_tooltip_text(action,
                               "No hay un campo de escritura disponible");
   gtk_widget_set_sensitive(copy_button, TRUE);
+  if (srt_button)
+    gtk_widget_set_sensitive(srt_button, TRUE);
 }
 static void copy_text(void) {
   if (!pending->len)
     return;
   // Kitt conserva la propiedad del portapapeles tras cerrar este proceso.
   if (g_getenv("KITT_PORT_SIGNAL")) {
-    g_print("copy %s\n", pending->str);
+    // Con «srt», Kitt copia los subtítulos armados con los tiempos por palabra.
+    g_print("%s %s\n", copy_srt ? "srt" : "copy", pending->str);
     fflush(stdout);
     gtk_main_quit();
     return;
@@ -367,11 +380,20 @@ static void finish_capture(gboolean copy) {
   stop_capture();
   gtk_widget_set_sensitive(action, FALSE);
   gtk_widget_set_sensitive(copy_button, FALSE);
+  if (srt_button)
+    gtk_widget_set_sensitive(srt_button, FALSE);
   if (!pending->len)
     gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
 }
 static void clicked(void) { finish_capture(FALSE); }
-static void copy_clicked(void) { finish_capture(TRUE); }
+static void copy_clicked(void) {
+  copy_srt = FALSE;
+  finish_capture(TRUE);
+}
+static void srt_clicked(void) {
+  copy_srt = TRUE;
+  finish_capture(TRUE);
+}
 static void stop_loading(void) {
   gtk_spinner_stop(GTK_SPINNER(spinner));
   gtk_widget_hide(spinner);
@@ -408,6 +430,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       finished = TRUE;
       gtk_widget_set_sensitive(action, destination && pending->len > 0);
       gtk_widget_set_sensitive(copy_button, pending->len > 0);
+      if (srt_button)
+        gtk_widget_set_sensitive(srt_button, pending->len > 0);
     }
     return;
   }
@@ -448,6 +472,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       preview("");
     gtk_widget_set_sensitive(action, destination && pending->len > 0);
     gtk_widget_set_sensitive(copy_button, pending->len > 0);
+    if (srt_button)
+      gtk_widget_set_sensitive(srt_button, pending->len > 0);
     if (requested && (hidden || !destination_lost) && !copy_on_finish &&
         g_getenv("KITT_PORT_SIGNAL") && (written->len || pending->len)) {
       g_print("last %s%s%s\n", written->str,
@@ -737,10 +763,15 @@ int main(int argc, char **argv) {
   gtk_label_set_max_width_chars(GTK_LABEL(label), 1);
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_START);
   gtk_box_pack_start(GTK_BOX(content), label, TRUE, TRUE, 0);
-  g_autofree char *svg = g_build_filename(directory, "type-cursor.svg", NULL);
+  g_autofree char *svg = g_build_filename(directory, "arrow-down-a-z.svg", NULL);
   cursor_icon = gdk_pixbuf_new_from_file_at_scale(svg, 20, 20, TRUE, NULL);
   g_autofree char *copy_svg = g_build_filename(directory, "copy-01.svg", NULL);
   copy_icon = gdk_pixbuf_new_from_file_at_scale(copy_svg, 20, 20, TRUE, NULL);
+  // El botón SRT es opcional: Ajustes → Dictado → Indicador.
+  gboolean with_srt = !g_strcmp0(g_getenv("KITT_DICTATION_SRT"), "1");
+  g_autofree char *srt_svg =
+      g_build_filename(directory, "arrow-down-one-0.svg", NULL);
+  srt_icon = gdk_pixbuf_new_from_file_at_scale(srt_svg, 20, 20, TRUE, NULL);
   GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
   copy_button = button(COPY, "Copiar", G_CALLBACK(copy_clicked));
   action = button(INSERT, "Insertar", G_CALLBACK(clicked));
@@ -749,6 +780,12 @@ int main(int argc, char **argv) {
   gtk_style_context_add_class(gtk_widget_get_style_context(action),
                               "text-action");
   gtk_container_add(GTK_CONTAINER(buttons), copy_button);
+  if (with_srt) {
+    srt_button = button(SRT, "Copiar SRT", G_CALLBACK(srt_clicked));
+    gtk_style_context_add_class(gtk_widget_get_style_context(srt_button),
+                                "text-action");
+    gtk_container_add(GTK_CONTAINER(buttons), srt_button);
+  }
   gtk_container_add(GTK_CONTAINER(buttons), action);
   if (!destination)
     copy_mode();
@@ -765,8 +802,10 @@ int main(int argc, char **argv) {
   g_signal_connect(window, "enter-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "leave-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "destroy", G_CALLBACK(cancel), NULL);
-  max_width = MIN(480, area.width - 24 - 77);
-  int host_width = max_width + 77;
+  // Espacio para los botones: Copiar e Insertar, más SRT si está activo.
+  int actions_width = with_srt ? 112 : 77;
+  max_width = MIN(480, area.width - 24 - actions_width);
+  int host_width = max_width + actions_width;
   gtk_widget_set_size_request(host, host_width, 57);
   int bar_y =
       area.y +
