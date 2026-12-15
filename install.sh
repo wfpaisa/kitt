@@ -83,6 +83,9 @@ install_dictation() {
     rm -rf "$LIBEXEC.old"
 }
 stop_app
+# El modelo residente sigue vivo tras cerrar Kitt; el próximo dictado lo
+# arranca de nuevo con los archivos instalados.
+pkill -f "^$LIBEXEC/kitt-cohere --serve" 2>/dev/null || true
 mkdir -p "$PREFIX/bin" "$THEME/scalable/apps" "$THEME/512x512/apps" "$DATA/applications"
 tmp=$(mktemp "$PREFIX/bin/.kitt.XXXXXX")
 trap 'rm -f "$tmp"' EXIT HUP INT TERM

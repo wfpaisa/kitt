@@ -177,6 +177,9 @@ pub struct Settings {
     pub launch_at_login: bool,
     #[serde(default = "enabled")]
     pub pause_media: bool,
+    /// Libera Phonon tras 15 minutos sin leer.
+    #[serde(default)]
+    pub release_phonon: bool,
     #[serde(default)]
     pub blur: bool,
     #[serde(default)]
@@ -308,6 +311,7 @@ impl Default for Settings {
             dictation_retention: Default::default(),
             launch_at_login: false,
             pause_media: true,
+            release_phonon: false,
             blur: false,
             copy_selection: false,
             language: Default::default(),

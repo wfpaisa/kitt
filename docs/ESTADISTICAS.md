@@ -27,7 +27,7 @@ Los datos del usuario crecen con el uso: las lecturas guardadas son archivos de 
 | Dictando con CPU | hasta 3,5 GB | 0 |
 | En reposo después de dictar | 325–390 MB | 0 |
 
-- **Texto a voz.** Phonon funciona en el procesador. Se carga con la primera lectura y se queda en memoria para que las siguientes empiecen al instante. Los 25 MB de VRAM son del indicador flotante, que se dibuja con la GPU.
+- **Texto a voz.** Phonon funciona en el procesador. Se carga al arrancar Kitt y se queda en memoria para que las lecturas empiecen al instante. Con **General → Liberar el modelo de voz sin uso**, se carga con la primera lectura y se libera tras 15 minutos sin leer y Kitt vuelve a unos 300 MB. Los 25 MB de VRAM son del indicador flotante, que se dibuja con la GPU.
 - **Voz a texto con GPU.** El auxiliar de Python ocupa unos 2,3 GB de RAM y el modelo vive en la VRAM, que sube mientras hablas.
 - **Voz a texto con CPU.** El modelo se carga dentro de `kitt-cohere` (unos 3,0 GB) y no usa VRAM.
 - Al terminar un dictado, su proceso se cierra y libera toda la memoria del modelo.

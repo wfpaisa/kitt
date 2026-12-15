@@ -17,6 +17,10 @@ for lib in "${dirs[0]}"/lib{transcribe,ggml,ggml-base}.so; do
     install -m755 "$lib" "$stage/$name"
 done
 install -m755 "${dirs[1]}"/libggml-{cpu-*,vulkan}.so "$stage/"
-cp "$CARGO_TARGET_DIR/release/kitt-cohere" "$out/"
+# El modelo residente puede estar usando estos archivos: cerrarlo y
+# reemplazar el ejecutable en lugar de escribir encima.
+pkill -f "^$PWD/$out/kitt-cohere --serve" || true
+cp "$CARGO_TARGET_DIR/release/kitt-cohere" "$out/.kitt-cohere.new"
+mv -f "$out/.kitt-cohere.new" "$out/kitt-cohere"
 mkdir -p "$out/transcribe"
 cp -a "$stage/." "$out/transcribe/"

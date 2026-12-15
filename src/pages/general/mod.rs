@@ -34,6 +34,7 @@ destinations! {
     "app.system" => {
         Login => ("app.login", None, "app.system"),
         Media => ("app.media", None, "app.media"),
+        Release => ("app.releaseModel", Some("app.releaseModelDetail"), "app.releaseModel"),
         Volume => ("app.volume", None, "app.volume"),
     }
 }
@@ -161,6 +162,17 @@ impl GeneralPage {
             }),
             cx,
         );
+        let release = switch(
+            "release-phonon",
+            "",
+            s.release_phonon,
+            true,
+            cx.listener(|_, _, _, cx| {
+                app::save(cx, |s| s.release_phonon = !s.release_phonon);
+                cx.notify();
+            }),
+            cx,
+        );
         let shortcuts = self.form.section(
             "app.shortcuts",
             vec![
@@ -182,6 +194,7 @@ impl GeneralPage {
             vec![
                 row(&ITEMS[Login as usize], start, cx),
                 row(&ITEMS[Media as usize], media, cx),
+                row(&ITEMS[Release as usize], release, cx),
                 row(
                     &ITEMS[Volume as usize],
                     div().w(u(301.)).child(self.volume.clone()),

@@ -261,8 +261,8 @@ impl Engine {
         let worker = thread::Builder::new()
             .name("kitt-motor".into())
             .spawn(move || {
-                tracing::info!(ruta = %settings.model_dir, "Cargando Phonon en CPU");
-                let prepared = Prepared::load(&settings);
+                // Con `release_phonon`, Phonon se carga con la primera lectura
+                // y se libera tras PHONON_IDLE sin uso; si no, carga ya y queda.
                 let history = History::start_protected(
                     audios,
                     worker_shared.history_active.clone(),
@@ -271,18 +271,14 @@ impl Engine {
                     |error| tracing::warn!(%error, "No se pudo iniciar el guardado de audios"),
                 )
                 .ok();
-                match &prepared {
-                    Ok(_) => {
-                        tracing::info!("Phonon está listo");
-                        set_status(&s, Status::Listo);
-                    }
-                    Err(error) => {
-                        tracing::error!(%error, "No se pudo preparar Phonon");
-                        set_status(&s, Status::Error(format!("{error:#}")));
-                    }
+                let mut prepared = None;
+                if worker_shared.get().release_phonon {
+                    set_status(&s, Status::Listo);
+                } else {
+                    ensure_loaded(&mut prepared, &worker_shared, &s);
                 }
                 run(
-                    prepared.ok(),
+                    prepared,
                     rx,
                     &p,
                     &s,
@@ -609,6 +605,34 @@ fn log_first_sound(player: &Player) {
 }
 
 #[allow(clippy::too_many_arguments)]
+/// Tiempo sin leer tras el que se libera Phonon (unos 600 MB de RAM).
+const PHONON_IDLE: Duration = Duration::from_secs(15 * 60);
+
+/// Carga Phonon si no está en memoria. El estado muestra la carga o el error.
+fn ensure_loaded<'a>(
+    prepared: &'a mut Option<Prepared>,
+    shared: &Shared,
+    status: &Mutex<Status>,
+) -> Option<&'a mut Prepared> {
+    if prepared.is_none() {
+        let settings = shared.get();
+        tracing::info!(ruta = %settings.model_dir, "Cargando Phonon en CPU");
+        set_status(status, Status::Cargando);
+        match Prepared::load(&settings) {
+            Ok(model) => {
+                tracing::info!("Phonon está listo");
+                set_status(status, Status::Listo);
+                *prepared = Some(model);
+            }
+            Err(error) => {
+                tracing::error!(%error, "No se pudo preparar Phonon");
+                set_status(status, Status::Error(format!("{error:#}")));
+            }
+        }
+    }
+    prepared.as_mut()
+}
+
 fn run(
     mut prepared: Option<Prepared>,
     rx: Receiver<Command>,
@@ -622,6 +646,7 @@ fn run(
 ) {
     let mut pending = None;
     let mut previous = String::new();
+    let mut last_use = Instant::now();
     while !shutdown.load(Ordering::Acquire) {
         log_first_sound(player);
         if let Ok((quant, result)) = reload_rx.try_recv() {
@@ -631,6 +656,7 @@ fn run(
             match result {
                 Ok(model) => {
                     prepared = Some(model);
+                    last_use = Instant::now();
                     set_status(status, Status::Listo);
                     tracing::info!(%quant, "Motor de Phonon actualizado");
                 }
@@ -652,7 +678,8 @@ fn run(
                 (text, started, generation, voice, save, translate)
             }
             Some(Command::Voice(action)) => {
-                if let Some(model) = prepared.as_mut() {
+                last_use = Instant::now();
+                if let Some(model) = ensure_loaded(&mut prepared, shared, status) {
                     let result = model.manage_voice(action, shared);
                     if let Err(error) = result {
                         tracing::warn!(%error, "No se pudo modificar la voz");
@@ -743,9 +770,25 @@ fn run(
                 }
                 continue;
             }
-            None => continue,
+            None => {
+                if player.is_playing() {
+                    last_use = Instant::now();
+                } else if prepared.is_some() && last_use.elapsed() >= PHONON_IDLE {
+                    // Leer los ajustes solo aquí: este bucle gira cada 5 ms.
+                    last_use = Instant::now();
+                    if !shared.get().release_phonon {
+                        continue;
+                    }
+                    prepared = None;
+                    // Devolver al sistema la memoria que el modelo dejó libre.
+                    unsafe { libc::malloc_trim(0) };
+                    tracing::info!("Phonon liberado tras 15 minutos sin leer");
+                }
+                continue;
+            }
         };
-        let Some(model) = prepared.as_mut() else {
+        last_use = Instant::now();
+        let Some(model) = ensure_loaded(&mut prepared, shared, status) else {
             player.finish(generation);
             continue;
         };

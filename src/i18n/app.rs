@@ -182,6 +182,11 @@ pub const ES: &[(&str, &str)] = &[
     ("app.system", "Sistema"),
     ("app.login", "Iniciar con el sistema"),
     ("app.media", "Pausar música y vídeos mientras lee"),
+    ("app.releaseModel", "Liberar el modelo de voz sin uso"),
+    (
+        "app.releaseModelDetail",
+        "Tras 15 minutos sin leer, Phonon sale de la memoria (unos 600 MB). La siguiente lectura tarda unos segundos más.",
+    ),
     ("app.volume", "Volumen"),
     ("app.historyError", "No se pudo actualizar el historial"),
     ("app.loginError", "No se pudo configurar el autoarranque"),
@@ -591,6 +596,11 @@ pub const EN: &[(&str, &str)] = &[
     ("app.system", "System"),
     ("app.login", "Launch at login"),
     ("app.media", "Pause music and videos while reading"),
+    ("app.releaseModel", "Release the unused voice model"),
+    (
+        "app.releaseModelDetail",
+        "After 15 minutes without reading, Phonon leaves memory (about 600 MB). The next reading takes a few seconds longer.",
+    ),
     ("app.volume", "Volume"),
     ("app.historyError", "Could not update history"),
     ("app.loginError", "Could not configure launch at login"),
@@ -958,6 +968,11 @@ pub const ZH: &[(&str, &str)] = &[
     ("app.system", "系统"),
     ("app.login", "登录时启动"),
     ("app.media", "朗读时暂停音乐和视频"),
+    ("app.releaseModel", "释放闲置的语音模型"),
+    (
+        "app.releaseModelDetail",
+        "15 分钟未朗读后，Phonon 会从内存中释放（约 600 MB）。下一次朗读会多花几秒。",
+    ),
     ("app.volume", "音量"),
     ("app.historyError", "无法更新历史记录"),
     ("app.loginError", "无法设置登录时启动"),
@@ -1334,6 +1349,11 @@ pub const HI: &[(&str, &str)] = &[
     ("app.system", "सिस्टम"),
     ("app.login", "लॉग इन पर शुरू करें"),
     ("app.media", "पढ़ते समय संगीत और वीडियो रोकें"),
+    ("app.releaseModel", "अप्रयुक्त आवाज़ मॉडल को मुक्त करें"),
+    (
+        "app.releaseModelDetail",
+        "15 मिनट तक न पढ़ने पर Phonon मेमोरी से हट जाता है (लगभग 600 MB)। अगली बार पढ़ने में कुछ सेकंड ज़्यादा लगते हैं।",
+    ),
     ("app.volume", "आवाज़ का स्तर"),
     ("app.historyError", "इतिहास अपडेट नहीं हो सका"),
     ("app.loginError", "लॉग इन पर शुरू करने की सेटिंग लागू नहीं हुई"),
@@ -1745,6 +1765,11 @@ pub const FR: &[(&str, &str)] = &[
     (
         "app.media",
         "Suspendre la musique et les vidéos pendant la lecture",
+    ),
+    ("app.releaseModel", "Libérer le modèle vocal inutilisé"),
+    (
+        "app.releaseModelDetail",
+        "Après 15 minutes sans lecture, Phonon quitte la mémoire (environ 600 Mo). La lecture suivante prend quelques secondes de plus.",
     ),
     ("app.volume", "Volume"),
     (

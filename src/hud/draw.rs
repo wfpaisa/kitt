@@ -256,8 +256,9 @@ pub fn close_center(style: Style) -> XY {
     if style == Style::Ring {
         (42.4, -42.4)
     } else {
-        // Fuera de la esquina de la píldora, como en la barra de dictado.
-        (126., -30.)
+        // Sobre el borde de la esquina: sobresale, pero toca la píldora para
+        // que el puntero llegue a la X sin salir de la región de entrada.
+        (117., -21.)
     }
 }
 fn controls(d: &mut Drawing, style: Style, f: &Frame) {
