@@ -8,10 +8,11 @@
 #include <stdio.h>
 #include <unistd.h>
 
-static GtkWidget *window, *label, *wave, *action, *controls, *close_control;
+static GtkWidget *window, *label, *wave, *action, *copy_button, *controls,
+    *close_control;
 static GSubprocess *mic, *engine;
 static GString *pending, *written;
-static gboolean stopping, finished, insert_on_finish, copied;
+static gboolean stopping, finished, insert_on_finish, copy_on_finish;
 static gboolean automatic, destination, delivered, review;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
@@ -72,6 +73,7 @@ static void cancel(void) {
     g_subprocess_force_exit(engine);
   gtk_main_quit();
 }
+static void clicked(void);
 static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
   char c;
   if ((condition & G_IO_HUP) || read(fd, &c, 1) != 1) {
@@ -82,9 +84,8 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
     cancel();
     return G_SOURCE_REMOVE;
   }
-  stop_capture();
-  if (!pending->len)
-    gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
+  if (!stopping)
+    clicked();
   return G_SOURCE_CONTINUE;
 }
 // Cinco muestras recientes del nivel real de entrada.
@@ -108,9 +109,8 @@ static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
 }
 
 typedef enum { INSERT, COPY, CLOSE } Glyph;
-static Glyph primary;
 static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
-  Glyph glyph = GPOINTER_TO_INT(data) == CLOSE ? CLOSE : primary;
+  Glyph glyph = GPOINTER_TO_INT(data);
   cairo_translate(cr, gtk_widget_get_allocated_width(widget) / 2.,
                   gtk_widget_get_allocated_height(widget) / 2.);
   GdkRGBA ink;
@@ -185,58 +185,66 @@ static void preview(const char *partial) {
 }
 static void copy_mode(void) {
   destination = automatic = insert_on_finish = FALSE;
-  primary = COPY;
   if (review)
     gtk_widget_show_all(window);
-  gtk_widget_queue_draw(action);
-  atk_object_set_name(gtk_widget_get_accessible(action),
-                      "Copiar texto pendiente");
-  gtk_widget_set_tooltip_text(action, "Copiar texto pendiente");
+  gtk_widget_set_sensitive(action, FALSE);
+  gtk_widget_set_tooltip_text(action,
+                              "No hay un campo de escritura disponible");
+  gtk_widget_set_sensitive(copy_button, TRUE);
 }
-static void deliver(void) {
-  if (!pending->len || copied)
+static void copy_text(void) {
+  if (!pending->len)
     return;
-  if (destination) {
-    g_autofree char *value =
-        g_strconcat(delivered && !g_utf8_strchr(".,;:!?…", -1,
-                                                g_utf8_get_char(pending->str))
-                        ? " "
-                        : "",
-                    pending->str, NULL);
-    if (destination_insert(value)) {
-      delivered = TRUE;
-      g_string_append(written, value);
-      g_string_truncate(pending, 0);
-      if (finished)
-        gtk_main_quit();
-    } else {
-      review = TRUE;
-      copy_mode();
-      preview("");
-      stop_capture();
-      gtk_widget_set_tooltip_text(action,
-                                  "Cambió el destino · Copiar texto pendiente");
-      gtk_widget_set_sensitive(action, TRUE);
-    }
-    return;
-  }
   GtkClipboard *clip = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   gtk_clipboard_set_text(clip, pending->str, -1);
   gtk_clipboard_store(clip);
-  copied = TRUE;
+  text_width = MAX(text_width, 360);
+  fit_bar();
   gtk_label_set_text(GTK_LABEL(label), "Copiado · pega antes de cerrar");
 }
-static void clicked(void) {
+static void deliver(void) {
+  if (!pending->len || !destination)
+    return;
+  g_autofree char *value = g_strconcat(
+      delivered && !g_utf8_strchr(".,;:!?…", -1, g_utf8_get_char(pending->str))
+          ? " "
+          : "",
+      pending->str, NULL);
+  if (destination_insert(value)) {
+    delivered = TRUE;
+    g_string_append(written, value);
+    g_string_truncate(pending, 0);
+    if (finished)
+      gtk_main_quit();
+  } else {
+    review = TRUE;
+    copy_mode();
+    preview("");
+    stop_capture();
+    gtk_widget_set_tooltip_text(copy_button,
+                                "Cambió el destino · Copiar texto pendiente");
+  }
+}
+static void finish_capture(gboolean copy) {
   if (finished) {
-    deliver();
+    if (copy)
+      copy_text();
+    else
+      deliver();
     return;
   }
-  insert_on_finish = TRUE;
+  if (stopping)
+    return;
+  copy_on_finish = copy;
+  insert_on_finish = !copy && destination && !automatic;
   stop_capture();
   gtk_widget_set_sensitive(action, FALSE);
+  gtk_widget_set_sensitive(copy_button, FALSE);
   if (!pending->len)
     gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
 }
+static void clicked(void) { finish_capture(FALSE); }
+static void copy_clicked(void) { finish_capture(TRUE); }
 static void fail(const char *message) {
   automatic = FALSE;
   gtk_widget_show_all(window);
@@ -255,7 +263,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     if (!finished) {
       fail("Error del motor · revisa el modelo");
       finished = TRUE;
-      gtk_widget_set_sensitive(action, pending->len > 0);
+      gtk_widget_set_sensitive(action, destination && pending->len > 0);
+      gtk_widget_set_sensitive(copy_button, pending->len > 0);
     }
     return;
   }
@@ -279,7 +288,7 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       g_string_append_c(pending, ' ');
     g_string_append(pending, line + 7);
     preview("");
-    gtk_widget_set_tooltip_text(action,
+    gtk_widget_set_tooltip_text(copy_button,
                                 "Frase corregida · Copiar para revisar");
   } else if (g_str_has_prefix(line, "final ")) {
     if (line[6]) {
@@ -292,12 +301,16 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       deliver();
   } else if (!strcmp(line, "done")) {
     finished = TRUE;
-    if (!stopping)
+    gboolean requested = stopping;
+    if (!requested)
       fail("Micrófono desconectado");
     else
       preview("");
-    gtk_widget_set_sensitive(action, pending->len > 0);
-    if (automatic && !pending->len && stopping)
+    gtk_widget_set_sensitive(action, destination && pending->len > 0);
+    gtk_widget_set_sensitive(copy_button, pending->len > 0);
+    if (copy_on_finish && pending->len)
+      copy_text();
+    else if (requested && !review && !pending->len)
       gtk_main_quit();
     else if (insert_on_finish)
       deliver();
@@ -467,7 +480,6 @@ int main(int argc, char **argv) {
   const char *color = g_getenv("KITT_ACCENT");
   if (!color || !gdk_rgba_parse(&accent, color))
     gdk_rgba_parse(&accent, "#f42734");
-  g_autofree char *rgb = gdk_rgba_to_string(&accent);
   const char *font = g_getenv("KITT_FONT");
   g_autofree char *family =
       g_strescape(font && *font ? font : "Inter 18pt", NULL);
@@ -486,13 +498,11 @@ int main(int argc, char **argv) {
       "{background:transparent;border:0;box-shadow:none;padding:0;min-width:"
       "20px;min-height:20px;"
       "border-radius:99px;color:#c3c7cf;transition:background 120ms;}"
-      "button:hover {background:#363940;color:white;}"
-      "button#primary "
-      "{background:%s;color:white;min-width:32px;min-height:32px;}"
-      "button#primary:hover {background:mix(%s,white,.15);}"
-      "button#primary:active {background:mix(%s,black,.15);}"
+      "button.text-action {min-width:32px;min-height:32px;color:#f3f4f6;}"
+      "button.text-action:hover {background:rgba(255,255,255,.10);}"
+      "button.text-action:active {background:rgba(255,255,255,.16);}"
       "button:disabled {opacity:.45;}",
-      family, rgb, rgb, rgb);
+      family);
   GtkCssProvider *css = gtk_css_provider_new();
   gtk_css_provider_load_from_data(css, rules, -1, NULL);
   gtk_style_context_add_provider_for_screen(
@@ -522,12 +532,18 @@ int main(int argc, char **argv) {
   gtk_box_pack_start(GTK_BOX(box), label, TRUE, TRUE, 0);
   g_autofree char *svg = g_build_filename(directory, "type-cursor.svg", NULL);
   cursor_icon = gdk_pixbuf_new_from_file_at_scale(svg, 20, 20, TRUE, NULL);
-  primary = INSERT;
-  action = button(primary, "Insertar", G_CALLBACK(clicked));
-  gtk_widget_set_name(action, "primary");
+  GtkWidget *buttons = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 3);
+  copy_button = button(COPY, "Copiar", G_CALLBACK(copy_clicked));
+  action = button(INSERT, "Insertar", G_CALLBACK(clicked));
+  gtk_style_context_add_class(gtk_widget_get_style_context(copy_button),
+                              "text-action");
+  gtk_style_context_add_class(gtk_widget_get_style_context(action),
+                              "text-action");
+  gtk_container_add(GTK_CONTAINER(buttons), copy_button);
+  gtk_container_add(GTK_CONTAINER(buttons), action);
   if (!destination)
     copy_mode();
-  controls = reveal(action, GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT);
+  controls = reveal(buttons, GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT);
   gtk_container_add(GTK_CONTAINER(box), controls);
   GtkWidget *close_button = button(CLOSE, "Cancelar", G_CALLBACK(cancel));
   gtk_widget_set_name(close_button, "close");
