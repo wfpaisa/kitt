@@ -6,7 +6,7 @@ Propuesta para GNOME Wayland en Linux x86_64. El AppImage debe poder dictar desd
 
 1. La persona coloca el cursor de escritura en un campo y pulsa un atajo global configurable. Probar Super+Alt+D si está libre. Guardar el destino antes de mostrar la barra. Pausar la lectura de Phonon para evitar que el micrófono la transcriba.
 2. Mostrar en el monitor activo una barra oscura, redondeada y sin foco. A la izquierda, un círculo con una onda calculada a partir del nivel real del micrófono. En el centro, la última línea del dictado, con la parte provisional en gris y la confirmada en blanco. A la derecha, un botón circular ↓ con etiqueta accesible «Insertar». Conservar el texto completo aunque la barra solo muestre el final.
-3. **Manual, por defecto.** El segundo atajo detiene la captura y deja el texto para revisar. Pulsar Insertar durante o después de grabar procesa el último audio, pega todo una sola vez y cierra. Permitir expandir para leer el texto completo.
+3. **Manual, por defecto.** El segundo atajo detiene la captura e inserta el texto tras procesar el último fragmento. Pulsar Insertar durante o después de grabar procesa el último audio, pega todo una sola vez y cierra. Permitir expandir para leer el texto completo.
 4. **Automático.** Mostrar cada hipótesis en la barra y enviar al cursor solo los fragmentos estables mientras se habla. Cambiar el botón a «Finalizar». Al finalizar, enviar únicamente lo pendiente. Cancelar descarta lo pendiente y respeta lo ya escrito. Nunca pulsar Enter.
 5. Ofrecer cancelar desde la barra y desde un atajo de sesión. Indicar preparación, escucha, silencio, procesamiento, destino perdido y error. Si falla la inserción, conservar el texto pendiente y ofrecer Copiar. No guardar audio ni dictado en el historial por defecto.
 
@@ -62,7 +62,7 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Etapa 5. Generar AppImage x86_64 con Nano, libtorch CPU, auxiliares, Phonon y voces. Verificar los ocho archivos de Nano con SHA-256. Extraer la imagen, ejecutar AppRun --help y transcribir la muestra española con el motor y los pesos extraídos en un entorno de variables vacío.
 - [ ] Validar el montaje FUSE y el escritorio completo en otro equipo sin cachés. Revisar avisos de redistribución antes de publicar.
 - [x] Voz a texto → Dictado. Cambiar el atajo, detectar conflictos con lectura y voz favorita, copiar la orden y activar la inserción automática. Traducir estos controles a los cinco idiomas de Kitt.
-- [x] Etapa 4. Comparar dos hipótesis con reserva de dos palabras. Ante una discrepancia final, detener la entrega y presentar la frase corregida para revisión. Una reproducción de es_419-1664 a velocidad real produjo 13 fragmentos cuya concatenación coincidió con el texto de referencia.
+- [x] Etapa 4. Comparar dos hipótesis y entregar las palabras estables sin reservar las dos últimas. Ante una discrepancia final, detener la entrega y presentar la frase corregida para revisión. Una reproducción de es_419-1664 a velocidad real produjo 13 fragmentos cuya concatenación coincidió con el texto de referencia.
 - [x] Prueba integral con los auxiliares extraídos de la imagen final en Xvfb. Sustituir únicamente la fuente del micrófono por el WAV de es_419-1664 a velocidad real. GtkEntry recibió 15 inserciones incrementales. Cada valor conservó el anterior y el resultado coincidió con la referencia del modelo.
 - [ ] Completar la revisión expandida de textos largos y el atajo de cancelación. La versión inicial permite revisar al pasar el puntero por el texto y cancelar con ×.
 - [x] Unificar la barra de dictado con el widget de lectura. Usar el acento y la fuente guardados en Kitt, incluir Inter en el AppImage y mostrar tiempo, modo y onda de audio. Verificar en Xvfb la nueva posición del botón y los modos manual y automático.
@@ -77,3 +77,10 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Ampliar la búsqueda del campo editable y comprobar el avance del cursor.
 - [ ] Probar con `just instalar-dev` los dos monitores, Mic frente y Mic atrás, la restauración del puerto, la bandeja y la inserción en el editor de uso diario.
 - [ ] Ejecutar las pruebas actualizadas y generar el AppImage tras validar los cambios.
+
+### Segunda revisión del indicador
+
+- [x] Suavizar el nivel visual y limitar el ancho centrado entre 160 y 600 píxeles.
+- [x] Separar Copiar e Insertar y finalizar con inserción al repetir el atajo.
+- [x] Renombrar la opción a Ocultar indicador y confirmar la última palabra estable sin esperar palabras adicionales.
+- [ ] Validar en desarrollo la onda, el ancho máximo, el segundo atajo, la copia y el cierre de frases cortas.

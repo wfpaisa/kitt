@@ -6,8 +6,8 @@ Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPU
 
 Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** o haz clic en el icono de dictado de la bandeja. El fondo rojo indica una sesión activa. Repite el atajo o el clic para detener la captura.
 
-- **Manual**. La barra muestra la onda, el tiempo y la transcripción. El texto gris puede cambiar. Pasa el puntero por la barra para mostrar **Insertar** y **×**. Insertar termina la captura y escribe el texto. Para revisarlo primero, detén la captura con el atajo.
-- **Automático**. Activa **Voz a texto → Dictado → Insertar al dictar**. La barra permanece oculta mientras se escriben las palabras confirmadas en el campo inicial. La confirmación compara dos transcripciones y reserva las últimas dos palabras hasta que se estabilizan o termina la frase.
+- **Con indicador**. La barra se mantiene centrada y crece de 160 a 600 píxeles según el texto. La onda atenúa el ruido de fondo. Pasa el puntero por la barra para ver **Copiar**, **Insertar** y **×**. Repetir el atajo o pulsar **Insertar** termina el dictado, procesa el último fragmento e inserta el texto. **Copiar** termina la captura y guarda el texto en el portapapeles. **×** cancela.
+- **Sin indicador**. Activa **Voz a texto → Dictado → Ocultar indicador**. Kitt escribe en el cursor del campo inicial en cuanto una palabra coincide en dos transcripciones sucesivas, incluso si es la última. Al terminar la frase se entrega lo que falte.
 - **Destino**. Kitt usa el cursor de escritura. Si AT-SPI no identifica un campo editable, el modo automático avisa y no graba. El modo manual permite copiar. Si cambia el foco o se mueve el cursor durante la inserción, Kitt detiene el envío y ofrece el texto pendiente para revisar. Solo el botón de copia sustituye el portapapeles.
 
 En **Voz a texto → Dictado** puedes elegir el atajo, el idioma y el micrófono. Si eliges un puerto de la tarjeta de audio, Kitt cambia esa entrada del sistema durante la captura y restaura la anterior si el puerto sigue siendo el mismo. Con **Predeterminado del sistema** se respeta la entrada actual.

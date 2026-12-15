@@ -15,7 +15,18 @@ pub struct Update {
 
 impl Hypothesis {
     pub fn update(&mut self, text: &str, end: bool) -> Update {
-        let words: Vec<_> = text.split_whitespace().map(str::to_owned).collect();
+        let mut words: Vec<_> = text.split_whitespace().map(str::to_owned).collect();
+        // Un punto al final de un parcial puede desaparecer al seguir hablando.
+        // Confirmar la palabra sin comprometer el signo hasta tener contexto.
+        if self.automatic
+            && !end
+            && let Some(last) = words.last_mut()
+        {
+            let len = last.trim_end_matches(|c: char| ".,;:!?…".contains(c)).len();
+            if len > 0 {
+                last.truncate(len);
+            }
+        }
         let mut result = Update::default();
         // La puntuación puede llegar después de la palabra ya escrita.
         let mut suffix = "";
@@ -94,6 +105,13 @@ mod tests {
         assert_eq!(h.update("Hola", false).confirmed, "Hola");
         assert_eq!(h.update("Hola.", true).confirmed, ".");
         assert_eq!(h.update("Sí", true).confirmed, "Sí");
+    }
+    #[test]
+    fn provisional_period_does_not_block_the_next_word() {
+        let mut h = automatic();
+        h.update("Hola.", false);
+        assert_eq!(h.update("Hola.", false).confirmed, "Hola");
+        assert_eq!(h.update("Hola mundo.", true).confirmed, "mundo.");
     }
     #[test]
     fn divergence_never_rewrites_another_application() {
