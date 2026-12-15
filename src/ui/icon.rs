@@ -77,7 +77,7 @@ icons! {
     Calendar => "calendar-03",
     Download => "download-04",
     Reset => "refresh-01",
-    Translate => "language-circle",
+    Translate => "translate",
     Srt => "arrow-down-one-0",
 }
 
