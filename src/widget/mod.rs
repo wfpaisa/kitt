@@ -8,13 +8,18 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::Sender;
 
 const REVEAL: Duration = Duration::from_millis(150);
-const WIDTH: f32 = 340.;
-const PADDING: f32 = 16.;
+// Medidas de diseño compartidas por la ventana, el contenido y el área de salto.
+const SCALE: f32 = 0.8;
+fn scaled(value: f32) -> Pixels {
+    px(value * SCALE)
+}
+const WIDTH: f32 = 440.;
+const PADDING: f32 = 18.;
 const BORDER: f32 = 1.;
-const GAP: f32 = 10.;
-const TOP: f32 = 24.;
-const PROGRESS: f32 = 18.;
-const FOOTER: f32 = 44.;
+const GAP: f32 = 14.;
+const TOP: f32 = 40.;
+const PROGRESS: f32 = 66.;
+const FOOTER: f32 = 52.;
 const HEIGHT: f32 = 2. * (PADDING + BORDER) + TOP + PROGRESS + FOOTER + 2. * GAP;
 
 #[derive(Default)]
@@ -88,7 +93,7 @@ pub fn toggle(cx: &mut App) {
     }
     popup.generation += 1;
     let generation = popup.generation;
-    let size = size(px(WIDTH), px(HEIGHT));
+    let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
         window_min_size: Some(size),
@@ -111,12 +116,19 @@ pub fn toggle(cx: &mut App) {
         window.set_window_title("kitt-popup");
         // El desenfoque de GNOME cubre la ventana entera: con el radio de la tarjeta
         // queda redondeado como ella y no asoman esquinas rectas.
-        window.set_client_corner_radii(Corners::all(px(view::RADIUS)));
+        window.set_client_corner_radii(Corners::all(scaled(view::RADIUS)));
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
-            cx.observe_window_activation(window, move |_, window, cx| {
-                if !window.is_window_active() && cx.global::<Popup>().generation == generation {
+            cx.observe_window_activation(window, move |card: &mut Card, window, cx| {
+                if window.is_window_active() || cx.global::<Popup>().generation != generation {
+                    return;
+                }
+                // Una acción interna puede abrir otra ventana sin que el puntero
+                // haya salido. Recuperar el foco permite detectar el siguiente clic fuera.
+                if window.is_window_hovered() || card.dragging {
+                    window.activate_window();
+                } else {
                     close(window, cx);
                 }
             })

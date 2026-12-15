@@ -1,6 +1,7 @@
 use super::{
-    Action, BORDER, Card, FOOTER, GAP, PADDING, PROGRESS, Popup, REVEAL, TOP, View, close,
+    Action, BORDER, Card, FOOTER, GAP, PADDING, PROGRESS, Popup, REVEAL, SCALE, TOP, View, close,
     model::{Rate, change_rate, initials, relative_time, seek_position},
+    scaled,
 };
 use crate::{
     app,
@@ -19,9 +20,11 @@ const DARK: u32 = 0x17191e;
 const GRAY: u32 = 0xc3c7cf;
 const WHITE: u32 = 0xffffffd1;
 const SOFT: u32 = 0xffffff21;
-const BAR: f32 = 258.;
+const BAR: f32 = super::WIDTH - 2. * (PADDING + BORDER);
+const BARS: usize = 62;
+const WAVE: f32 = PROGRESS - 16.;
 /// Radio de la tarjeta y del desenfoque de la ventana.
-pub(super) const RADIUS: f32 = 18.;
+pub(super) const RADIUS: f32 = 22.;
 
 fn row() -> Div {
     div().flex().items_center()
@@ -33,107 +36,133 @@ fn send(action: Action, cx: &mut App) {
     })
     .detach();
 }
-fn button(glyph: Icon, key: &'static str, action: Action, size: f32) -> Stateful<Div> {
+fn button(glyph: Icon, key: &'static str, action: Action, size: f32, cx: &App) -> Stateful<Div> {
     let main = size == FOOTER;
-    let color = if main { rgb(DARK) } else { rgb(GRAY) };
+    let color = if main { rgb(0xffffff) } else { rgb(GRAY) };
+    let tokens = cx.theme().tokens;
     row()
         .id(key)
         .group(key)
         .flex_none()
-        .size(px(size))
+        .size(scaled(size))
         .justify_center()
         .rounded_full()
         .cursor_pointer()
-        .when(main, |d| d.bg(rgba(WHITE)).hover(|d| d.bg(rgb(0xffffff))))
+        .when(main, |d| {
+            d.bg(tokens.accent)
+                .hover(move |d| d.bg(tokens.accent_hover))
+        })
         .child(
             icon(glyph, 18., color)
-                .size(px(if main { 24. } else { 17. }))
+                .size(scaled(if main { 29. } else { 19. }))
                 .when(!main, |i| {
                     i.group_hover(key, |s| s.text_color(rgb(0xffffff)))
                 }),
         )
         .tooltip(move |_, cx| cx.new(|_| Tooltip(key)).into())
-        .on_click(move |_, window, cx| {
-            if matches!(action, Action::Carpeta | Action::AbrirConfiguracion) {
-                close(window, cx);
-            }
-            send(action, cx);
-        })
+        .on_click(move |_, _, cx| send(action, cx))
 }
 
-fn top(v: &View, s: &Settings) -> Div {
-    let mut line = row().h(px(TOP)).gap(px(6.)).text_size(px(12.));
-    let label = div().flex_1().min_w_0().truncate();
+fn top(v: &View, s: &Settings, cx: &App) -> Div {
+    let mut line = row().h(scaled(TOP)).gap(scaled(6.)).text_size(scaled(12.));
+    let label = div().flex_1().min_w_0();
+    let title = |title: &'static str, detail: String| {
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .truncate()
+                    .text_color(rgb(0xf7f7fa))
+                    .text_size(scaled(16.))
+                    .line_height(scaled(21.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(t(title)),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .line_height(scaled(17.))
+                    .text_color(rgb(GRAY))
+                    .child(detail),
+            )
+    };
     if v.busy {
-        let status = t(if v.paused {
+        let status = if v.paused {
             "app.popup.paused"
         } else {
             "app.popup.reading"
-        });
-        line = line.child(
-            label
-                .text_size(px(14.))
-                .child(format!("{status} · {}", v.voice)),
-        );
+        };
+        line = line.child(title(status, v.voice.clone()));
     } else if let Some(last) = &v.latest {
         let (unit, n) = relative_time(last.created, chrono::Utc::now().timestamp());
         let ago = t(unit).replace("{}", &n.to_string());
         line = line
+            .child(title(
+                "app.popup.latest",
+                format!("{ago} · {}", s.voice_name),
+            ))
             .child(
                 row()
                     .id("repeat")
                     .cursor_pointer()
                     .bg(rgba(SOFT))
-                    .rounded(px(8.))
-                    .px(px(8.))
-                    .h_full()
+                    .hover(|d| d.bg(rgba(0xffffff36)))
+                    .rounded_full()
+                    .px(scaled(12.))
+                    .gap(scaled(6.))
+                    .h(scaled(34.))
                     .flex_none()
-                    .child(format!("⟲ {}", t("app.popup.repeat")))
+                    .child(icon(Icon::Refresh, 16., rgba(WHITE)).size(scaled(16.)))
+                    .child(t("app.popup.repeat"))
                     .on_click(|_, _, cx| send(Action::Ultima, cx)),
-            )
-            .child(
-                label
-                    .text_color(rgb(GRAY))
-                    .child(t("app.popup.latest").replace("{}", &ago)),
             );
     } else {
         let combo = normalize_trigger(&s.shortcut);
         line = line
-            .child(label.text_size(px(11.)).child(t("app.popup.hint")))
+            .child(label.text_size(scaled(11.)).child(t("app.popup.hint")))
             .child(
                 row()
-                    .gap(px(3.))
-                    .text_size(px(10.))
+                    .gap(scaled(3.))
+                    .text_size(scaled(10.))
                     .overflow_hidden()
                     .children(shortcut_caps(&combo).map(|cap| {
                         div()
-                            .rounded(px(4.))
+                            .rounded(scaled(4.))
                             .bg(rgba(SOFT))
-                            .px(px(4.))
-                            .line_height(px(18.))
+                            .px(scaled(4.))
+                            .line_height(scaled(18.))
                             .whitespace_nowrap()
                             .child(cap)
                     })),
             );
     }
-    line.child(button(Icon::Power, "app.popup.power", Action::Salir, 24.))
+    line.child(button(
+        Icon::Power,
+        "app.popup.power",
+        Action::Salir,
+        32.,
+        cx,
+    ))
 }
 
 struct VoiceTip(String);
 impl Render for VoiceTip {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         div()
-            .rounded(px(6.))
-            .px(px(8.))
-            .py(px(4.))
+            .rounded(scaled(6.))
+            .px(scaled(8.))
+            .py(scaled(4.))
             .bg(rgb(0x363940))
             .text_color(rgb(0xffffff))
-            .text_size(px(12.))
+            .text_size(scaled(12.))
             .child(self.0.clone())
     }
 }
 fn voices(v: &View, s: &Settings) -> Div {
-    let mut circles = row().h(px(28.)).flex_none();
+    let mut circles = row().gap(scaled(6.)).flex_none();
     for (i, (name, path)) in v.voices.iter().enumerate() {
         let active = *name == s.voice_name;
         let tip = name.clone();
@@ -142,14 +171,14 @@ fn voices(v: &View, s: &Settings) -> Div {
         circles = circles.child(
             row()
                 .id(("voice", i))
-                .size(px(28.))
+                .size(scaled(34.))
                 .rounded_full()
                 .justify_center()
                 .cursor_pointer()
-                .when(i > 0, |d| d.ml(px(-6.)))
+                .hover(|d| d.opacity(0.8))
                 .bg(rgb(if active { 0xffffff } else { 0x363940 }))
                 .text_color(if active { rgb(DARK) } else { rgba(WHITE) })
-                .text_size(px(11.))
+                .text_size(scaled(11.))
                 .child(initials(&name))
                 .tooltip(move |_, cx| cx.new(|_| VoiceTip(tip.clone())).into())
                 .on_click(move |_, _, cx| {
@@ -167,7 +196,7 @@ fn rate(change: Rate, cx: &mut App) {
     app::save(cx, |s| change_rate(s, change));
     cx.refresh_windows();
 }
-fn footer(v: &View, s: &Settings) -> Div {
+fn footer(v: &View, s: &Settings, cx: &App) -> Div {
     let (glyph, key, action) = if !v.busy {
         (Icon::Play, "app.popup.selection", Action::LeerPrimaria)
     } else if v.paused {
@@ -176,16 +205,19 @@ fn footer(v: &View, s: &Settings) -> Div {
         (Icon::Pause, "app.pauseNow", Action::Pausa)
     };
     row()
-        .h(px(FOOTER))
-        .gap(px(4.))
+        .h(scaled(FOOTER))
+        .gap(scaled(6.))
         .child(voices(v, s))
         .child(
             row()
                 .id("rate")
-                .h(px(28.))
-                .px(px(5.))
+                .h(scaled(34.))
+                .px(scaled(11.))
+                .rounded_full()
+                .bg(rgba(SOFT))
+                .hover(|d| d.bg(rgba(0xffffff36)))
                 .cursor_pointer()
-                .text_size(px(13.))
+                .text_size(scaled(13.))
                 .child(rate_label(s.playback_rate, s.language))
                 .on_click(|_, _, cx| rate(Rate::Cycle, cx))
                 .on_scroll(|e, _, cx| {
@@ -196,20 +228,28 @@ fn footer(v: &View, s: &Settings) -> Div {
                 }),
         )
         .child(div().flex_1())
-        .child(button(Icon::Folder, "app.folder", Action::Carpeta, 28.))
+        .child(button(Icon::Folder, "app.folder", Action::Carpeta, 32., cx))
         .child(button(
             Icon::Settings,
             "app.popup.settings",
             Action::AbrirConfiguracion,
-            28.,
+            32.,
+            cx,
         ))
         .when(v.busy, |d| {
-            d.child(button(Icon::Stop, "app.stop", Action::Detener, 28.))
+            d.child(button(Icon::Stop, "app.stop", Action::Detener, 32., cx))
         })
-        .child(button(glyph, key, action, FOOTER))
+        .child(
+            div()
+                .mx(scaled(4.))
+                .w(scaled(1.))
+                .h(scaled(20.))
+                .bg(rgba(SOFT)),
+        )
+        .child(button(glyph, key, action, FOOTER, cx))
 }
 fn position(x: Pixels) -> f32 {
-    ((f32::from(x) - PADDING - BORDER) / BAR).clamp(0., 1.)
+    ((f32::from(x) / SCALE - PADDING - BORDER) / BAR).clamp(0., 1.)
 }
 impl Card {
     fn release(&mut self, e: &MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -222,77 +262,121 @@ impl Card {
         }
     }
     fn progress(&self, v: &View, cx: &Context<Self>) -> Div {
-        let (progress, seconds) = if v.busy {
-            (
-                f32::from(v.reading.progress) / 1000.,
-                v.reading.elapsed_tenths / 10,
-            )
+        let (progress, elapsed, total) = timeline(v);
+        let accent = cx.theme().tokens.accent;
+        let enabled = if v.busy {
+            !v.reading.ranges.is_empty()
         } else {
-            v.latest
-                .as_ref()
-                .map_or((0., 0), |last| (1., last.duration))
+            v.latest.is_some()
         };
-        let thickness = if self.pointer.is_some() { 5. } else { 3. };
         let bar = row()
             .id("seek")
             .relative()
-            .w(px(BAR))
+            .w(scaled(BAR))
             .flex_none()
-            .h_full()
-            .cursor_pointer()
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|card, e: &MouseDownEvent, _, cx| {
-                    card.dragging = true;
-                    card.pointer = Some(position(e.position.x));
-                    cx.notify();
-                }),
-            )
-            .on_mouse_move(cx.listener(|card, e: &MouseMoveEvent, _, cx| {
-                card.pointer = Some(position(e.position.x));
-                cx.notify();
-            }))
-            .on_hover(cx.listener(|card, over: &bool, _, cx| {
-                if !over {
-                    card.pointer = None;
-                    cx.notify();
-                }
-            }))
-            .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
-            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release))
-            .child(
+            .h(scaled(WAVE))
+            .justify_between()
+            .when(enabled, |d| {
+                d.cursor_pointer()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|card, e: &MouseDownEvent, _, cx| {
+                            card.dragging = true;
+                            card.pointer = Some(position(e.position.x));
+                            cx.notify();
+                        }),
+                    )
+                    .on_mouse_move(cx.listener(|card, e: &MouseMoveEvent, _, cx| {
+                        card.pointer = Some(position(e.position.x));
+                        cx.notify();
+                    }))
+                    .on_hover(cx.listener(|card, over: &bool, _, cx| {
+                        if !over {
+                            card.pointer = None;
+                            cx.notify();
+                        }
+                    }))
+                    .on_mouse_up(MouseButton::Left, cx.listener(Self::release))
+                    .on_mouse_up_out(MouseButton::Left, cx.listener(Self::release))
+            })
+            .children((0..BARS).map(|i| {
+                let played = (i as f32 + 0.5) / BARS as f32 <= progress;
+                let height = if v.busy || v.latest.is_some() {
+                    wave_height(i)
+                } else {
+                    5.
+                };
                 div()
+                    .w(scaled(4.))
+                    .h(scaled(height))
                     .rounded_full()
-                    .bg(rgba(SOFT))
-                    .w_full()
-                    .h(px(thickness))
-                    .child(
-                        div()
-                            .rounded_full()
-                            .bg(rgba(WHITE))
-                            .w(px(BAR * progress))
-                            .h_full(),
-                    ),
-            )
-            .when_some(self.pointer, |d, p| {
+                    .bg(if played { accent } else { rgba(0xffffff38) })
+            }))
+            .when_some(self.pointer.filter(|_| enabled), |d, p| {
                 d.child(
                     div()
                         .absolute()
-                        .left(px((BAR - 1.) * p))
-                        .top(px(4.))
-                        .w(px(1.))
-                        .h(px(10.))
-                        .bg(rgb(GRAY)),
+                        .left(scaled((BAR - 2.) * p))
+                        .top(scaled(1.))
+                        .w(scaled(2.))
+                        .h(scaled(WAVE - 2.))
+                        .rounded_full()
+                        .bg(rgb(0xffffff)),
                 )
             });
-        row().h(px(PROGRESS)).justify_between().child(bar).child(
-            div()
-                .text_size(px(12.))
-                .text_color(rgb(GRAY))
-                .child(format!("{}:{:02}", seconds / 60, seconds % 60)),
-        )
+        div()
+            .flex()
+            .flex_col()
+            .h(scaled(PROGRESS))
+            .child(bar)
+            .child(
+                row()
+                    .justify_between()
+                    .text_size(scaled(12.))
+                    .line_height(scaled(16.))
+                    .text_color(rgb(GRAY))
+                    .child(clock(elapsed))
+                    .child(total),
+            )
     }
 }
+
+fn clock(seconds: u64) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+fn timeline(v: &View) -> (f32, u64, String) {
+    if !v.busy {
+        return (
+            0.,
+            0,
+            v.latest
+                .as_ref()
+                .map_or_else(|| "–:––".into(), |last| clock(last.duration)),
+        );
+    }
+    let r = &v.reading;
+    let progress = (f32::from(r.progress) / 1000.).clamp(0., 1.);
+    let total = r.duration_ms.map_or_else(
+        || format!("{:.0} %", progress * 100.),
+        |ms| clock((ms + 500) / 1000),
+    );
+    let elapsed = if r.duration_ms.is_some() {
+        r.source_ms / 1000
+    } else {
+        r.elapsed_tenths / 10
+    };
+    (progress, elapsed, total)
+}
+
+// Silueta fija para que las barras no salten al actualizar el progreso.
+fn wave_height(index: usize) -> f32 {
+    let i = index as f32;
+    7. + 37.
+        * ((i * 0.38).sin() * (i * 0.14 + 0.8).sin()).abs()
+        * (0.55 + 0.45 * (i * 2.8).cos().powi(2))
+}
+
 impl Render for Card {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let root =
@@ -318,26 +402,45 @@ impl Render for Card {
             .flex_col()
             .font_family(cx.theme().font.clone())
             .text_color(rgba(WHITE))
-            // Con desenfoque, la mitad de opacidad deja ver el fondo borroso detrás.
+            // Con desenfoque, la transparencia deja ver el fondo borroso detrás.
             .bg(if cx.theme().blur {
                 rgba(0x17191e80)
             } else {
                 rgb(DARK)
             })
-            .rounded(px(RADIUS))
-            .border(px(BORDER))
+            .rounded(scaled(RADIUS))
+            .border(scaled(BORDER))
             .border_color(rgba(SOFT))
-            .p(px(PADDING))
-            .gap(px(GAP))
-            .child(top(v, &s))
+            .p(scaled(PADDING))
+            .gap(scaled(GAP))
+            .child(top(v, &s, cx))
             .child(self.progress(v, cx))
-            .child(footer(v, &s))
+            .child(footer(v, &s, cx))
     }
 }
 
 #[core::prelude::v1::test]
 fn coordenadas_de_la_barra() {
-    for (x, expected) in [(0., 0.), (17., 0.), (146., 0.5), (275., 1.), (340., 1.)] {
-        assert_eq!(position(px(x)), expected);
+    for (x, expected) in [(0., 0.), (15.2, 0.), (176., 0.5), (336.8, 1.), (352., 1.)] {
+        assert!((position(px(x)) - expected).abs() < 0.00001);
     }
+}
+
+#[core::prelude::v1::test]
+fn onda_y_tiempos() {
+    let mut view = View::new(&crate::kitt::tts::Status::Hablando, true, false);
+    view.reading.progress = 400;
+    view.reading.elapsed_tenths = 32;
+    view.reading.source_ms = 4000;
+    assert_eq!(timeline(&view), (0.4, 3, "40 %".into()));
+    view.reading.duration_ms = Some(10000);
+    assert_eq!(timeline(&view), (0.4, 4, "0:10".into()));
+    view.busy = false;
+    view.latest = Some(super::model::LastReading {
+        text: "Hola".into(),
+        created: 0,
+        duration: 72,
+    });
+    assert_eq!(timeline(&view), (0., 0, "1:12".into()));
+    assert!((0..BARS).all(|i| (1.0..=WAVE).contains(&wave_height(i))));
 }

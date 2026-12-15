@@ -42,6 +42,7 @@ pub struct Reading {
     pub progress: u16,
     pub elapsed_tenths: u64,
     pub source_ms: u64,
+    pub duration_ms: Option<u64>,
     pub generation: u64,
 }
 #[derive(Default)]
@@ -89,6 +90,12 @@ impl Reader {
         if let Some(queued) = player.queued(self.generation) {
             let heard = self.pushed.saturating_sub(queued);
             self.view.generation = self.generation;
+            // La duración solo se conoce al cerrar el último tramo de audio.
+            self.view.duration_ms = self.spans.last().and_then(|&(index, _, end)| {
+                let samples = end?;
+                (index + 1 == self.view.ranges.len() && self.spans.first()?.0 == 0)
+                    .then(|| samples as u64 * 1000 / u64::from(player.rate()))
+            });
             self.view.source_ms = heard as u64 * 1000 / u64::from(player.rate());
             if let Some(&(index, start, end)) = self
                 .spans
