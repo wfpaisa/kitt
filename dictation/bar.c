@@ -8,31 +8,35 @@
 #include <stdio.h>
 #include <unistd.h>
 
-static GtkWidget *window, *label, *wave, *action, *status;
+static GtkWidget *window, *label, *wave, *action, *controls, *close_control;
 static GSubprocess *mic, *engine;
 static GString *pending, *written;
 static gboolean stopping, finished, insert_on_finish, copied;
 static gboolean automatic, destination, delivered, review;
-static double levels[9];
+static double levels[5];
 static GdkRGBA accent;
-static GtkWidget *mode, *timer;
+static GtkWidget *timer;
+static GdkPixbuf *cursor_icon;
 static gint64 started;
 static char *directory;
 static int audio_fd = -1;
 
 static void stop_capture(void) {
-  if (!stopping && g_getenv("KITT_PORT_SIGNAL"))
-    g_print("released\n"), fflush(stdout);
+  if (!stopping && g_getenv("KITT_PORT_SIGNAL")) {
+    g_print("released\n");
+    fflush(stdout);
+  }
   stopping = TRUE;
-  gtk_widget_hide(mode);
   memset(levels, 0, sizeof levels);
   gtk_widget_queue_draw(wave);
   if (audio_fd >= 0) {
     close(audio_fd);
     audio_fd = -1;
   }
-  if (mic)
+  if (mic) {
     g_subprocess_send_signal(mic, SIGTERM);
+    g_clear_object(&mic);
+  }
 }
 static void cancel(void) {
   stop_capture();
@@ -51,24 +55,19 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
     return G_SOURCE_REMOVE;
   }
   stop_capture();
-  gtk_label_set_text(GTK_LABEL(status), "Finalizando…");
+  if (!pending->len)
+    gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
   return G_SOURCE_CONTINUE;
 }
-// Indicador circular con la misma paleta y barras redondeadas del reproductor.
+// Cinco muestras recientes del nivel real de entrada.
 static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   double r = gtk_widget_get_allocated_width(widget) / 2.;
   cairo_translate(cr, r, gtk_widget_get_allocated_height(widget) / 2.);
-  cairo_arc(cr, 0, 0, r - 1, 0, 2 * G_PI);
-  cairo_set_source_rgba(cr, 1, 1, 1, .06);
-  cairo_fill_preserve(cr);
-  cairo_set_line_width(cr, 1);
-  cairo_set_source_rgba(cr, 1, 1, 1, .10);
-  cairo_stroke(cr);
   cairo_set_line_width(cr, 3);
   cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-  for (int i = 0; i < 9; i++) {
-    double x = (i - 4) * 4;
-    double h = levels[i] * 15;
+  for (int i = 0; i < 5; i++) {
+    double x = (i - 2) * 5;
+    double h = levels[i] * 11;
     if (h > .6)
       gdk_cairo_set_source_rgba(cr, &accent);
     else
@@ -80,7 +79,7 @@ static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
   return FALSE;
 }
 
-typedef enum { INSERT, STOP, COPY, CLOSE } Glyph;
+typedef enum { INSERT, COPY, CLOSE } Glyph;
 static Glyph primary;
 static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
   Glyph glyph = GPOINTER_TO_INT(data) == CLOSE ? CLOSE : primary;
@@ -95,18 +94,17 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
   cairo_set_line_width(cr, 2);
   switch (glyph) {
   case INSERT:
-    cairo_move_to(cr, 0, -10);
-    cairo_line_to(cr, 0, 5);
-    cairo_move_to(cr, -7, -2);
-    cairo_line_to(cr, 0, 5);
-    cairo_line_to(cr, 7, -2);
-    cairo_move_to(cr, -9, 10);
-    cairo_line_to(cr, 9, 10);
-    break;
-  case STOP:
-    cairo_set_line_width(cr, 4);
-    cairo_rectangle(cr, -6, -6, 12, 12);
-    cairo_fill_preserve(cr);
+    if (cursor_icon) {
+      gdk_cairo_set_source_pixbuf(cr, cursor_icon, -10, -10);
+      cairo_paint(cr);
+    } else {
+      cairo_move_to(cr, -4, -7);
+      cairo_line_to(cr, 4, -7);
+      cairo_move_to(cr, 0, -7);
+      cairo_line_to(cr, 0, 7);
+      cairo_move_to(cr, -4, 7);
+      cairo_line_to(cr, 4, 7);
+    }
     break;
   case COPY:
     cairo_rectangle(cr, -4, -4, 13, 14);
@@ -116,10 +114,10 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
     cairo_line_to(cr, 4, -9);
     break;
   case CLOSE:
-    cairo_move_to(cr, -6, -6);
-    cairo_line_to(cr, 6, 6);
-    cairo_move_to(cr, -6, 6);
-    cairo_line_to(cr, 6, -6);
+    cairo_move_to(cr, -4, -4);
+    cairo_line_to(cr, 4, 4);
+    cairo_move_to(cr, -4, 4);
+    cairo_line_to(cr, 4, -4);
     break;
   }
   cairo_stroke(cr);
@@ -139,8 +137,10 @@ static void preview(const char *partial) {
   const char *history = review ? "" : written->str;
   g_autofree char *confirmed = g_strconcat(
       history, *history && pending->len ? " " : "", pending->str, NULL);
-  if (!*confirmed && !*partial && !stopping && started)
-    partial = "Habla para empezar…";
+  if (!*confirmed && !*partial)
+    partial = stopping  ? "Sin voz detectada"
+              : started ? "Habla para empezar…"
+                        : "Preparando dictado…";
   g_autofree char *markup = g_markup_printf_escaped(
       "%s%s<span foreground='#c3c7cf'>%s</span>", confirmed,
       *confirmed && *partial ? " " : "", partial);
@@ -153,7 +153,6 @@ static void copy_mode(void) {
   if (review)
     gtk_widget_show_all(window);
   gtk_widget_queue_draw(action);
-  gtk_label_set_text(GTK_LABEL(mode), "·  Solo copiar");
   atk_object_set_name(gtk_widget_get_accessible(action),
                       "Copiar texto pendiente");
   gtk_widget_set_tooltip_text(action, "Copiar texto pendiente");
@@ -175,8 +174,8 @@ static void deliver(void) {
       copy_mode();
       preview("");
       stop_capture();
-      gtk_label_set_text(GTK_LABEL(status),
-                         "Verifica el destino antes de copiar");
+      gtk_widget_set_tooltip_text(action,
+                                  "Cambió el destino · Copiar texto pendiente");
       gtk_widget_set_sensitive(action, TRUE);
     }
     return;
@@ -185,8 +184,7 @@ static void deliver(void) {
   gtk_clipboard_set_text(clip, pending->str, -1);
   gtk_clipboard_store(clip);
   copied = TRUE;
-  gtk_widget_hide(mode);
-  gtk_label_set_text(GTK_LABEL(status), "Copiado · pega antes de cerrar");
+  gtk_label_set_text(GTK_LABEL(label), "Copiado · pega antes de cerrar");
 }
 static void clicked(void) {
   if (finished) {
@@ -196,14 +194,14 @@ static void clicked(void) {
   insert_on_finish = TRUE;
   stop_capture();
   gtk_widget_set_sensitive(action, FALSE);
-  gtk_label_set_text(GTK_LABEL(status), "Finalizando…");
+  if (!pending->len)
+    gtk_label_set_text(GTK_LABEL(label), "Finalizando…");
 }
 static void fail(const char *message) {
   automatic = FALSE;
   gtk_widget_show_all(window);
   stop_capture();
-  gtk_label_set_text(GTK_LABEL(status), message);
-  preview("");
+  gtk_label_set_text(GTK_LABEL(label), message);
   gtk_widget_set_sensitive(action, FALSE);
 }
 static void start_mic(void);
@@ -228,7 +226,7 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     }
   } else if (g_str_has_prefix(line, "level ")) {
     memmove(levels, levels + 1, sizeof(levels) - sizeof(double));
-    levels[8] = MIN(1., sqrt(g_ascii_strtod(line + 6, NULL) * 7));
+    levels[4] = MIN(1., sqrt(g_ascii_strtod(line + 6, NULL) * 7));
     gtk_widget_queue_draw(wave);
   } else if (g_str_has_prefix(line, "partial ")) {
     preview(line + 8);
@@ -240,8 +238,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       g_string_append_c(pending, ' ');
     g_string_append(pending, line + 7);
     preview("");
-    gtk_label_set_text(GTK_LABEL(status),
-                       "Frase corregida · revisa lo ya escrito");
+    gtk_widget_set_tooltip_text(action,
+                                "Frase corregida · Copiar para revisar");
   } else if (g_str_has_prefix(line, "final ")) {
     if (line[6]) {
       if (pending->len)
@@ -255,10 +253,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     finished = TRUE;
     if (!stopping)
       fail("Micrófono desconectado");
-    else if (mic && !review && (destination || !delivered))
-      gtk_label_set_text(GTK_LABEL(status),
-                         pending->len ? "Listo" : "Sin voz detectada");
-    preview("");
+    else
+      preview("");
     gtk_widget_set_sensitive(action, pending->len > 0);
     if (automatic && !pending->len && stopping)
       gtk_main_quit();
@@ -280,8 +276,6 @@ static void start_mic(void) {
   if (!mic)
     fail("No se pudo abrir parec");
   else {
-    gtk_label_set_text(GTK_LABEL(status), "Escuchando");
-    gtk_widget_show(mode);
     started = g_get_monotonic_time();
     preview("");
     g_timeout_add(250, tick, NULL);
@@ -325,7 +319,8 @@ static GtkWidget *button(Glyph glyph, const char *tip, GCallback callback) {
   GtkWidget *b = gtk_button_new();
   gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
   GtkWidget *icon = gtk_drawing_area_new();
-  gtk_widget_set_size_request(icon, 24, 24);
+  gtk_widget_set_size_request(icon, glyph == CLOSE ? 18 : 22,
+                              glyph == CLOSE ? 18 : 22);
   gtk_container_add(GTK_CONTAINER(b), icon);
   g_signal_connect(icon, "draw", G_CALLBACK(draw_icon), GINT_TO_POINTER(glyph));
   atk_object_set_name(gtk_widget_get_accessible(b), tip);
@@ -333,6 +328,23 @@ static GtkWidget *button(Glyph glyph, const char *tip, GCallback callback) {
   gtk_widget_set_focus_on_click(b, FALSE);
   g_signal_connect_swapped(b, "clicked", callback, NULL);
   return b;
+}
+static gboolean hover(GtkWidget *widget, GdkEventCrossing *event,
+                      gpointer unused) {
+  if (event->detail == GDK_NOTIFY_INFERIOR)
+    return FALSE;
+  gboolean show = event->type == GDK_ENTER_NOTIFY;
+  gtk_revealer_set_reveal_child(GTK_REVEALER(controls), show);
+  gtk_revealer_set_reveal_child(GTK_REVEALER(close_control), show);
+  return FALSE;
+}
+static GtkWidget *reveal(GtkWidget *child,
+                         GtkRevealerTransitionType transition) {
+  GtkWidget *r = gtk_revealer_new();
+  gtk_revealer_set_transition_type(GTK_REVEALER(r), transition);
+  gtk_revealer_set_transition_duration(GTK_REVEALER(r), 160);
+  gtk_container_add(GTK_CONTAINER(r), child);
+  return r;
 }
 static char *monitor_name(GdkDisplay *display, int index) {
   GdkMonitor *m = gdk_display_get_monitor(display, index);
@@ -416,21 +428,22 @@ int main(int argc, char **argv) {
       g_strescape(font && *font ? font : "Inter 18pt", NULL);
   g_autofree char *rules = g_strdup_printf(
       "window {background:transparent; color:#f7f7fa;}"
-      "box#bar {background:#17191e;padding:15px 17px;border:1px solid "
-      "rgba(255,255,255,.13);border-radius:22px;}"
+      "box#bar {background:#17191e;padding:7px 12px;border:1px solid "
+      "rgba(255,255,255,.13);border-radius:24px;}"
       "label {font-family:\"%s\",\"Inter "
-      "18pt\",sans-serif;font-size:15px;color:#f7f7fa;}"
-      "label#status {font-size:16px;font-weight:600;}"
+      "18pt\",sans-serif;font-size:14px;color:#f7f7fa;}"
       "label#detail "
       "{font-size:13px;color:#c3c7cf;font-feature-settings:'tnum';}"
-      "separator {background:rgba(255,255,255,.13);min-width:1px;}"
+      "button#close {background:#35383f;color:white;border:1px solid "
+      "rgba(255,255,255,.18);}"
+      "button#close:hover {background:#50545e;}"
       "button "
       "{background:transparent;border:0;box-shadow:none;padding:0;min-width:"
-      "36px;min-height:36px;"
+      "20px;min-height:20px;"
       "border-radius:99px;color:#c3c7cf;transition:background 120ms;}"
       "button:hover {background:#363940;color:white;}"
       "button#primary "
-      "{background:%s;color:white;min-width:52px;min-height:52px;}"
+      "{background:%s;color:white;min-width:32px;min-height:32px;}"
       "button#primary:hover {background:mix(%s,white,.15);}"
       "button#primary:active {background:mix(%s,black,.15);}"
       "button:disabled {opacity:.45;}",
@@ -441,57 +454,51 @@ int main(int argc, char **argv) {
       gtk_widget_get_screen(window), GTK_STYLE_PROVIDER(css),
       GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
   g_object_unref(css);
-  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+  GtkWidget *overlay = gtk_overlay_new();
+  gtk_container_add(GTK_CONTAINER(window), overlay);
+  GtkWidget *box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
   gtk_widget_set_name(box, "bar");
-  gtk_container_add(GTK_CONTAINER(window), box);
+  gtk_widget_set_margin_top(box, 9);
+  gtk_widget_set_margin_end(box, 9);
+  gtk_container_add(GTK_CONTAINER(overlay), box);
   wave = gtk_drawing_area_new();
-  gtk_widget_set_size_request(wave, 52, 52);
+  gtk_widget_set_size_request(wave, 26, 32);
   g_signal_connect(wave, "draw", G_CALLBACK(draw), NULL);
   gtk_container_add(GTK_CONTAINER(box), wave);
-  GtkWidget *stack = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
-  gtk_widget_set_valign(stack, GTK_ALIGN_CENTER);
-  gtk_box_pack_start(GTK_BOX(box), stack, TRUE, TRUE, 0);
-  GtkWidget *header = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 9);
-  gtk_container_add(GTK_CONTAINER(stack), header);
-  status = gtk_label_new("Preparando dictado…");
-  gtk_widget_set_name(status, "status");
-  gtk_label_set_xalign(GTK_LABEL(status), 0);
-  gtk_label_set_ellipsize(GTK_LABEL(status), PANGO_ELLIPSIZE_END);
-  gtk_container_add(GTK_CONTAINER(header), status);
-  mode = gtk_label_new(automatic     ? "·  Automático"
-                       : destination ? "·  Manual"
-                                     : "·  Solo copiar");
-  gtk_widget_set_name(mode, "detail");
-  gtk_widget_set_no_show_all(mode, TRUE);
-  gtk_container_add(GTK_CONTAINER(header), mode);
   timer = gtk_label_new("0:00");
   gtk_widget_set_name(timer, "detail");
-  gtk_box_pack_end(GTK_BOX(header), timer, FALSE, FALSE, 0);
+  gtk_container_add(GTK_CONTAINER(box), timer);
   label = gtk_label_new("");
   gtk_label_set_xalign(GTK_LABEL(label), 0);
+  gtk_label_set_single_line_mode(GTK_LABEL(label), TRUE);
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_START);
-  gtk_container_add(GTK_CONTAINER(stack), label);
+  gtk_box_pack_start(GTK_BOX(box), label, TRUE, TRUE, 0);
   preview("");
-  gtk_container_add(GTK_CONTAINER(box),
-                    button(CLOSE, "Cancelar", G_CALLBACK(cancel)));
-  GtkWidget *separator = gtk_separator_new(GTK_ORIENTATION_VERTICAL);
-  gtk_widget_set_valign(separator, GTK_ALIGN_CENTER);
-  gtk_widget_set_size_request(separator, 1, 24);
-  gtk_container_add(GTK_CONTAINER(box), separator);
-  primary = automatic ? STOP : INSERT;
-  action = button(primary, automatic ? "Finalizar" : "Insertar",
-                  G_CALLBACK(clicked));
+  g_autofree char *svg = g_build_filename(directory, "type-cursor.svg", NULL);
+  cursor_icon = gdk_pixbuf_new_from_file_at_scale(svg, 20, 20, TRUE, NULL);
+  primary = INSERT;
+  action = button(primary, "Insertar", G_CALLBACK(clicked));
   gtk_widget_set_name(action, "primary");
   if (!destination)
     copy_mode();
-  gtk_container_add(GTK_CONTAINER(box), action);
+  controls = reveal(action, GTK_REVEALER_TRANSITION_TYPE_SLIDE_LEFT);
+  gtk_container_add(GTK_CONTAINER(box), controls);
+  GtkWidget *close_button = button(CLOSE, "Cancelar", G_CALLBACK(cancel));
+  gtk_widget_set_name(close_button, "close");
+  close_control = reveal(close_button, GTK_REVEALER_TRANSITION_TYPE_CROSSFADE);
+  gtk_widget_set_halign(close_control, GTK_ALIGN_END);
+  gtk_widget_set_valign(close_control, GTK_ALIGN_START);
+  gtk_overlay_add_overlay(GTK_OVERLAY(overlay), close_control);
+  gtk_widget_add_events(window, GDK_ENTER_NOTIFY_MASK | GDK_LEAVE_NOTIFY_MASK);
+  g_signal_connect(window, "enter-notify-event", G_CALLBACK(hover), NULL);
+  g_signal_connect(window, "leave-notify-event", G_CALLBACK(hover), NULL);
   g_signal_connect(window, "destroy", G_CALLBACK(cancel), NULL);
-  int width = MIN(640, area.width - 24);
-  gtk_widget_set_size_request(box, width, -1);
+  int width = MIN(460, area.width - 24);
+  gtk_widget_set_size_request(overlay, width, 57);
   gtk_window_move(win, area.x + (area.width - width) / 2,
                   area.y + (g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") == 0
                                 ? 40
-                                : area.height - 124));
+                                : area.height - 88));
   gtk_widget_set_no_show_all(
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);
   gtk_widget_set_no_show_all(

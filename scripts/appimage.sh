@@ -23,6 +23,7 @@ data=$root/usr/share/kitt
 mkdir -p "$root/usr/bin" "$bin/lib" "$data/cohere" "$data/licenses"
 install -m755 target/release/kitt "$root/usr/bin/"
 install -m755 target/release/{kitt-cohere,kitt-dictation} "$bin/"
+cp target/release/type-cursor.svg "$bin/"
 mkdir -p "$bin/fonts"
 cp target/release/fonts/{Inter-Regular.ttf,Inter-SemiBold.ttf,OFL.txt} "$bin/fonts/"
 install -m755 "$(command -v parec)" "$bin/parec"

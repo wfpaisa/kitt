@@ -9,7 +9,7 @@ export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" NO_AT_BRIDGE=0
 /usr/lib/at-spi2-registryd &
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cp target/release/kitt-dictation "$tmp/"
+cp target/release/{kitt-dictation,type-cursor.svg} "$tmp/"
 export PATH="$tmp:$PATH"
 cat > "$tmp/parec" <<'MOCK'
 #!/bin/sh
@@ -48,7 +48,7 @@ for mode in auto manual moved; do
     sleep .3
     args=()
     if [[ $mode != manual ]]; then args+=(--auto); fi
-    "$tmp/kitt-dictation" "${args[@]}" < <(sleep 3) &
+    "$tmp/kitt-dictation" "${args[@]}" < <(sleep .62; printf s; sleep 3) &
     job=$!
     if [[ $mode == moved ]]; then
         sleep .3
@@ -56,7 +56,12 @@ for mode in auto manual moved; do
     elif [[ $mode == manual ]]; then
         sleep 1.5
         id=$(xdotool search --name 'Dictado de Kitt' | head -1)
-        xdotool mousemove --window "$id" 584 42 click 1
+        xdotool mousemove --window "$id" 230 32
+        sleep .3
+        xdotool mousemove --window "$id" 422 32 click 1
+    elif [[ $mode == auto ]]; then
+        sleep .35
+        if xdotool search --onlyvisible --name 'Dictado de Kitt'; then exit 1; fi
     fi
     wait "$job"
     kill "$pid"
