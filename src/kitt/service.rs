@@ -437,6 +437,7 @@ pub async fn app(
                             }
                             continue;
                         }
+                        tray::Action::DictationOptions => { window.send(UiEvent::DictationPopup); continue; }
                         tray::Action::DictationPopup if engine.dictating()==super::dictation::Capture::Idle => {
                             window.send(UiEvent::DictationPopup);
                             continue;

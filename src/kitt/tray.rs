@@ -12,6 +12,7 @@ use tokio::sync::mpsc::Sender;
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
     DictationPopup,
+    DictationOptions,
     Dictate,
     PrimaryClick,
     Leer,
@@ -132,6 +133,18 @@ impl ksni::Tray for DictationTray {
     }
     fn secondary_activate(&mut self, _: i32, _: i32) {
         let _ = self.tx.try_send(Action::Dictate);
+    }
+    fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        vec![
+            ksni::menu::StandardItem {
+                label: "Voz a texto…".into(),
+                activate: Box::new(|tray: &mut Self| {
+                    let _ = tray.tx.try_send(Action::DictationOptions);
+                }),
+                ..Default::default()
+            }
+            .into(),
+        ]
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         use resvg::{tiny_skia, usvg};

@@ -322,6 +322,7 @@ impl Bridge {
                             let action=match args.button{
                                 1=>Action::DictationPopup,
                                 2=>Action::Dictate,
+                                3=>Action::DictationOptions,
                                 _=>continue,
                             };
                             let _=tx.try_send(action);
