@@ -37,10 +37,26 @@ static void input_region(GtkWidget *widget, GtkAllocation *allocation,
   gtk_widget_input_shape_combine_region(window, region);
   cairo_region_destroy(region);
 }
+// XWayland puede mapear la barra antes de aplicar la posición solicitada.
+static int bar_x, bar_y;
+static gint64 map_started;
+static gboolean reveal_positioned(GtkWidget *widget, GdkFrameClock *clock,
+                                  gpointer unused) {
+  int x, y;
+  gtk_window_get_position(GTK_WINDOW(window), &x, &y);
+  // El gestor de ventanas puede ajustar las coordenadas al área disponible.
+  if ((x != bar_x || y != bar_y) && g_get_monotonic_time() - map_started < 200000)
+    return G_SOURCE_CONTINUE;
+  gtk_widget_set_opacity(widget, 1.);
+  return G_SOURCE_REMOVE;
+}
 static void mapped(GtkWidget *widget, gpointer unused) {
   GtkAllocation allocation;
   gtk_widget_get_allocation(widget, &allocation);
   input_region(widget, &allocation, NULL);
+  map_started = g_get_monotonic_time();
+  gtk_widget_set_opacity(widget, 0.);
+  gtk_widget_add_tick_callback(widget, reveal_positioned, NULL, NULL);
 }
 static gboolean resize_step(GtkWidget *widget, GdkFrameClock *clock,
                             gpointer unused) {
@@ -962,10 +978,11 @@ int main(int argc, char **argv) {
   max_width = MIN(480, area.width - 24 - actions_width);
   int host_width = max_width + actions_width;
   gtk_widget_set_size_request(host, host_width, 57);
-  int bar_y =
+  bar_x = area.x + (area.width - host_width) / 2;
+  bar_y =
       area.y +
       (!g_strcmp0(g_getenv("KITT_DICTATION_TOP"), "1") ? 40 : area.height - 88);
-  gtk_window_move(win, area.x + (area.width - host_width) / 2, bar_y);
+  gtk_window_move(win, bar_x, bar_y);
   preview("");
   gtk_widget_set_no_show_all(
       wave, g_strcmp0(g_getenv("KITT_DICTATION_WAVE"), "0") == 0);

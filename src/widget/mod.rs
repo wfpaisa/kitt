@@ -7,7 +7,6 @@ use model::View;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc::Sender;
 
-const REVEAL: Duration = Duration::from_millis(150);
 // Medidas de diseño compartidas por la ventana, el contenido y el área de salto.
 const SCALE: f32 = 0.8;
 fn scaled(value: f32) -> Pixels {
@@ -133,9 +132,11 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     let generation = popup.generation;
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
+    let (ready, mapped) = tokio::sync::oneshot::channel();
     let placement = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
         title.clone(),
         if dictation { "kitt-dictation" } else { "kitt" },
+        mapped,
     ));
     let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
@@ -149,14 +150,11 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         }),
         is_resizable: false,
         app_id: Some(crate::identity::APP_ID.into()),
-        window_background: if cx.global::<Theme>().blur {
-            WindowBackgroundAppearance::Blurred
-        } else {
-            WindowBackgroundAppearance::Transparent
-        },
+        window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
     let pending = cx.open_window(options, move |window, cx| {
+        crate::kitt::shell_bridge::after_map(window, ready);
         window.set_window_title(&title);
         // El desenfoque de GNOME cubre la ventana entera: con el radio de la tarjeta
         // queda redondeado como ella y no asoman esquinas rectas.
@@ -183,19 +181,18 @@ fn toggle_card(dictation: bool, cx: &mut App) {
             })
             .detach();
             let refresh = cx.spawn(async move |card, cx| {
-                cx.background_executor().timer(REVEAL).await;
                 loop {
+                    cx.background_executor().timer(Duration::from_secs(1)).await;
                     if card.update(cx, |_, cx| cx.notify()).is_err() {
                         break;
                     }
-                    cx.background_executor().timer(Duration::from_secs(1)).await;
                 }
             });
             Card {
                 focus,
                 expanded: false,
                 translation: Translation::default(),
-                opened: Instant::now(),
+                opened: None,
                 pointer: None,
                 dragging: false,
                 _refresh: refresh,
@@ -225,6 +222,20 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         if let Ok(Err(error)) = placement.await {
             tracing::debug!(%error, "No se pudo ubicar el widget bajo el icono");
         }
+        cx.update(|cx| {
+            let popup = cx.global::<Popup>();
+            if popup.generation == generation
+                && let Some(handle) = popup.handle
+            {
+                let _ = handle.update(cx, |card, window, cx| {
+                    if cx.global::<Theme>().blur {
+                        window.set_background_appearance(WindowBackgroundAppearance::Blurred);
+                    }
+                    card.opened = Some(Instant::now());
+                    cx.notify();
+                });
+            }
+        });
     })
     .detach();
 }
@@ -245,7 +256,7 @@ struct Card {
     focus: FocusHandle,
     expanded: bool,
     translation: Translation,
-    opened: Instant,
+    opened: Option<Instant>,
     pointer: Option<f32>,
     dragging: bool,
     _refresh: Task<()>,

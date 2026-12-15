@@ -1,6 +1,6 @@
 use super::{
-    Action, BORDER, Card, FOOTER, GAP, PADDING, PROGRESS, Popup, REVEAL, SCALE, TOP, Translation,
-    View, close,
+    Action, BORDER, Card, FOOTER, GAP, PADDING, PROGRESS, Popup, SCALE, TOP, Translation, View,
+    close,
     model::{Rate, change_rate, initials, relative_time, seek_position},
     scaled,
 };
@@ -777,7 +777,7 @@ impl Render for Card {
                         close(w, cx);
                     }
                 });
-        let Some(elapsed) = self.opened.elapsed().checked_sub(REVEAL) else {
+        let Some(elapsed) = self.opened.map(|opened| opened.elapsed()) else {
             return root;
         };
         let opacity = (elapsed.as_secs_f32() / 0.1).min(1.);

@@ -325,16 +325,16 @@ fn reopen(cx: &mut App) {
     cx.spawn(async move |cx| {
         // Sin Shell Bridge el indicador se abre igual y GNOME decide dónde ponerlo.
         let conn = check.await.ok().and_then(Result::ok);
-        // PlaceMine se pide antes de abrir: si la ventana ya existe la ubica al instante
-        // y GNOME la vuelve a mover al mostrarla; esperándola, la ubica al dibujarse.
+        let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
         let bottom = position == Position::Bottom;
-        let placing = conn.clone().map(|conn| {
+        let placing = conn.map(|conn| {
             runtime.spawn(shell_bridge::place_hud(
                 conn,
                 title.clone(),
                 bottom,
                 monitor,
+                mapped,
             ))
         });
         let pending = cx.update(|cx| {
@@ -357,7 +357,8 @@ fn reopen(cx: &mut App) {
                 window_background: WindowBackgroundAppearance::Transparent,
                 ..Default::default()
             };
-            Some(cx.open_window(options, |w, cx| {
+            Some(cx.open_window(options, move |w, cx| {
+                shell_bridge::after_map(w, ready);
                 w.set_input_region(Some(&[]));
                 cx.new(|_| Overlay::default())
             }))
@@ -385,14 +386,6 @@ fn reopen(cx: &mut App) {
             Some(placing) => placing.await,
             None => Ok(Ok(())),
         };
-        // Si GNOME la movió al mostrarla, una segunda llamada ya visible la deja en su
-        // sitio; se hace sin esperarla para no retrasar el indicador.
-        if let (Some(conn), Ok(Ok(()))) = (conn, &result) {
-            runtime.spawn(async move {
-                tokio::time::sleep(Duration::from_millis(200)).await;
-                let _ = shell_bridge::place_hud(conn, title, bottom, monitor).await;
-            });
-        }
         cx.update(|cx| {
             let hud = cx.global_mut::<Hud>();
             if generation != hud.generation {

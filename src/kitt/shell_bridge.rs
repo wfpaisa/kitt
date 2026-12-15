@@ -262,28 +262,65 @@ fn indicator_click(button: u32) -> Option<Action> {
 // Shell Bridge 1.0 solo prepara automáticamente el popup para el botón izquierdo.
 // Pedir la posición antes de mostrarlo y repetirla cuando Mutter termine de
 // asignar el tamaño inicial. La segunda llamada no debe recuperar el foco.
-pub async fn place_widget(title: String, indicator: &'static str) -> anyhow::Result<()> {
+// GPUI puede crear la ventana mucho antes de que Mutter la muestre. Esperar
+// un dibujo transparente antes de pedir la posición evita competir con el mapa inicial.
+pub fn after_map(window: &gpui::Window, ready: tokio::sync::oneshot::Sender<()>) {
+    window.on_next_frame(move |window, _| {
+        window.on_next_frame(move |_, _| {
+            let _ = ready.send(());
+        });
+    });
+}
+
+type Mapped = tokio::sync::oneshot::Receiver<()>;
+
+async fn place_mapped(
+    proxy: &RawProxy<'_>,
+    title: String,
+    mut options: serde_json::Value,
+    mapped: Mapped,
+) -> anyhow::Result<()> {
+    let filter = serde_json::json!({"title": title}).to_string();
+    options["hideUntilPlaced"] = true.into();
+    let options = options.to_string();
+    place_when_ready(mapped, |ms| proxy.place_mine(&filter, &options, ms)).await
+}
+
+async fn place_when_ready<F: Future<Output = zbus::Result<u64>>>(
+    mapped: Mapped,
+    mut place: impl FnMut(u32) -> F,
+) -> anyhow::Result<()> {
+    use std::time::Duration;
+    // Un compositor puede suspender los callbacks de ventanas ocluidas.
+    if let Ok(result) = tokio::time::timeout(Duration::from_millis(500), mapped).await {
+        result?;
+    }
+    // Si el título aún no llegó, PlaceMine solo escucha ventanas nuevas.
+    // Reconsultar las existentes con espera creciente en ese caso.
+    for ms in [60, 180, 600] {
+        match place(ms).await {
+            Ok(_) => return Ok(()),
+            Err(zbus::Error::MethodError(_, Some(message), _))
+                if message.contains("no apareció ninguna ventana") => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    place(1000).await?;
+    Ok(())
+}
+
+pub async fn place_widget(
+    title: String,
+    indicator: &'static str,
+    mapped: Mapped,
+) -> anyhow::Result<()> {
     let conn = hud_connection().await?;
     let proxy = RawProxy::new(&conn).await?;
-    let filter = serde_json::json!({"title":title}).to_string();
-    let mut options = serde_json::json!({
+    let options = serde_json::json!({
         "belowIndicator":indicator, "margin":6, "above":true,
         "skipSwitcher":true, "focus":true
     });
-    // Tras un rato sin uso, la primera ventana tarda más en aparecer: con pocos
-    // intentos se agotaba la espera y GNOME la dejaba en su posición por defecto.
-    // Como en `place_hud`, esperas cortas la toman apenas tiene título (unos 2,4 s).
-    for attempt in 0..80 {
-        match proxy.place_mine(&filter, &options.to_string(), 30).await {
-            Ok(_) => break,
-            Err(error) if attempt == 79 => return Err(error.into()),
-            Err(_) => {}
-        }
-    }
-    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
-    options["focus"] = false.into();
-    proxy.place_mine(&filter, &options.to_string(), 40).await?;
-    Ok(())
+    place_mapped(&proxy, title, options, mapped).await
 }
 
 pub struct Bridge {
@@ -521,8 +558,8 @@ pub async fn place_hud(
     title: String,
     bottom: bool,
     monitor: IndicatorMonitor,
+    mapped: Mapped,
 ) -> anyhow::Result<()> {
-    let filter = serde_json::json!({"title":title});
     let proxy = RawProxy::new(&conn).await?;
     // El monitor puede haberse desconectado desde que se guardó el ajuste.
     let available = match monitor {
@@ -530,24 +567,41 @@ pub async fn place_hud(
         IndicatorMonitor::Index(_) => monitors(&proxy).await.unwrap_or_default(),
     };
     let options = hud_options(bottom, monitor, &available);
-    let (filter, options) = (filter.to_string(), options.to_string());
-    // PlaceMine falla si la ventana ya existe pero aún sin título: no la ve entre las
-    // existentes y espera una nueva que no llega. Esperas cortas la toman apenas tiene
-    // título (unos 2,4 s en total). Quien llama repite la ubicación ya visible.
-    let mut tries = 0;
-    loop {
-        match proxy.place_mine(&filter, &options, 30).await {
-            Ok(_) => return Ok(()),
-            Err(error) if tries >= 80 => return Err(error.into()),
-            Err(_) => tries += 1,
-        }
-    }
+    place_mapped(&proxy, title, options, mapped).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+    #[tokio::test]
+    async fn placement_waits_for_frame_and_moves_once() {
+        let (ready, mapped) = tokio::sync::oneshot::channel();
+        let mut calls = 0;
+        let placement = place_when_ready(mapped, |_| {
+            calls += 1;
+            std::future::ready(Ok(1))
+        });
+        let frame = async {
+            tokio::task::yield_now().await;
+            ready.send(()).unwrap();
+        };
+        let (result, ()) = tokio::join!(placement, frame);
+        result.unwrap();
+        assert_eq!(calls, 1);
+    }
+
+    #[tokio::test]
+    async fn closed_before_map_skips_placement() {
+        let (ready, mapped) = tokio::sync::oneshot::channel();
+        drop(ready);
+        assert!(
+            place_when_ready(mapped, |_| async { panic!("ventana cerrada") })
+                .await
+                .is_err()
+        );
+    }
+
     fn icons() -> Icons {
         Icons {
             dictation: "/i/dictation.svg".into(),
