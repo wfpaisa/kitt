@@ -490,14 +490,6 @@ fn dictation_panel(root: Div, settings: &Settings, cx: &Context<Card>) -> Div {
             settings.dictation_clean,
             |s| s.dictation_clean = !s.dictation_clean,
             cx,
-        ))
-        .child(option_row(
-            "popup-word-times",
-            "app.wordTimes",
-            "app.wordTimesDetail",
-            settings.dictation_timestamps,
-            |s| s.dictation_timestamps = !s.dictation_timestamps,
-            cx,
         ));
     // Copia el último dictado como texto o, si tiene tiempos, como subtítulos.
     let copies = [false, true]
@@ -525,11 +517,7 @@ fn dictation_panel(root: Div, settings: &Settings, cx: &Context<Card>) -> Div {
                 .h(scaled(36.))
                 .text_size(scaled(13.))
                 .child(icon(Icon::Copy, 16., rgba(WHITE)).size(scaled(16.)))
-                .child(t(if srt {
-                    "app.subtitles"
-                } else {
-                    "app.plainText"
-                }))
+                .child(t(if srt { "app.srt" } else { "app.plainText" }))
                 .tooltip(|_, cx| cx.new(|_| Tooltip("app.copy")).into())
                 .on_click(move |_, w, cx| {
                     let popup = cx.global::<Popup>();

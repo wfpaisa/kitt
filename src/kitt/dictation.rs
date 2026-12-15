@@ -218,7 +218,8 @@ impl Session {
             },
         );
         for (name, enabled) in [
-            ("KITT_WORD_TIMESTAMPS", settings.dictation_timestamps),
+            // Los tiempos por palabra se calculan siempre al cerrar cada tramo para ofrecer SRT.
+            ("KITT_WORD_TIMESTAMPS", true),
             ("KITT_DICTATION_TOP", settings.dictation_top),
             ("KITT_DICTATION_WAVE", settings.dictation_wave),
             ("KITT_DICTATION_TIMER", settings.dictation_timer),

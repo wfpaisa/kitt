@@ -17,7 +17,6 @@ destinations! {
     }
     "app.transcript" => {
         Fillers => ("app.removeFillers", Some("app.removeFillersDetail"), "app.fillerKeywords"),
-        Timestamps => ("app.wordTimes", Some("app.wordTimesDetail"), "app.subtitleKeywords"),
     }
     "app.nav.indicator" => {
         Monitor => ("app.monitor", None, "app.activeMonitor"),
@@ -279,23 +278,9 @@ impl Controls {
             }),
             cx,
         );
-        let timestamps = switch(
-            "dictation-timestamps",
-            "",
-            s.dictation_timestamps,
-            true,
-            cx.listener(|_, _, _, cx| {
-                app::save(cx, |s| s.dictation_timestamps = !s.dictation_timestamps);
-                cx.notify();
-            }),
-            cx,
-        );
         let transcript = form.section(
             "app.transcript",
-            vec![
-                row(&ITEMS[Fillers as usize], fillers, cx),
-                row(&ITEMS[Timestamps as usize], timestamps, cx),
-            ],
+            vec![row(&ITEMS[Fillers as usize], fillers, cx)],
             cx,
         );
         let mut monitors = vec![t("app.activeMonitor").into()];

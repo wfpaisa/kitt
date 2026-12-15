@@ -21,9 +21,9 @@ const TOP: f32 = 40.;
 const PROGRESS: f32 = 66.;
 const FOOTER: f32 = 52.;
 const HEIGHT: f32 = 2. * (PADDING + BORDER) + TOP + PROGRESS + FOOTER + 2. * GAP;
-// Bloque de opciones del widget de dictado: tres filas con su margen vertical.
+// Bloque de opciones del widget de dictado: dos filas con su margen vertical.
 const OPTION: f32 = 46.;
-const OPTIONS: f32 = 3. * OPTION + 8.;
+const OPTIONS: f32 = 2. * OPTION + 8.;
 
 #[derive(Default)]
 struct Visibility {

@@ -169,8 +169,6 @@ pub struct Settings {
     pub dictation_processor: String,
     #[serde(default)]
     pub dictation_clean: bool,
-    #[serde(default = "enabled")]
-    pub dictation_timestamps: bool,
     #[serde(default)]
     pub launch_at_login: bool,
     #[serde(default = "enabled")]
@@ -302,7 +300,6 @@ impl Default for Settings {
             dictation_monitor: String::new(),
             dictation_processor: String::new(),
             dictation_clean: false,
-            dictation_timestamps: true,
             launch_at_login: false,
             pause_media: true,
             blur: false,
