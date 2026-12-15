@@ -327,9 +327,8 @@ impl Bridge {
                             };
                             let _=tx.try_send(action);
                         }
-                        if let Ok(args) = signal.args() && args.id == "kitt" {
-                            if let Some(action) = indicator_click(args.button) { let _ = tx.try_send(action); }
-                        }
+                        if let Ok(args) = signal.args() && args.id == "kitt"
+                            && let Some(action) = indicator_click(args.button) { let _ = tx.try_send(action); }
                     }
                     owner = owners.next() => {
                         let Some(owner) = owner else { break };
