@@ -62,7 +62,7 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Etapa 5. Generar AppImage x86_64 con Nano, libtorch CPU, auxiliares, Phonon y voces. Verificar los ocho archivos de Nano con SHA-256. Extraer la imagen, ejecutar AppRun --help y transcribir la muestra española con el motor y los pesos extraídos en un entorno de variables vacío.
 - [ ] Validar el montaje FUSE y el escritorio completo en otro equipo sin cachés. Revisar avisos de redistribución antes de publicar.
 - [x] Voz a texto → Dictado. Cambiar el atajo, detectar conflictos con lectura y voz favorita, copiar la orden y activar la inserción automática. Traducir estos controles a los cinco idiomas de Kitt.
-- [x] Etapa 4. Comparar dos hipótesis y entregar las palabras estables sin reservar las dos últimas. Ante una discrepancia final, detener la entrega y presentar la frase corregida para revisión. Una reproducción de es_419-1664 a velocidad real produjo 13 fragmentos cuya concatenación coincidió con el texto de referencia.
+- [x] Etapa 4. Comparar dos hipótesis y entregar las palabras estables sin reservar las dos últimas. Ante una corrección tardía, alinear el prefijo entregado y continuar con las palabras nuevas. Una reproducción de es_419-1664 a velocidad real produjo 13 fragmentos cuya concatenación coincidió con el texto de referencia.
 - [x] Prueba integral con los auxiliares extraídos de la imagen final en Xvfb. Sustituir únicamente la fuente del micrófono por el WAV de es_419-1664 a velocidad real. GtkEntry recibió 15 inserciones incrementales. Cada valor conservó el anterior y el resultado coincidió con la referencia del modelo.
 - [ ] Completar la revisión expandida de textos largos y el atajo de cancelación. La versión inicial permite revisar al pasar el puntero por el texto y cancelar con ×.
 - [x] Unificar la barra de dictado con el widget de lectura. Usar el acento y la fuente guardados en Kitt, incluir Inter en el AppImage y mostrar tiempo, modo y onda de audio. Verificar en Xvfb la nueva posición del botón y los modos manual y automático.
@@ -105,3 +105,10 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Conectar el clic derecho de Shell Bridge al widget y ofrecer la opción en el menú de bandeja estándar.
 - [x] Resaltar en rojo la última palabra provisional y animar el desplazamiento con margen derecho.
 - [ ] Comprobar en la instalación de desarrollo el selector, la captura con cada dispositivo, el clic derecho y el desplazamiento del texto.
+
+### Continuidad durante la carga y el dictado oculto
+
+- [x] Empezar a capturar antes de cargar el modelo y conservar hasta 120 segundos de audio en memoria. Procesar la cola al detener, incluso antes de recibir la señal de disponibilidad.
+- [x] Mostrar una animación de carga en la barra visible y mantener el aviso amarillo de bandeja hasta recibir audio y completar la carga.
+- [x] Evitar que una revisión de palabras detenga la captura o abra la barra oculta. Mantener la comprobación del campo y recuperar el dictado desde el widget si se pierde el destino.
+- [ ] Probar con CPU y CUDA al hablar desde el comienzo, al detener durante la carga y al dictar más de 40 segundos seguidos. Verificar los límites de bloque y el cambio de foco en el editor.
