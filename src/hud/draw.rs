@@ -256,7 +256,8 @@ pub fn close_center(style: Style) -> XY {
     if style == Style::Ring {
         (42.4, -42.4)
     } else {
-        (113., -17.)
+        // Fuera de la esquina de la píldora, como en la barra de dictado.
+        (126., -30.)
     }
 }
 fn controls(d: &mut Drawing, style: Style, f: &Frame) {
@@ -300,14 +301,15 @@ fn controls(d: &mut Drawing, style: Style, f: &Frame) {
     );
     let (x, y) = close_center(style);
     let r = 8. * (0.6 + 0.4 * s);
+    // Misma apariencia que la X de la barra de dictado.
     d.circle(
         (x, y),
         r,
-        alpha(mix(rgb(0x0a0a0f), rgb(0xe0292e), i.close_amount), phase),
+        alpha(mix(rgb(0x35383f), rgb(0x50545e), i.close_amount), phase),
         0.,
     );
-    d.circle((x, y), r, white(0.3), 0.8);
-    let a = r * 0.32;
+    d.circle((x, y), r, white(0.18), 1.);
+    let a = r * 0.375;
     for b in [-a, a] {
         d.path(vec![(x - a, y - b), (x + a, y + b)], 1.5, white(1.))
     }

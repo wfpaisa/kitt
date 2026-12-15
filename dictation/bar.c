@@ -238,10 +238,11 @@ static gboolean draw_icon(GtkWidget *widget, cairo_t *cr, gpointer data) {
     cairo_line_to(cr, 0, 7);
     break;
   case CLOSE:
-    cairo_move_to(cr, -4, -4);
-    cairo_line_to(cr, 4, 4);
-    cairo_move_to(cr, -4, 4);
-    cairo_line_to(cr, 4, -4);
+    cairo_set_line_width(cr, 1.5);
+    cairo_move_to(cr, -3, -3);
+    cairo_line_to(cr, 3, 3);
+    cairo_move_to(cr, -3, 3);
+    cairo_line_to(cr, 3, -3);
     break;
   }
   cairo_stroke(cr);
@@ -745,8 +746,8 @@ static GtkWidget *button(Glyph glyph, const char *tip, GCallback callback) {
   GtkWidget *b = gtk_button_new();
   gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
   GtkWidget *icon = gtk_drawing_area_new();
-  gtk_widget_set_size_request(icon, glyph == CLOSE ? 18 : 22,
-                              glyph == CLOSE ? 18 : 22);
+  gtk_widget_set_size_request(icon, glyph == CLOSE ? 14 : 22,
+                              glyph == CLOSE ? 14 : 22);
   gtk_container_add(GTK_CONTAINER(b), icon);
   g_signal_connect(icon, "draw", G_CALLBACK(draw_icon), GINT_TO_POINTER(glyph));
   atk_object_set_name(gtk_widget_get_accessible(b), tip);
@@ -917,7 +918,7 @@ int main(int argc, char **argv) {
       "label#detail "
       "{font-size:13px;color:#c3c7cf;font-feature-settings:'tnum';}"
       "button#close {background:#35383f;color:white;border:1px solid "
-      "rgba(255,255,255,.18);}"
+      "rgba(255,255,255,.18);min-width:16px;min-height:16px;}"
       "button#close:hover {background:#50545e;}"
       "button "
       "{background:transparent;border:0;box-shadow:none;padding:0;min-width:"
@@ -945,8 +946,9 @@ int main(int argc, char **argv) {
   content = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
   gtk_container_add(GTK_CONTAINER(box), content);
   gtk_widget_set_name(box, "bar");
-  gtk_widget_set_margin_top(box, 9);
-  gtk_widget_set_margin_end(box, 9);
+  // La X queda fuera de la esquina de la barra, arriba a la derecha.
+  gtk_widget_set_margin_top(box, 14);
+  gtk_widget_set_margin_end(box, 14);
   gtk_container_add(GTK_CONTAINER(overlay), box);
   wave = gtk_drawing_area_new();
   gtk_widget_set_size_request(wave, 26, 32);
@@ -1012,8 +1014,8 @@ int main(int argc, char **argv) {
   // Espacio para los botones: Copiar e Insertar, más SRT si está activo.
   int actions_width = with_srt ? 112 : 77;
   max_width = MIN(480, area.width - 24 - actions_width);
-  int host_width = max_width + actions_width;
-  gtk_widget_set_size_request(host, host_width, 57);
+  int host_width = max_width + actions_width + 5;
+  gtk_widget_set_size_request(host, host_width, 62);
   bar_x = area.x + (area.width - host_width) / 2;
   bar_y =
       area.y +
