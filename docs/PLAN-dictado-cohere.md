@@ -47,3 +47,9 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - En ambos modos, probar «sí, sí», números, tildes, frases entre ventanas de audio y parada a mitad de frase. Ningún fragmento se entrega dos veces ni se pierde el último por detener sin pausa.
 - Al cambiar de destino, denegar permisos o cerrar el auxiliar, no se escribe en otro campo ni queda el micrófono abierto tras cancelar. Verificar que el portapapeles del usuario se conserva.
 - Publicar una matriz por aplicación con inserción manual, automática y copia de respaldo. Aprobar el modo automático únicamente donde se haya verificado el destino y la entrega.
+
+## Registro de implementación
+
+- [x] Etapa 1. Compilar cohere-transcribe-rs 2.0.1 y libtorch CPU 2.7.0 en x86_64. Cargar el snapshot local bb5db01 de Nano y reconocer sample2.wav en inglés.
+- [x] Etapa 2. Auxiliar Rust con entrada PCM, nivel, detección por energía, parciales, finales y cola acotada. Pruebas de silencio y pausa.
+- [ ] Comparar con Python en español y medir latencia p95. Validar cortes largos. Un ensayo con corte a 6 s introdujo un «We» adicional en sample1. Se mantiene el límite previsto de 20 s.

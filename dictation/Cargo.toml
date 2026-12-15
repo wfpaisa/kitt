@@ -1,0 +1,10 @@
+[package]
+name = "kitt-cohere"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+cohere-transcribe-rs = "=2.0.1"
