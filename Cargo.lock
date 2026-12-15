@@ -3261,6 +3261,7 @@ dependencies = [
  "ptts",
  "raw-window-handle",
  "regex",
+ "resvg",
  "serde",
  "serde_json",
  "signal-hook",

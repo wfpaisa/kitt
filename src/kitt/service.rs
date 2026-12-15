@@ -436,6 +436,7 @@ pub async fn app(
                             }
                             continue;
                         }
+                        tray::Action::Dictate => Command::Dictar,
                         tray::Action::Ultima => Command::Ultima,
                         tray::Action::SiguienteVoz => Command::SiguienteVoz,
                         tray::Action::Pausa => Command::Pausa,
@@ -549,6 +550,7 @@ pub async fn app(
             media_active = settings.pause_media && (player.sounding() || (media_active && engine.busy()));
             media.set(media_active);
             let mut view = View::new(&engine.status(), engine.busy(), has_last).language(settings.language).voice(&settings.voice_name);
+            view.dictating=engine.dictating();
             if let Some(indicator) = indicator.as_mut() { indicator.update(view.clone()); }
             if popup_progress_at.elapsed() >= Duration::from_millis(100) || popup_view.as_ref().is_none_or(|old| old.busy != view.busy || old.paused != view.paused) {
                 view.reading = engine.reading();

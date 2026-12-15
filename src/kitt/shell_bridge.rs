@@ -120,6 +120,7 @@ pub enum AnimationKind {
 /// GNOME Shell no los recoloree: al recolorear el trazo salía borroso y raro.
 #[derive(Debug, Clone)]
 pub struct Icons {
+    pub dictation: String,
     pub light: String,
     pub dark: String,
 }
@@ -157,7 +158,16 @@ impl Icons {
         }
         let dark = paths.pop().unwrap_or_default();
         let light = paths.pop().unwrap_or_default();
-        Ok(Self { light, dark })
+        let path = dir.join("kitt-dictation.svg");
+        std::fs::write(
+            &path,
+            crate::kitt::tray::DICTATION_SVG.replace("currentColor", "#ffffff"),
+        )?;
+        Ok(Self {
+            light,
+            dark,
+            dictation: path.to_string_lossy().into_owned(),
+        })
     }
 }
 
@@ -214,6 +224,25 @@ pub fn look(state: &str, icons: &Icons) -> IndicatorOptions {
         }),
         ..Default::default()
     }
+}
+fn dictation_options(active: bool, icons: &Icons) -> String {
+    let mut options = look(if active { "hablando" } else { "listo" }, icons);
+    options.icon = Some(icons.dictation.clone());
+    options.content = Some(vec![Part::Icon {
+        icon: options.icon.clone(),
+        style: None,
+        animation: None,
+    }]);
+    options.tooltip = Some(
+        if active {
+            "Detener dictado"
+        } else {
+            "Iniciar dictado"
+        }
+        .into(),
+    );
+    options.animation = None;
+    serde_json::to_string(&options).expect("opciones válidas")
 }
 fn registration(view: &View, icons: &Icons) -> IndicatorOptions {
     IndicatorOptions {
@@ -278,6 +307,13 @@ impl Bridge {
                 &serde_json::to_string(&registration(&view, &icons))?,
             )
             .await?;
+        let mut active = view.dictating;
+        if let Err(error) = proxy
+            .register_indicator("kitt-dictation", &dictation_options(active, &icons))
+            .await
+        {
+            tracing::warn!(%error,"Sin indicador de dictado");
+        }
         let (updates, mut rx) = watch::channel(view);
         let updater = proxy.clone();
         let worker = tokio::spawn(async move {
@@ -286,6 +322,7 @@ impl Bridge {
                 tokio::select! {
                     signal = clicks.next() => {
                         let Some(signal) = signal else { break };
+                        if let Ok(args)=signal.args() && args.id=="kitt-dictation" && args.button==1 {let _=tx.try_send(Action::Dictate);}
                         if let Ok(args) = signal.args() && args.id == "kitt" {
                             if let Some(action) = indicator_click(args.button) { let _ = tx.try_send(action); }
                         }
@@ -295,6 +332,7 @@ impl Bridge {
                         if owner.args().is_ok_and(|args| args.new_owner().is_some()) {
                             let view = rx.borrow().clone();
                             let options = serde_json::to_string(&registration(&view, &icons)).expect("opciones válidas");
+                            let _=updater.register_indicator("kitt-dictation",&dictation_options(view.dictating,&icons)).await;
                             match updater.register_indicator("kitt", &options).await {
                                 Ok(()) => tracing::info!("Shell Bridge se reinició; el icono se registró de nuevo"),
                                 Err(error) => tracing::warn!(%error, "No se pudo registrar de nuevo el icono"),
@@ -304,6 +342,7 @@ impl Bridge {
                     changed = rx.changed() => {
                         if changed.is_err() { break; }
                         let view = rx.borrow_and_update().clone();
+                        if active!=view.dictating && updater.update_indicator("kitt-dictation",&dictation_options(view.dictating,&icons)).await.is_ok(){active=view.dictating;}
                         let options = IndicatorOptions { tooltip: Some(view.tooltip()), ..look(view.state, &icons) };
                         if let Err(error) = updater.update_indicator("kitt", &serde_json::to_string(&options).expect("opciones válidas")).await && !warned {
                             warned = true;
@@ -323,10 +362,12 @@ impl Bridge {
         self.updates.send_replace(view);
     }
     pub async fn shutdown(&self) {
-        let _ = tokio::time::timeout(
-            std::time::Duration::from_secs(1),
-            self.proxy.remove_indicator("kitt"),
-        )
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+            tokio::join!(
+                self.proxy.remove_indicator("kitt"),
+                self.proxy.remove_indicator("kitt-dictation")
+            )
+        })
         .await;
         self.worker.abort();
     }
@@ -433,6 +474,7 @@ mod tests {
     use serde_json::json;
     fn icons() -> Icons {
         Icons {
+            dictation: "/i/dictation.svg".into(),
             light: "/i/light.svg".into(),
             dark: "/i/dark.svg".into(),
         }

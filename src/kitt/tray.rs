@@ -11,6 +11,7 @@ use tokio::sync::mpsc::Sender;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
+    Dictate,
     PrimaryClick,
     Leer,
     LeerPrimaria,
@@ -104,6 +105,57 @@ impl TrayItem {
             id,
             label: label.into(),
         }
+    }
+}
+
+pub const DICTATION_SVG: &str = include_str!("../../assets/icons/speach-to-text.svg");
+struct DictationTray {
+    tx: Sender<Action>,
+    active: bool,
+}
+impl ksni::Tray for DictationTray {
+    fn id(&self) -> String {
+        format!("{}.Dictation", crate::identity::APP_ID)
+    }
+    fn title(&self) -> String {
+        if self.active {
+            "Detener dictado"
+        } else {
+            "Iniciar dictado"
+        }
+        .into()
+    }
+    fn tool_tip(&self) -> ksni::ToolTip {
+        ksni::ToolTip {
+            title: self.title(),
+            ..Default::default()
+        }
+    }
+    fn activate(&mut self, _: i32, _: i32) {
+        let _ = self.tx.try_send(Action::Dictate);
+    }
+    fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+        use resvg::{tiny_skia, usvg};
+        let bg = if self.active { "#e01b24" } else { "none" };
+        let svg=DICTATION_SVG.replace("currentColor","#ffffff").replacen("<path",&format!(r#"<circle cx="12" cy="12" r="12" fill="{bg}"/><path transform="translate(3 3) scale(.75)""#),1);
+        let Ok(tree) = usvg::Tree::from_str(&svg, &usvg::Options::default()) else {
+            return vec![];
+        };
+        let mut pix = tiny_skia::Pixmap::new(32, 32).unwrap();
+        resvg::render(
+            &tree,
+            tiny_skia::Transform::from_scale(32. / 24., 32. / 24.),
+            &mut pix.as_mut(),
+        );
+        let mut data = pix.take();
+        for px in data.chunks_exact_mut(4) {
+            px.rotate_right(1);
+        }
+        vec![ksni::Icon {
+            width: 32,
+            height: 32,
+            data,
+        }]
     }
 }
 
@@ -241,18 +293,31 @@ impl Indicator {
             upgrade = Some(await_bridge(tx.clone(), view.clone(), icons));
         }
         let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let dictation = DictationTray {
+            tx: tx.clone(),
+            active: false,
+        };
         let tray = Tray {
             tx,
             view: view.clone(),
             icon: tray_icon_name(&desktop, installed),
         };
         // ksni usa su propio runtime. No ejecutar sus llamadas bloqueantes dentro de Tokio.
-        let (updates, rx) = std::sync::mpsc::channel();
+        let (updates, rx) = std::sync::mpsc::channel::<View>();
         std::thread::Builder::new()
             .name("bandeja-kitt".into())
             .spawn(move || match tray.assume_sni_available(true).spawn() {
                 Ok(handle) => {
+                    let second = dictation
+                        .disable_dbus_name(true)
+                        .assume_sni_available(true)
+                        .spawn()
+                        .inspect_err(|error| tracing::warn!(%error,"Sin icono de dictado"))
+                        .ok();
                     while let Ok(view) = rx.recv() {
+                        if let Some(second) = &second {
+                            second.update(|d| d.active = view.dictating);
+                        }
                         handle.update(|tray| tray.view = view);
                     }
                 }
@@ -292,7 +357,8 @@ impl Indicator {
     }
     pub fn update(&mut self, view: View) {
         self.try_upgrade();
-        if self.view.state != view.state
+        if self.view.dictating != view.dictating
+            || self.view.state != view.state
             || self.view.language != view.language
             || self.view.voice != view.voice
         {

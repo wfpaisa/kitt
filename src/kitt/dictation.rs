@@ -79,8 +79,14 @@ impl Drop for Port {
 }
 
 #[derive(Default)]
-pub struct Session(Option<Child>);
+pub struct Session(Option<Child>, Option<std::thread::JoinHandle<()>>);
 impl Session {
+    pub fn active(&mut self) -> bool {
+        self.0
+            .as_mut()
+            .is_some_and(|child| matches!(child.try_wait(), Ok(None)))
+            && self.1.as_ref().is_some_and(|task| !task.is_finished())
+    }
     pub fn toggle(&mut self, settings: &Settings) -> Result<&'static str> {
         if let Some(child) = &mut self.0
             && child.try_wait()?.is_none()
@@ -91,6 +97,9 @@ impl Session {
                 .context("Sin canal de dictado")?
                 .write_all(b"s")?;
             return Ok("deteniendo dictado");
+        }
+        if let Some(task) = self.1.take() {
+            let _ = task.join();
         }
         let path = helper()?;
         let mut command = Command::new(path);
@@ -129,24 +138,20 @@ impl Session {
             };
             command.env("PULSE_SOURCE", device);
         }
-        if port.is_some() {
-            command.env("KITT_PORT_SIGNAL", "1").stdout(Stdio::piped());
-        }
+        command.env("KITT_PORT_SIGNAL", "1").stdout(Stdio::piped());
         self.0 = Some(
             command
                 .stdin(Stdio::piped())
                 .spawn()
                 .context("No se pudo iniciar la barra de dictado")?,
         );
-        if let Some(port) = port
-            && let Some(mut pipe) = self.0.as_mut().and_then(|c| c.stdout.take())
-        {
+        if let Some(mut pipe) = self.0.as_mut().and_then(|c| c.stdout.take()) {
             // El auxiliar avisa al soltar el micrófono. EOF también restaura tras un fallo.
-            std::thread::spawn(move || {
+            self.1 = Some(std::thread::spawn(move || {
                 use std::io::Read;
                 let _ = pipe.read(&mut [0u8; 1]);
                 drop(port);
-            });
+            }));
         }
         Ok("dictando")
     }
@@ -156,6 +161,9 @@ impl Drop for Session {
         if let Some(child) = &mut self.0 {
             drop(child.stdin.take());
             let _ = child.wait();
+        }
+        if let Some(task) = self.1.take() {
+            let _ = task.join();
         }
     }
 }
