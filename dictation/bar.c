@@ -209,7 +209,54 @@ static gboolean tick(gpointer unused) {
   gtk_label_set_text(GTK_LABEL(timer), text);
   return G_SOURCE_CONTINUE;
 }
+// El texto completo permanece en GtkLabel para accesibilidad. Dibujar la línea
+// sin elipsis permite desplazarla por píxeles en vez de saltar entre palabras.
+static double scroll_x, scroll_from, scroll_to;
+static gint64 scroll_start;
+static guint scrolling;
+
+static gboolean scroll_step(GtkWidget *widget, GdkFrameClock *clock,
+                            gpointer unused) {
+  double t = CLAMP(
+      (gdk_frame_clock_get_frame_time(clock) - scroll_start) / 185000., 0., 1.);
+  scroll_x = scroll_from + (scroll_to - scroll_from) * t * t * (3. - 2. * t);
+  gtk_widget_queue_draw(widget);
+  if (t < 1.)
+    return G_SOURCE_CONTINUE;
+  scrolling = 0;
+  return G_SOURCE_REMOVE;
+}
+static gboolean draw_text(GtkWidget *widget, cairo_t *cr, gpointer unused) {
+  g_autoptr(PangoLayout) line =
+      pango_layout_copy(gtk_label_get_layout(GTK_LABEL(widget)));
+  pango_layout_set_ellipsize(line, PANGO_ELLIPSIZE_NONE);
+  pango_layout_set_width(line, -1);
+  int pixels, height;
+  pango_layout_get_pixel_size(line, &pixels, &height);
+  int width = gtk_widget_get_allocated_width(widget);
+  int available = width + MAX(0, text_width - current_width);
+  double target = MAX(0, pixels - available);
+  if (target != scroll_to) {
+    scroll_from = scroll_x;
+    scroll_to = target;
+    scroll_start = g_get_monotonic_time();
+    if (!scrolling)
+      scrolling = gtk_widget_add_tick_callback(widget, scroll_step, NULL, NULL);
+  }
+  cairo_save(cr);
+  cairo_rectangle(cr, 0, 0, width, gtk_widget_get_allocated_height(widget));
+  cairo_clip(cr);
+  // Las correcciones pueden acortar una frase de golpe.
+  double offset = MIN(scroll_x, MAX(0, pixels - width));
+  cairo_move_to(cr, -offset,
+                (gtk_widget_get_allocated_height(widget) - height) / 2);
+  cairo_set_source_rgb(cr, .97, .97, .98);
+  pango_cairo_show_layout(cr, line);
+  cairo_restore(cr);
+  return TRUE;
+}
 static void preview(const char *partial) {
+  gboolean provisional = *partial != '\0';
   const char *history = review ? "" : written->str;
   g_autofree char *confirmed = g_strconcat(
       history, *history && pending->len ? " " : "", pending->str, NULL);
@@ -222,12 +269,23 @@ static void preview(const char *partial) {
     g_autoptr(PangoLayout) layout = gtk_widget_create_pango_layout(label, line);
     int pixels = 0;
     pango_layout_get_pixel_size(layout, &pixels, NULL);
-    text_width = MAX(text_width, MIN(max_width, pixels + 136));
+    text_width = MAX(text_width, MIN(max_width, pixels + 148));
   }
   fit_bar();
+  const char *last = partial + strlen(partial);
+  if (provisional) {
+    while (last > partial) {
+      const char *prev = g_utf8_find_prev_char(partial, last);
+      if (g_unichar_isspace(g_utf8_get_char(prev)))
+        break;
+      last = prev;
+    }
+  }
+  g_autofree char *prefix = g_strndup(partial, last - partial);
   g_autofree char *markup = g_markup_printf_escaped(
-      "%s%s<span foreground='#c3c7cf'>%s</span>", confirmed,
-      *confirmed && *partial ? " " : "", partial);
+      "%s%s<span foreground='#c3c7cf'>%s</span><span "
+      "foreground='#ff525e'>%s</span>",
+      confirmed, *confirmed && *partial ? " " : "", prefix, last);
   gtk_label_set_markup(GTK_LABEL(label), markup);
   gtk_widget_set_tooltip_text(label, *confirmed ? confirmed : NULL);
 }
@@ -647,6 +705,8 @@ int main(int argc, char **argv) {
   gtk_container_add(GTK_CONTAINER(content), timer);
   label = gtk_label_new("");
   gtk_label_set_xalign(GTK_LABEL(label), 0);
+  gtk_widget_set_margin_end(label, 12);
+  g_signal_connect(label, "draw", G_CALLBACK(draw_text), NULL);
   gtk_label_set_single_line_mode(GTK_LABEL(label), TRUE);
   // El ancho lo decide la barra. El texto largo se recorta por el inicio.
   gtk_label_set_max_width_chars(GTK_LABEL(label), 1);
