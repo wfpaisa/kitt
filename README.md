@@ -2,6 +2,29 @@
 
 Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPUI sobre `plane-rust-base`. Kitt funciona en segundo plano, con síntesis local mediante Phonon, atajos globales, bandeja, indicador flotante e historial de lecturas.
 
+## Dictado local en el AppImage
+
+Con el AppImage de dictado abierto, coloca el cursor en un campo de texto y pulsa **Super + Alt + D** o ejecuta `kitt dictar` desde un atajo del escritorio. Espera a que la barra indique «Escuchando». La onda responde al volumen del micrófono. El texto gris puede cambiar.
+
+- **Manual**. Pulsa ↓ para detener e insertar. Para revisar antes de insertar, repite el atajo y pasa el puntero por el texto para ver la frase completa.
+- **Automático**. Activa **Ajustes → General → Insertar al dictar** antes de iniciar la sesión. Las palabras que se mantienen en dos transcripciones sucesivas se insertan con un margen de dos palabras. Pulsa ■ para terminar. Si hay una corrección tardía, revisa la frase antes de copiarla.
+- **Cancelar**. Pulsa ×. Lo ya escrito se conserva.
+- **Solo copiar**. Si AT-SPI no puede verificar el campo o cambian el foco, la selección o la posición del cursor, usa el botón de copia y pega antes de cerrar. La copia explícita sustituye el portapapeles.
+
+El atajo se cambia en **Ajustes → General**. El idioma inicial es español. En `settings.json`, `dictation_language` acepta códigos como `es`, `en` o `auto`. Con `dictation_device` vacío se usa la entrada predeterminada de PulseAudio o PipeWire Pulse. El dictado no añade grabaciones al historial de lectura.
+
+### Construir el AppImage de dictado
+
+Esta variante x86_64 incluye Phonon, voces, Cohere Nano, libtorch CPU y parec. Requiere XWayland, GTK 3, AT-SPI, las bibliotecas de PulseAudio y el servidor de audio del escritorio. La construcción usa el entorno de Arch Linux, con compilador C/C++, pkg-config, curl, unzip, squashfs-tools y licencias SPDX. La primera compilación descarga dependencias del auxiliar. El paquete resultante usa el modelo local sin servidor web.
+
+```sh
+export COHERE_MODEL=/home/projects/cohere/ui/.cache/huggingface/hub/models--CohereLabs--cohere-transcribe-2.0-nano/snapshots/bb5db01cc62986c11ea68c7e141ca95a262cc35b
+just appimage
+./target/Kitt-dictado-x86_64.AppImage
+```
+
+Se pueden indicar los snapshots de lectura con `PHONON_MODEL` y `PHONON_VOICES`. La receta valida los archivos de Nano con `dictation/nano.sha256`. Para desarrollo, `scripts/build-dictation.sh` prepara los auxiliares junto a `target/release/kitt`. El instalador tradicional instala solo el ejecutable principal. Las pruebas de campo de texto se ejecutan con `scripts/test-dictation.sh` y requieren Xvfb, xdotool y PyGObject. Consulta el [registro de pruebas y pendientes](docs/PLAN-dictado-cohere.md).
+
 ## Requisitos
 
 - Linux con GNOME Wayland y el portal de atajos globales de GNOME.

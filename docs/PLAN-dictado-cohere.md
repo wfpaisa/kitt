@@ -12,12 +12,12 @@ Propuesta para GNOME Wayland en Linux x86_64. El AppImage debe poder dictar desd
 
 ## Implementación por entregas
 
-### [ ] 1. Probar los dos riesgos antes de integrar la interfaz
+### 1. (Validación parcial) Probar los dos riesgos antes de integrar la interfaz
 
 - **Motor.** Usar /home/projects/cohere/iniciar-cpu.sh y ui/server.py como referencia de calidad con Nano 450M en español. Fijar una revisión de [cohere_transcribe_rs](https://github.com/second-state/cohere_transcribe_rs) y probar su backend Linux CPU con libtorch en el equipo objetivo. Verificar formato de pesos, tokenizador, marcas de palabra y entrada PCM. Comparar las mismas grabaciones cortas y largas con el servidor local. Medir carga fría, RAM, tiempo por ventana y retraso bajo dictado continuo. Si Rust falla, evaluar un proceso Python CPU autocontenido y medir su tamaño antes de elegirlo.
 - **Destino.** Probar en una aplicación GTK, navegador y editor Electron que mostrar la barra y pulsar ↓ preserven el foco. Evaluar AT-SPI para identificar campo, posición y protección de contraseña, y Shell Bridge para detectar cambio de ventana. Comprobar qué señales expone cada aplicación. Si no se puede validar el destino, desactivar la escritura automática y ofrecer copia manual. Bloquear la inserción en campos protegidos.
 
-### [ ] 2. Crear una sesión de dictado aislada
+### 2. (Implementada) Crear una sesión de dictado aislada
 
 - Añadir src/kitt/dictation/ y conectar service.rs, shortcuts.rs y settings.rs. Configurar atajo, modo, idioma y micrófono. Mantener intactos los ajustes existentes. Impedir sesiones simultáneas.
 - Lanzar un proceso auxiliar Rust con el modelo cargado una vez por sesión y comunicación por tuberías privadas. Separar captura, inferencia e interfaz. Cerrar el micrófono al detener, cancelar o perder el proceso. Descartar eventos de sesiones anteriores.
@@ -25,16 +25,16 @@ Propuesta para GNOME Wayland en Linux x86_64. El AppImage debe poder dictar desd
 - Partir del algoritmo de [cohere-transcribe-ui](https://github.com/simonw/cohere-transcribe-ui) observado en la copia local. Conservar 500 ms previos al habla, probar parciales cada 300 ms y cerrar tras 1 s de silencio. Para habla continua, probar confirmación anticipada del prefijo coincidente entre hipótesis sucesivas con margen de dos palabras. A los 20 s cortar en límite de palabra conservando 2 s de contexto. Ajustar con mediciones. Si las hipótesis divergen, esperar al cierre de frase.
 - Registrar por sesión el intervalo de audio confirmado y el último fragmento entregado. Reconciliar solapamientos por marcas temporales, respetando repeticiones reales, espacios, tildes y puntuación. Al detener, vaciar el audio restante incluso sin silencio final.
 
-### [ ] 3. Entregar primero el modo manual
+### 3. (Probado en GTK) Entregar primero el modo manual
 
 - Reutilizar src/hud/{model,draw,waves,interaction,window}.rs y el posicionamiento de shell_bridge.rs. Separar la onda del micrófono de la salida de lectura. Probar escalado y varios monitores. Si el indicador no se puede mostrar, avisar sin iniciar una grabación invisible.
 - Ampliar clipboard.rs y keyboard.rs. Probar pegado mediante uinput tras soltar los modificadores y revalidar el destino. Restaurar el portapapeles solo tras la lectura y si Kitt aún conserva la propiedad. Si no se puede preservar el contenido, ofrecer copia explícita. Evitar doble envío ante clics repetidos o resultado incierto.
 
-### [ ] 4. Habilitar el modo automático por compatibilidad
+### 4. (Probado en GTK) Habilitar el modo automático por compatibilidad
 
 Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verificar el avance del cursor. Si cambia el campo, la selección o la posición esperada, suspender la entrega y conservar el resto para revisión. No redirigir el dictado a otra ventana. Si solo se dispone de pegado sin confirmación fiable, mantener el modo manual. Probar cancelación durante inferencia, edición simultánea y cambios de foco dentro de la misma ventana.
 
-### [ ] 5. Construir y comprobar el AppImage
+### 5. (Imagen generada y extraída) Construir y comprobar el AppImage
 
 - Añadir una receta en justfile y un script de empaquetado. Reutilizar la resolución de APPDIR de src/kitt/paths.rs. Incluir el auxiliar en usr/libexec/kitt/, sus bibliotecas CPU privadas y el modelo en usr/share/kitt/cohere/. Aislar las bibliotecas del auxiliar para evitar conflictos con GPUI y Phonon.
 - Fijar revisión y sumas de verificación. Materializar los enlaces del snapshot local y validar todos los archivos requeridos por el motor. No copiar la caché completa ni el entorno virtual de desarrollo. Incluir licencias y avisos del [modelo Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), motor y dependencias. Medir el incremento real de tamaño.
@@ -56,10 +56,12 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Etapa 2. Registrar dictar en el portal y dconf, añadir la orden kitt dictar y los ajustes de idioma, dispositivo, modo y atajo. Un solo proceso de barra por servicio.
 - [x] Reconocer la muestra es_419-1664 en español. El resultado final coincide con la referencia de Transformers incluida en tests/samples.json del modelo.
 - [x] Etapa 3. Barra GTK aislada, captura con parec, onda RMS, texto provisional y final, detención y copia explícita. Probada en Xvfb con audio español simulado. La ventana usa XWayland para pedir que no se active, sin modificar el HUD de lectura.
-- [x] Etapas 3 y 4. Insertar por AT-SPI con comprobación del campo y el cursor. En automático se entregan frases finales. Sin campo verificable, solo se ofrece copiar. Se conserva el portapapeles salvo petición explícita de copia.
+- [x] Etapas 3 y 4. Insertar por AT-SPI con comprobación del campo y el cursor. En automático se entregan prefijos estables y finales. Sin campo verificable, solo se ofrece copiar. Se conserva el portapapeles salvo petición explícita de copia.
 - [x] Xvfb y GtkEntry. Inserción manual, automática con dos frases y bloqueo al desplazar el cursor. Repetir con scripts/test-dictation.sh.
 - [ ] Verificar en GNOME Wayland con micrófono físico, navegador y Electron. La validación de compatibilidad sigue abierta.
 - [x] Etapa 5. Generar AppImage x86_64 con Nano, libtorch CPU, auxiliares, Phonon y voces. Verificar los ocho archivos de Nano con SHA-256. Extraer la imagen, ejecutar AppRun --help y transcribir la muestra española con el motor y los pesos extraídos en un entorno de variables vacío.
 - [ ] Validar el montaje FUSE y el escritorio completo en otro equipo sin cachés. Revisar avisos de redistribución antes de publicar.
 - [x] Ajustes → General. Cambiar el atajo, detectar conflictos con lectura y voz favorita, copiar la orden y activar la inserción automática. Traducir estos controles a los cinco idiomas de Kitt.
 - [x] Etapa 4. Comparar dos hipótesis con reserva de dos palabras. Ante una discrepancia final, detener la entrega y presentar la frase corregida para revisión. Una reproducción de es_419-1664 a velocidad real produjo 13 fragmentos cuya concatenación coincidió con el texto de referencia.
+- [x] Prueba integral con los auxiliares extraídos de la imagen final en Xvfb. Sustituir únicamente la fuente del micrófono por el WAV de es_419-1664 a velocidad real. GtkEntry recibió 15 inserciones incrementales. Cada valor conservó el anterior y el resultado coincidió con la referencia del modelo.
+- [ ] Completar la revisión expandida de textos largos y el atajo de cancelación. La versión inicial permite revisar al pasar el puntero por el texto y cancelar con ×.
