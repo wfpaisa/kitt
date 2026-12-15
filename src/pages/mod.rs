@@ -16,6 +16,8 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
+    HowTts,
+    HowStt,
     Dictation,
     DictationHistory,
     Voices,
@@ -36,6 +38,7 @@ impl Page {
     }
     pub fn label_key(self) -> &'static str {
         match self {
+            Self::HowTts | Self::HowStt => "app.nav.howItWorks",
             Self::Dictation => "app.nav.dictation",
             Self::DictationHistory => "app.nav.history",
             Self::General => "app.nav.general",
@@ -50,6 +53,7 @@ impl Page {
     }
     pub fn icon(self) -> Icon {
         match self {
+            Self::HowTts | Self::HowStt => Icon::Info,
             Self::Dictation => Icon::Microphone,
             Self::DictationHistory => Icon::Reports,
             Self::General => Icon::Overview,
@@ -85,5 +89,7 @@ mod history;
 pub use history::HistoryPage;
 pub(crate) mod dictations;
 pub use dictations::DictationHistoryPage;
+mod guide;
+pub use guide::{stt::HowSttPage, tts::HowTtsPage};
 mod phonon;
 pub use phonon::PhononPage;

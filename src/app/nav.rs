@@ -28,6 +28,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         label: "app.nav.section",
         entries: &[
+            Entry::Page(Page::HowTts),
             Entry::Page(Page::General),
             Entry::Page(Page::Voices),
             Entry::Page(Page::Phonon),
@@ -39,6 +40,7 @@ pub const SECTIONS: &[Section] = &[
     Section {
         label: "app.stt",
         entries: &[
+            Entry::Page(Page::HowStt),
             Entry::Page(Page::Dictation),
             Entry::Page(Page::DictationHistory),
         ],

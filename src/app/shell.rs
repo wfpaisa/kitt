@@ -37,6 +37,8 @@ pub struct Shell {
     reading: Entity<pages::ReadingPage>,
     history: Entity<pages::HistoryPage>,
     dictation_history: Entity<pages::DictationHistoryPage>,
+    how_tts: Entity<pages::HowTtsPage>,
+    how_stt: Entity<pages::HowSttPage>,
     components: Entity<ComponentsPage>,
     settings: Entity<SettingsPage>,
     pub(super) prefs: Prefs,
@@ -184,6 +186,8 @@ impl Shell {
             reading: cx.new(pages::ReadingPage::new),
             history: cx.new(pages::HistoryPage::new),
             dictation_history: cx.new(pages::DictationHistoryPage::new),
+            how_tts: cx.new(pages::HowTtsPage::new),
+            how_stt: cx.new(pages::HowSttPage::new),
             components,
             prefs,
             drag: DragState::default(),
@@ -354,6 +358,12 @@ impl Shell {
                 pages::Anchor::DictationHistory(anchor) => self
                     .dictation_history
                     .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::HowTts(anchor) => self
+                    .how_tts
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                pages::Anchor::HowStt(anchor) => self
+                    .how_stt
+                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
                 pages::Anchor::Phonon(anchor) => self
                     .phonon
                     .update(cx, |page, cx| page.reveal(anchor, window, cx)),
@@ -424,6 +434,8 @@ impl Render for Shell {
                 Page::Reading => self.reading.clone().into_any_element(),
                 Page::History => self.history.clone().into_any_element(),
                 Page::DictationHistory => self.dictation_history.clone().into_any_element(),
+                Page::HowTts => self.how_tts.clone().into_any_element(),
+                Page::HowStt => self.how_stt.clone().into_any_element(),
                 Page::Indicator => self.indicator.clone().into_any_element(),
             });
         let root = window::frame(window, self.sidebar(cx), main, cx);

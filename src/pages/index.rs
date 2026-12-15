@@ -1,6 +1,7 @@
 //! Destinos de búsqueda y resaltado compartido por las páginas.
 use super::{
-    Page, components, dictations, general, history, indicator, phonon, reading, settings, voices,
+    Page, components, dictations, general, guide, history, indicator, phonon, reading, settings,
+    voices,
 };
 use crate::theme::ActiveTheme;
 use gpui::{prelude::*, *};
@@ -17,6 +18,8 @@ pub enum Anchor {
     Reading(reading::ReadingAnchor),
     History(history::HistoryAnchor),
     DictationHistory(dictations::DictationHistoryAnchor),
+    HowTts(guide::tts::HowTtsAnchor),
+    HowStt(guide::stt::HowSttAnchor),
     Phonon(phonon::PhononAnchor),
     Indicator(indicator::IndicatorAnchor),
     Settings(settings::SettingsAnchor),
@@ -42,6 +45,8 @@ pub fn items() -> impl Iterator<Item = &'static Item> {
         .chain(reading::ITEMS)
         .chain(history::ITEMS)
         .chain(dictations::ITEMS)
+        .chain(guide::tts::ITEMS)
+        .chain(guide::stt::ITEMS)
         .chain(phonon::ITEMS)
         .chain(settings::ITEMS)
         .chain(components::ITEMS.iter().filter(|_| cfg!(debug_assertions)))
@@ -54,6 +59,8 @@ macro_rules! destinations {
     (@key Reading, $key:literal) => {$key};
     (@key History, $key:literal) => {$key};
     (@key DictationHistory, $key:literal) => {$key};
+    (@key HowTts, $key:literal) => {$key};
+    (@key HowStt, $key:literal) => {$key};
     (@key Phonon, $key:literal) => {$key};
     (@key Dictation, $key:literal) => {$key};
     (@key General, $key:literal) => {$key};
