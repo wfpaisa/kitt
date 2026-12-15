@@ -1,3 +1,7 @@
 /target/
 /results/
 tareas/logs/
+
+# Configuración local de Codex
+.codex/
+.codex*.toml

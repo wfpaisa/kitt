@@ -1,0 +1,49 @@
+# Dictado local con Cohere en Kitt
+
+Propuesta para GNOME Wayland en Linux x86_64. El AppImage debe poder dictar desde el primer arranque sin red, Python instalado, servidor externo ni acceso a /home/projects/cohere.
+
+## Experiencia
+
+1. La persona coloca el cursor de escritura en un campo y pulsa un atajo global configurable. Probar Super+Alt+D si está libre. Guardar el destino antes de mostrar la barra. Pausar la lectura de Phonon para evitar que el micrófono la transcriba.
+2. Mostrar en el monitor activo una barra oscura, redondeada y sin foco. A la izquierda, un círculo con una onda calculada a partir del nivel real del micrófono. En el centro, la última línea del dictado, con la parte provisional en gris y la confirmada en blanco. A la derecha, un botón circular ↓ con etiqueta accesible «Insertar». Conservar el texto completo aunque la barra solo muestre el final.
+3. **Manual, por defecto.** El segundo atajo detiene la captura y deja el texto para revisar. Pulsar Insertar durante o después de grabar procesa el último audio, pega todo una sola vez y cierra. Permitir expandir para leer el texto completo.
+4. **Automático.** Mostrar cada hipótesis en la barra y enviar al cursor solo los fragmentos estables mientras se habla. Cambiar el botón a «Finalizar». Al finalizar, enviar únicamente lo pendiente. Cancelar descarta lo pendiente y respeta lo ya escrito. Nunca pulsar Enter.
+5. Ofrecer cancelar desde la barra y desde un atajo de sesión. Indicar preparación, escucha, silencio, procesamiento, destino perdido y error. Si falla la inserción, conservar el texto pendiente y ofrecer Copiar. No guardar audio ni dictado en el historial por defecto.
+
+## Implementación por entregas
+
+### [ ] 1. Probar los dos riesgos antes de integrar la interfaz
+
+- **Motor.** Usar /home/projects/cohere/iniciar-cpu.sh y ui/server.py como referencia de calidad con Nano 450M en español. Fijar una revisión de [cohere_transcribe_rs](https://github.com/second-state/cohere_transcribe_rs) y probar su backend Linux CPU con libtorch en el equipo objetivo. Verificar formato de pesos, tokenizador, marcas de palabra y entrada PCM. Comparar las mismas grabaciones cortas y largas con el servidor local. Medir carga fría, RAM, tiempo por ventana y retraso bajo dictado continuo. Si Rust falla, evaluar un proceso Python CPU autocontenido y medir su tamaño antes de elegirlo.
+- **Destino.** Probar en una aplicación GTK, navegador y editor Electron que mostrar la barra y pulsar ↓ preserven el foco. Evaluar AT-SPI para identificar campo, posición y protección de contraseña, y Shell Bridge para detectar cambio de ventana. Comprobar qué señales expone cada aplicación. Si no se puede validar el destino, desactivar la escritura automática y ofrecer copia manual. Bloquear la inserción en campos protegidos.
+
+### [ ] 2. Crear una sesión de dictado aislada
+
+- Añadir src/kitt/dictation/ y conectar service.rs, shortcuts.rs y settings.rs. Configurar atajo, modo, idioma y micrófono. Mantener intactos los ajustes existentes. Impedir sesiones simultáneas.
+- Lanzar un proceso auxiliar Rust con el modelo cargado una vez por sesión y comunicación por tuberías privadas. Separar captura, inferencia e interfaz. Cerrar el micrófono al detener, cancelar o perder el proceso. Descartar eventos de sesiones anteriores.
+- Capturar por PipeWire o PulseAudio y convertir a PCM mono de 16 kHz. Enviar nivel suavizado al indicador independientemente de la inferencia. Usar una cola acotada y sustituir parciales atrasados sin perder audio ni resultados finales.
+- Partir del algoritmo de [cohere-transcribe-ui](https://github.com/simonw/cohere-transcribe-ui) observado en la copia local. Conservar 500 ms previos al habla, probar parciales cada 300 ms y cerrar tras 1 s de silencio. Para habla continua, probar confirmación anticipada del prefijo coincidente entre hipótesis sucesivas con margen de dos palabras. A los 20 s cortar en límite de palabra conservando 2 s de contexto. Ajustar con mediciones. Si las hipótesis divergen, esperar al cierre de frase.
+- Registrar por sesión el intervalo de audio confirmado y el último fragmento entregado. Reconciliar solapamientos por marcas temporales, respetando repeticiones reales, espacios, tildes y puntuación. Al detener, vaciar el audio restante incluso sin silencio final.
+
+### [ ] 3. Entregar primero el modo manual
+
+- Reutilizar src/hud/{model,draw,waves,interaction,window}.rs y el posicionamiento de shell_bridge.rs. Separar la onda del micrófono de la salida de lectura. Probar escalado y varios monitores. Si el indicador no se puede mostrar, avisar sin iniciar una grabación invisible.
+- Ampliar clipboard.rs y keyboard.rs. Probar pegado mediante uinput tras soltar los modificadores y revalidar el destino. Restaurar el portapapeles solo tras la lectura y si Kitt aún conserva la propiedad. Si no se puede preservar el contenido, ofrecer copia explícita. Evitar doble envío ante clics repetidos o resultado incierto.
+
+### [ ] 4. Habilitar el modo automático por compatibilidad
+
+Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verificar el avance del cursor. Si cambia el campo, la selección o la posición esperada, suspender la entrega y conservar el resto para revisión. No redirigir el dictado a otra ventana. Si solo se dispone de pegado sin confirmación fiable, mantener el modo manual. Probar cancelación durante inferencia, edición simultánea y cambios de foco dentro de la misma ventana.
+
+### [ ] 5. Construir y comprobar el AppImage
+
+- Añadir una receta en justfile y un script de empaquetado. Reutilizar la resolución de APPDIR de src/kitt/paths.rs. Incluir el auxiliar en usr/libexec/kitt/, sus bibliotecas CPU privadas y el modelo en usr/share/kitt/cohere/. Aislar las bibliotecas del auxiliar para evitar conflictos con GPUI y Phonon.
+- Fijar revisión y sumas de verificación. Materializar los enlaces del snapshot local y validar todos los archivos requeridos por el motor. No copiar la caché completa ni el entorno virtual de desarrollo. Incluir licencias y avisos del [modelo Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano), motor y dependencias. Medir el incremento real de tamaño.
+- Probar el AppImage en un usuario limpio sin red, caché de Hugging Face ni rutas de desarrollo. Repetir tras moverlo y reiniciarlo. Documentar requisitos del escritorio, permisos de micrófono y uinput, y disponibilidad de Shell Bridge. Verificar que lectura, bandeja y atajos anteriores sigan funcionando.
+
+## Criterios de aceptación
+
+- La onda responde al micrófono incluso mientras el motor procesa. En silencio no se inserta texto.
+- En caliente, objetivo inicial de primer parcial en menos de 1 s y entrega estable en menos de 2 s tras una pausa, medidos en p95 en el equipo objetivo. Registrar también arranque frío y retraso durante 60 s sin pausas.
+- En ambos modos, probar «sí, sí», números, tildes, frases entre ventanas de audio y parada a mitad de frase. Ningún fragmento se entrega dos veces ni se pierde el último por detener sin pausa.
+- Al cambiar de destino, denegar permisos o cerrar el auxiliar, no se escribe en otro campo ni queda el micrófono abierto tras cancelar. Verificar que el portapapeles del usuario se conserva.
+- Publicar una matriz por aplicación con inserción manual, automática y copia de respaldo. Aprobar el modo automático únicamente donde se haya verificado el destino y la entrega.
