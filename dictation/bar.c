@@ -709,6 +709,12 @@ static gboolean hover(GtkWidget *widget, GdkEventCrossing *event,
     return FALSE;
   gboolean show = event->type == GDK_ENTER_NOTIFY;
 
+  if (show && !editor_bridge && !automatic && (!stopping || finished)) {
+    destination = destination_refresh();
+    gtk_widget_set_sensitive(action, destination && (!finished || pending->len));
+    gtk_widget_set_tooltip_text(action, destination ? "Insertar" :
+                                "No hay un campo de escritura disponible");
+  }
   gtk_revealer_set_reveal_child(GTK_REVEALER(controls), show);
   gtk_revealer_set_reveal_child(GTK_REVEALER(close_control), show);
   return FALSE;

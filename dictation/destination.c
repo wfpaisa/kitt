@@ -6,7 +6,7 @@
 #include <string.h>
 
 static AtspiAccessible *field, *window;
-static int caret, length;
+static int caret, length, selection_start = -1;
 static gboolean protected_field;
 static gint64 deadline;
 
@@ -91,11 +91,20 @@ static gboolean position(gboolean capture) {
   int pos = atspi_text_get_caret_offset(text, NULL);
   int size = atspi_text_get_character_count(text, NULL);
   int selections = atspi_text_get_n_selections(text, NULL);
+  int start = -1;
   if (selections == 1) {
-    AtspiRange *selection = atspi_text_get_selection(text, 0, NULL);
-    if (selection && selection->start_offset == selection->end_offset)
-      selections = 0;
-    g_free(selection);
+    g_autofree AtspiRange *range = atspi_text_get_selection(text, 0, NULL);
+    if (range) {
+      int lo = MIN(range->start_offset, range->end_offset);
+      int hi = MAX(range->start_offset, range->end_offset);
+      if (lo >= 0 && hi <= size && (lo == hi || pos == lo || pos == hi)) {
+        selections = 0;
+        if (lo != hi) {
+          start = lo;
+          pos = hi;
+        }
+      }
+    }
   }
   g_object_unref(text);
   if (pos < 0 || size < pos || selections != 0)
@@ -103,8 +112,9 @@ static gboolean position(gboolean capture) {
   if (capture) {
     caret = pos;
     length = size;
+    selection_start = start;
   }
-  return pos == caret && size == length;
+  return pos == caret && size == length && start == selection_start;
 }
 // El usuario puede recolocar el cursor en el mismo campo antes de confirmar.
 gboolean destination_refresh(void) {
@@ -125,13 +135,13 @@ gboolean destination_capture(void) {
   g_object_unref(desktop);
   return position(TRUE);
 }
-// Un campo identificado con selección o sin foco conserva sus restricciones.
+// Con selección, exigir que AT-SPI pueda colocar y verificar el cursor.
 gboolean destination_needs_bridge(void) {
   if (protected_field)
     return FALSE;
   if (!field)
     return TRUE;
-  if (!position(FALSE))
+  if (!position(FALSE) || selection_start >= 0)
     return FALSE;
   AtspiEditableText *target = atspi_accessible_get_editable_text_iface(field);
   if (!target)
@@ -168,6 +178,18 @@ static gboolean type_focused(const char *value) {
 gboolean destination_insert(const char *value) {
   if (!position(FALSE))
     return FALSE;
+  // No tocar la selección al grabar, copiar o cancelar. Verificar que
+  // realmente desapareció antes de enviar texto al editor.
+  if (selection_start >= 0) {
+    AtspiText *text = atspi_accessible_get_text_iface(field);
+    if (!text)
+      return FALSE;
+    atspi_text_set_caret_offset(text, caret, NULL);
+    g_object_unref(text);
+    selection_start = -1;
+    if (!position(FALSE))
+      return FALSE;
+  }
   AtspiEditableText *target = atspi_accessible_get_editable_text_iface(field);
   if (!target)
     return type_focused(value);

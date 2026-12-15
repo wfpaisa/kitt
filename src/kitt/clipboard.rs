@@ -343,3 +343,29 @@ fn serve(clip: Clip, offered: Vec<(Atom, Vec<u8>)>, lost: mpsc::Sender<()>) {
         }
     }
 }
+
+pub fn own_text(value: &str) -> Option<mpsc::Receiver<()>> {
+    own(["UTF8_STRING", "text/plain;charset=utf-8", "text/plain"]
+        .into_iter()
+        .map(|name| (name.to_owned(), value.as_bytes().to_vec()))
+        .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "Usar solo con Xvfb aislado"]
+    fn dictation_clipboard() {
+        let value = "Una prueba. Sí, sí.";
+        drop(own_text(value).unwrap());
+        let reader = Clip::connect("CLIPBOARD").unwrap();
+        for format in ["UTF8_STRING", "text/plain;charset=utf-8", "text/plain"] {
+            assert_eq!(
+                reader.get(format, Duration::from_secs(1)).unwrap(),
+                value.as_bytes()
+            );
+        }
+    }
+}

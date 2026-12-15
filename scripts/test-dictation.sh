@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 if [[ ${1:-} != --isolated ]]; then
     exec env GDK_BACKEND=x11 GIO_USE_VFS=local xvfb-run -a dbus-run-session -- bash "$0" --isolated
 fi
-export AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" NO_AT_BRIDGE=0
+export GTK_A11Y=atspi AT_SPI_BUS_ADDRESS="$DBUS_SESSION_BUS_ADDRESS" NO_AT_BRIDGE=0
 /usr/lib/at-spi2-registryd &
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -36,6 +36,20 @@ MOCK
 chmod +x "$tmp/parec" "$tmp/kitt-cohere"
 cat > "$tmp/entry.py" <<'PY'
 import gi, sys
+if sys.argv[1] == "multiline":
+    gi.require_version("Gtk", "4.0")
+    from gi.repository import Gtk, GLib
+    w = Gtk.Window(title="Kitt QA")
+    view = Gtk.TextView()
+    w.set_child(view)
+    w.present()
+    view.grab_focus()
+    buf = view.get_buffer()
+    buf.set_text("Árbol\nB")
+    buf.select_range(buf.get_start_iter(), buf.get_end_iter())
+    buf.connect("changed", lambda b: print(b.get_text(*b.get_bounds(), True), flush=True))
+    GLib.MainLoop().run()
+    sys.exit()
 gi.require_version("Gtk","3.0")
 from gi.repository import Gtk
 w = Gtk.Window(title="Kitt QA")
@@ -50,10 +64,14 @@ w.add(e)
 w.show_all()
 e.grab_focus()
 e.set_position(2)
+if sys.argv[1] == "selection":
+    e.select_region(1, 0)
+if sys.argv[1] in ("selected-all", "copy"):
+    e.select_region(0, 2)
 e.connect("changed", lambda e: print(e.get_text(), flush=True))
 Gtk.main()
 PY
-for mode in bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
+for mode in multiline selection selected-all bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
     /usr/bin/python3 "$tmp/entry.py" "$mode" >"$tmp/result" &
     pid=$!
     sleep .6
@@ -82,7 +100,7 @@ for mode in bridge bridge-hidden reposition auto manual shortcut reading early m
     elif [[ $mode == moved ]]; then
         sleep .3
         xdotool key Left
-    elif [[ $mode == manual || $mode == copy ]]; then
+    elif [[ $mode == manual || $mode == selection || $mode == copy ]]; then
         sleep 1
         id=$(xdotool search --name 'Dictado de Kitt' | head -1)
         xdotool mousemove --window "$id" 278 32
@@ -96,7 +114,7 @@ for mode in bridge bridge-hidden reposition auto manual shortcut reading early m
         sleep .35
         if xdotool search --onlyvisible --name 'Dictado de Kitt'; then exit 1; fi
     fi
-    if [[ $mode == auto || $mode == shortcut || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
+    if [[ $mode == auto || $mode == shortcut || $mode == selected-all || $mode == multiline || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
     sleep .8
     if [[ $mode == copy ]]; then
         grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
@@ -116,7 +134,8 @@ for mode in bridge bridge-hidden reposition auto manual shortcut reading early m
     else
         grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
         expected="ABUna prueba. Sí, sí."
-        if [[ $mode == reposition ]]; then expected="AUna prueba. Sí, sí.B"; fi
+        if [[ $mode == reposition || $mode == selection ]]; then expected="AUna prueba. Sí, sí.B"; fi
+        if [[ $mode == multiline ]]; then grep -Fxq 'Árbol' "$tmp/result"; expected="BUna prueba. Sí, sí."; fi
         test "$(tail -1 "$tmp/result")" = "$expected"
     fi
     echo "$mode OK"
