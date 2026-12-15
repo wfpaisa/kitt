@@ -6,6 +6,9 @@ use super::{ActiveTheme, u};
 use gpui::{App, FontWeight, Styled};
 use serde::{Deserialize, Serialize};
 
+// kitt: tamaño real del 100 % de la letra respecto al diseño.
+pub const KITT_TEXT: f32 = 1.1;
+
 /// Pasos de la escala de letra, en por ciento.
 pub const TYPE_SCALES: [u16; 7] = [80, 90, 100, 110, 125, 140, 160];
 /// Grosores que ofrece el selector, de más fino a más grueso.
@@ -84,7 +87,8 @@ impl Typography {
 
     /// Medida de diseño `v` escalada según el papel del texto.
     pub fn sized(&self, role: TypeRole, v: f32) -> f32 {
-        v * f32::from(self.scale(role)) / 100.
+        // kitt: el 100 % de la letra es el 110 % del diseño (compensa el zoom de 90 %).
+        v * f32::from(self.scale(role)) / 100. * KITT_TEXT
     }
 
     pub fn weight(&self, role: TypeRole) -> FontWeight {
@@ -132,22 +136,23 @@ fn nearest(steps: &[u16], value: u16) -> u16 {
 
 #[cfg(test)]
 mod tests {
-    use super::{TYPE_SCALES, TypeRole, Typography, step_type_scale};
+    use super::{KITT_TEXT, TYPE_SCALES, TypeRole, Typography, step_type_scale};
 
     #[test]
     fn design_values_are_steps() {
         let base = Typography::default();
         assert_eq!(base.snapped(), base);
-        assert_eq!(base.sized(TypeRole::Title, 18.), 18.);
+        // kitt: el 100 % ya trae el 110 % del diseño.
+        assert_eq!(base.sized(TypeRole::Title, 18.), 18. * KITT_TEXT);
     }
 
     #[test]
     fn titles_keep_their_proportions() {
         let mut t = Typography::default();
         t.set_scale(TypeRole::Title, 125);
-        assert_eq!(t.sized(TypeRole::Title, 18.), 22.5);
-        assert_eq!(t.sized(TypeRole::Title, 13.5), 16.875);
-        assert_eq!(t.sized(TypeRole::Text, 13.5), 13.5);
+        assert_eq!(t.sized(TypeRole::Title, 18.), 22.5 * KITT_TEXT);
+        assert_eq!(t.sized(TypeRole::Title, 13.5), 16.875 * KITT_TEXT);
+        assert_eq!(t.sized(TypeRole::Text, 13.5), 13.5 * KITT_TEXT);
     }
 
     #[test]

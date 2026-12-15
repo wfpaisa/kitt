@@ -438,6 +438,15 @@ pub async fn place_hud(
     Ok(())
 }
 
+/// Reubica el indicador que ya está a la vista en el monitor activo: una sola llamada,
+/// porque la ventana ya existe con su título.
+pub async fn move_hud(conn: zbus::Connection, title: String, bottom: bool) -> anyhow::Result<()> {
+    let filter = serde_json::json!({"title":title}).to_string();
+    let options = hud_options(bottom, IndicatorMonitor::Active, &[]).to_string();
+    RawProxy::new(&conn).await?.place_mine(&filter, &options, 300).await?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

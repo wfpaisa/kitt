@@ -23,6 +23,9 @@ pub fn load_fonts(cx: &mut App) {
 
 pub const APP_ICON: &str = "app-icon.svg";
 pub const APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/app-icon.svg");
+// kitt: ícono de voz (el mismo de la barra de GNOME) para la marca.
+pub const KITT_MARK: &str = "kitt-symbolic.svg";
+const KITT_MARK_BYTES: &[u8] = include_bytes!("../../assets/kitt-symbolic.svg");
 /// Ícono simbólico de la bandeja: GNOME lo pinta del color de la barra.
 pub const TRAY_ICON_BYTES: &[u8] = include_bytes!("../../assets/tray-icon.svg");
 
@@ -31,6 +34,8 @@ fn files() -> impl Iterator<Item = (&'static str, &'static [u8])> {
         .iter()
         .copied()
         .chain([(APP_ICON, APP_ICON_BYTES)])
+        // kitt: ícono de voz de la barra, también arriba en la barra lateral.
+        .chain([(KITT_MARK, KITT_MARK_BYTES)])
 }
 
 pub struct Assets;

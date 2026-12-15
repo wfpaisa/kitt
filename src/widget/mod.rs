@@ -103,6 +103,9 @@ pub fn toggle(cx: &mut App) {
     };
     let pending = cx.open_window(options, move |window, cx| {
         window.set_window_title("kitt-popup");
+        // El desenfoque de GNOME cubre la ventana entera: con el radio de la tarjeta
+        // queda redondeado como ella y no asoman esquinas rectas.
+        window.set_client_corner_radii(Corners::all(px(view::RADIUS)));
         cx.new(|cx| {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);

@@ -125,6 +125,10 @@ struct Hud {
     runtime: Handle,
     generation: u64,
     window: Option<WindowHandle<Overlay>>,
+    /// Con Shell Bridge la ventana queda abierta entre lecturas, transparente y sin
+    /// recibir clics: aparece en el mismo cuadro en que empieza la voz. Guarda la
+    /// conexión para reubicarla en el monitor activo al empezar cada lectura.
+    bridge: Option<zbus::Connection>,
     preview: Option<Task<()>>,
     reading: bool,
     paused: bool,
@@ -153,6 +157,7 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         runtime,
         generation: 0,
         window: None,
+        bridge: None,
         preview: None,
         reading: false,
         paused: false,
@@ -216,8 +221,9 @@ pub fn receive(event: HudEvent, cx: &mut App) {
                 });
                 cx.global_mut::<Hud>().preview = Some(task);
             }
-            if cx.global::<Hud>().window.is_none() {
-                reopen(cx)
+            match cx.global::<Hud>().window {
+                None => reopen(cx),
+                Some(handle) => wake(handle, cx),
             }
         }
         HudEvent::Meter { average, peak } => {
@@ -250,6 +256,25 @@ fn window_size(design: Design) -> Size<Pixels> {
     let margin = 2. * shell_bridge::HUD_PAD * design.2.scale();
     size(px((w + margin).round()), px((h + margin).round()))
 }
+/// Vuelve a dibujar la ventana que quedó abierta y, con «Monitor activo», la lleva al
+/// monitor de ahora: como ya existe, Shell Bridge la ubica en pocos milisegundos.
+fn wake(handle: WindowHandle<Overlay>, cx: &mut App) {
+    let _ = handle.update(cx, |_, _, cx| cx.notify());
+    let hud = cx.global::<Hud>();
+    if hud.monitor != IndicatorMonitor::Active || hud.position == Position::Hidden {
+        return;
+    }
+    let Some(conn) = hud.bridge.clone() else {
+        return;
+    };
+    let title = shell_bridge::hud_title(hud.generation);
+    let bottom = hud.position == Position::Bottom;
+    hud.runtime.spawn(async move {
+        if let Err(error) = shell_bridge::move_hud(conn, title, bottom).await {
+            tracing::debug!(%error, "No se pudo reubicar el indicador");
+        }
+    });
+}
 fn reopen(cx: &mut App) {
     let hud = cx.global_mut::<Hud>();
     hud.generation += 1;
@@ -262,24 +287,37 @@ fn reopen(cx: &mut App) {
         && (hud.reading || hud.preview.is_some())
         && position != Position::Hidden;
     let runtime = hud.runtime.clone();
+    hud.bridge = None;
     if let Some(old) = old {
         let _ = old.update(cx, |_, w, _| w.remove_window());
     }
-    if !visible {
-        return;
-    }
     let check = runtime.spawn(shell_bridge::hud_connection());
     cx.spawn(async move |cx| {
-        let Ok(Ok(conn)) = check.await else { return };
+        // Sin Shell Bridge el indicador se abre solo al leer y GNOME decide dónde ponerlo:
+        // una ventana permanente sin ubicar quedaría en una esquina y en Alt+Tab.
+        let conn = check.await.ok().and_then(Result::ok);
+        if conn.is_none() && !visible {
+            return;
+        }
+        let persistent = conn.is_some();
+        if cx.update(|cx| {
+            let hud = cx.global_mut::<Hud>();
+            hud.bridge = conn.clone();
+            hud.generation != generation
+        }) {
+            return;
+        }
         // PlaceMine se pide antes de abrir: si la ventana ya existe la ubica al instante
         // y GNOME la vuelve a mover al mostrarla; esperándola, la ubica al dibujarse.
         let title = shell_bridge::hud_title(generation);
-        let placing = runtime.spawn(shell_bridge::place_hud(
-            conn,
-            title.clone(),
-            position == Position::Bottom,
-            monitor,
-        ));
+        let placing = conn.map(|conn| {
+            runtime.spawn(shell_bridge::place_hud(
+                conn,
+                title.clone(),
+                position == Position::Bottom,
+                monitor,
+            ))
+        });
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 return None;
@@ -300,9 +338,12 @@ fn reopen(cx: &mut App) {
                 window_background: WindowBackgroundAppearance::Transparent,
                 ..Default::default()
             };
-            Some(cx.open_window(options, |w, cx| {
-                                w.set_input_region(Some(&[]));
-                cx.new(|_| Overlay::default())
+            Some(cx.open_window(options, move |w, cx| {
+                w.set_input_region(Some(&[]));
+                cx.new(|_| Overlay {
+                    persistent,
+                    ..Default::default()
+                })
             }))
         });
         let Some(pending) = pending else { return };
@@ -324,7 +365,10 @@ fn reopen(cx: &mut App) {
         if !opened {
             return;
         }
-        let result = placing.await;
+        let result = match placing {
+            Some(placing) => placing.await,
+            None => Ok(Ok(())),
+        };
         cx.update(|cx| {
             let hud = cx.global_mut::<Hud>();
             if generation != hud.generation {
@@ -350,6 +394,8 @@ fn reopen(cx: &mut App) {
 #[derive(Default)]
 struct Overlay {
     ready: bool,
+    /// Queda abierta entre lecturas (con Shell Bridge) en vez de cerrarse al terminar.
+    persistent: bool,
     press: Option<(XY, bool)>,
     region: Option<(i32, bool)>,
 }
@@ -414,12 +460,21 @@ impl Render for Overlay {
         } else {
             -1.
         };
-        let (dots, send) = a.advance(hud.preview.is_some(), design.dimensions().1, reduce);
-        if !a.model.active() {
-            hud.window = None;
-            w.remove_window();
+        if !a.model.active() || hud.position == Position::Hidden {
+            if self.persistent {
+                // En reposo no pide más cuadros: la ventana no gasta GPU hasta la próxima
+                // lectura, y deja pasar todos los clics.
+                if self.region.take().is_some() {
+                    w.set_input_region(Some(&[]));
+                }
+                a.last = None;
+            } else {
+                hud.window = None;
+                w.remove_window();
+            }
             return root;
         }
+        let (dots, send) = a.advance(hud.preview.is_some(), design.dimensions().1, reduce);
         let region = (
             a.controls.offset.round() as i32,
             a.controls.hover_amount > 0.05,

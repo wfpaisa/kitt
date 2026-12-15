@@ -23,7 +23,8 @@ pub const CONTROL: f32 = 30.0;
 /// Alto de los campos de texto y fecha.
 pub const FIELD: f32 = 38.0;
 pub const ICON: f32 = 16.0;
-pub const SIDEBAR: f32 = 264.0;
+// kitt: un 20 % más angosta que en el base (264).
+pub const SIDEBAR: f32 = 211.0;
 /// Barra lateral plegada: solo íconos.
 pub const SIDEBAR_RAIL: f32 = 72.0;
 pub const NAV_ITEM: f32 = 40.0;

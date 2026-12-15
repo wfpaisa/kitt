@@ -4,10 +4,13 @@ ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 # shellcheck source=scripts/install-common.sh
 . "$ROOT/scripts/install-common.sh"
 start=true
+# --dev compila sin optimizar (unos segundos) para probar cambios rápido.
+profile=release
 case ${1:-} in
     '') ;;
     --no-start) start=false ;;
-    *) echo 'Uso: ./install.sh [--no-start]' >&2; exit 1 ;;
+    --dev) profile=dev ;;
+    *) echo 'Uso: ./install.sh [--no-start | --dev]' >&2; exit 1 ;;
 esac
 [ "$#" -le 1 ] || { echo 'Demasiados argumentos.' >&2; exit 1; }
 command -v cargo >/dev/null 2>&1 || { echo 'Falta cargo; instala Rust antes de continuar.' >&2; exit 1; }
@@ -26,12 +29,18 @@ case ${XDG_CURRENT_DESKTOP:-} in
             fi
         fi ;;
 esac
-(cd "$ROOT" && cargo build --release --offline)
+if [ "$profile" = dev ]; then
+    (cd "$ROOT" && cargo build --offline)
+    built="$ROOT/target/debug/kitt"
+else
+    (cd "$ROOT" && cargo build --release --offline)
+    built="$ROOT/target/release/kitt"
+fi
 stop_app
 mkdir -p "$PREFIX/bin" "$THEME/scalable/apps" "$THEME/512x512/apps" "$DATA/applications"
 tmp=$(mktemp "$PREFIX/bin/.kitt.XXXXXX")
 trap 'rm -f "$tmp"' EXIT HUP INT TERM
-cp "$ROOT/target/release/kitt" "$tmp"
+cp "$built" "$tmp"
 chmod 755 "$tmp"
 mv -f "$tmp" "$BIN"
 rm -f "$THEME/scalable/apps/$APP_ID.svg"

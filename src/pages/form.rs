@@ -19,7 +19,7 @@ impl Form {
             .flex()
             .flex_col()
             .flex_none()
-            .gap(u(12.))
+            .gap(u(8.))
             .child(selectable(title, t(title), cx).heading(FONT_LG, 24., cx))
             .child(
                 div()
@@ -48,7 +48,7 @@ impl Form {
                 .items_center()
                 .overflow_y_scroll()
                 .track_scroll(&self.scroll)
-                .p(u(24.))
+                .p(u(20.))
                 .child(
                     div()
                         .flex_none()
@@ -56,7 +56,7 @@ impl Form {
                         .flex_col()
                         .w_full()
                         .max_w(u(680.))
-                        .gap(u(28.))
+                        .gap(u(20.))
                         .children(sections),
                 ),
         )
@@ -68,16 +68,16 @@ pub fn row(item: &Item, control: impl IntoElement, cx: &App) -> (Anchor, Div) {
         div()
             .flex()
             .items_center()
-            .gap(u(16.))
-            .px(u(20.))
-            .py(u(18.))
+            .gap(u(12.))
+            .px(u(16.))
+            .py(u(8.))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(u(4.))
+                    .gap(u(2.))
                     .child(selectable(item.label, t(item.label), cx).heading(FONT_BODY, 18., cx))
                     .when_some(item.detail, |d, key| {
                         d.child(

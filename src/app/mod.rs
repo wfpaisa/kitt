@@ -93,7 +93,8 @@ fn show_main(cx: &mut App, voices: bool) {
     let prefs = prefs::Prefs::load(cx);
     let allow_blur = std::env::var("PLANE_BLUR").as_deref() != Ok("0");
     let blur = allow_blur && prefs.blur;
-    let bounds = Bounds::centered(None, size(px(1200.), px(760.)), cx);
+    // kitt: más chica que en el base (1200×760); incluye los 28 px de la sombra.
+    let bounds = Bounds::centered(None, size(px(908.), px(651.)), cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         window_min_size: Some(size(px(880.), px(560.))),

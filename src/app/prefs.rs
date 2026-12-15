@@ -40,7 +40,8 @@ pub fn path() -> Option<PathBuf> {
     Some(base.join(crate::identity::APP_ID).join("prefs.json"))
 }
 
-const DEFAULT_COLOR: u32 = 0x006cff;
+// kitt: rojo de Kitt (#F42734) como acento por defecto; el base usa 0x006cff.
+const DEFAULT_COLOR: u32 = 0xf42734;
 fn read_color<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
     Ok(crate::ui::color::format_hex(
@@ -60,6 +61,8 @@ impl Prefs {
         Self {
             lang: crate::i18n::Lang::detect(),
             custom_accent: crate::ui::color::format_hex(DEFAULT_COLOR),
+            // kitt: el acento por defecto es el color propio, no el azul del base.
+            accent: AccentId::Custom,
             font: crate::theme::FONT_UI.into(),
             blur: true,
             scale: 100,
@@ -210,14 +213,14 @@ mod tests {
         assert!(prefs.open_groups.is_empty());
         assert_eq!(prefs.page, Page::General);
         assert_eq!(prefs.appearance, Appearance::Dark);
-        assert_eq!(prefs.accent, AccentId::Blue);
-        assert_eq!(prefs.custom_accent, "#006CFF");
+        assert_eq!(prefs.accent, AccentId::Custom);
+        assert_eq!(prefs.custom_accent, "#F42734");
         assert_eq!(prefs.typography, Typography::default());
         let partial: Prefs = serde_json::from_str(r#"{"typography":{"title_scale":125}}"#)?;
         assert_eq!(partial.typography.title_scale, 125);
         assert_eq!(partial.typography.text_scale, 100);
         let invalid: Prefs = serde_json::from_str(r#"{"custom_accent":"bad","scale":125}"#)?;
-        assert_eq!(invalid.custom_accent, "#006CFF");
+        assert_eq!(invalid.custom_accent, "#F42734");
         assert_eq!(invalid.scale, 125);
         Ok(())
     }

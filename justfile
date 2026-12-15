@@ -104,6 +104,21 @@ _base-remote:
 instalar:
     ./install.sh
 
+# Instala un binario dev (~10 s) para ver cambios rápido; `just instalar` deja el optimizado
+instalar-dev:
+    ./install.sh --dev
+
 # Desinstala Kitt y conserva los datos
 desinstalar:
     ./uninstall.sh
+
+# Revisa y prueba en modo dev: ~10 s después de un cambio, contra ~1 min en release
+rapido: lint-dev test-dev
+
+# Clippy en modo dev; reutiliza lo que ya compiló `just dev`
+lint-dev:
+    cargo clippy --offline --all-targets -- -D warnings
+
+# Pruebas en modo dev
+test-dev:
+    cargo test --offline

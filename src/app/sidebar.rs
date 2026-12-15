@@ -196,7 +196,14 @@ impl Shell {
             .gap(u(10.))
             .pl(u(6.))
             .mb(u(20.))
-            .child(img(super::APP_ICON).flex_none().size(u(AVATAR)))
+            // kitt: el ícono de voz en el color de acento en vez del ícono de la app.
+            .child(
+                svg()
+                    .path(super::assets::KITT_MARK)
+                    .flex_none()
+                    .size(u(AVATAR))
+                    .text_color(cx.theme().tokens.accent),
+            )
             .child(div().flex_1().heading(FONT_MD, 18., cx).child(APP_NAME))
             .child(self.collapse_button(cx))
     }

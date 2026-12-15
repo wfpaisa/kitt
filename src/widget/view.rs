@@ -20,6 +20,8 @@ const GRAY: u32 = 0xc3c7cf;
 const WHITE: u32 = 0xffffffd1;
 const SOFT: u32 = 0xffffff21;
 const BAR: f32 = 258.;
+/// Radio de la tarjeta y del desenfoque de la ventana.
+pub(super) const RADIUS: f32 = 18.;
 
 fn row() -> Div {
     div().flex().items_center()
@@ -316,12 +318,13 @@ impl Render for Card {
             .flex_col()
             .font_family(cx.theme().font.clone())
             .text_color(rgba(WHITE))
+            // Con desenfoque, la mitad de opacidad deja ver el fondo borroso detrás.
             .bg(if cx.theme().blur {
-                rgba(0x17191eb8)
+                rgba(0x17191e80)
             } else {
                 rgb(DARK)
             })
-            .rounded(px(18.))
+            .rounded(px(RADIUS))
             .border(px(BORDER))
             .border_color(rgba(SOFT))
             .p(px(PADDING))

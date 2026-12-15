@@ -35,6 +35,9 @@ pub struct Theme {
 }
 impl Global for Theme {}
 
+// kitt: tamaño real del 100 % de la interfaz respecto al diseño.
+pub const KITT_ZOOM: f32 = 0.9;
+
 /// Pasos de zoom de la interfaz, en por ciento.
 pub const SCALES: [u16; 6] = [80, 90, 100, 110, 125, 150];
 
@@ -119,7 +122,8 @@ impl Theme {
 
     /// Tamaño del rem para la ventana: lo que hace crecer todo lo medido con `u()`.
     pub fn rem_size(&self) -> Pixels {
-        px(REM * f32::from(self.scale) / 100.)
+        // kitt: el 100 % que ve el usuario es el 90 % del diseño del base.
+        px(REM * f32::from(self.scale) / 100. * KITT_ZOOM)
     }
 
     pub fn set_blur(cx: &mut App, on: bool) {
