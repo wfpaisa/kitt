@@ -188,6 +188,20 @@ impl Session {
         let elapsed = self.started.map_or(0, |t| t.elapsed().as_millis());
         Capture::Loading((elapsed / 350).is_multiple_of(2))
     }
+    /// Termina la captura en curso como el botón de la barra: con el indicador visible
+    /// inserta el texto en el cursor; en modo oculto solo se detiene. Sin captura, no hace nada.
+    pub fn finish(&mut self) -> Result<bool> {
+        if self.state() == Capture::Idle {
+            return Ok(false);
+        }
+        let child = self.child.as_mut().context("Sin dictado")?;
+        child
+            .stdin
+            .as_mut()
+            .context("Sin canal de dictado")?
+            .write_all(b"s")?;
+        Ok(true)
+    }
     pub fn toggle(&mut self, settings: &Settings) -> Result<&'static str> {
         if let Some(child) = &mut self.child
             && child.try_wait()?.is_none()

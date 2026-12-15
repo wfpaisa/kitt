@@ -359,6 +359,17 @@ impl Engine {
         self.speak_using(text, started, Some(self.shared.get().voice_name))
     }
     fn speak_using(&self, text: String, started: Instant, voice: Option<String>) -> Result<()> {
+        // Leer termina el dictado en curso antes de empezar a hablar.
+        match self
+            .dictation
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .finish()
+        {
+            Ok(true) => tracing::info!("Dictado terminado para empezar a leer"),
+            Ok(false) => {}
+            Err(error) => tracing::warn!(%error, "No se pudo terminar el dictado"),
+        }
         let generation = {
             let mut access = self
                 .shared
@@ -448,8 +459,9 @@ impl Engine {
             .state()
     }
     pub fn dictate(&self) -> Result<&'static str> {
-        if matches!(self.status(), Status::Hablando) {
-            self.toggle_pause();
+        // Dictar corta la lectura: la voz se colaría en el micrófono.
+        if self.busy() {
+            self.stop();
         }
         self.dictation
             .lock()
