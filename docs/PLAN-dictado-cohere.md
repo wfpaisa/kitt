@@ -61,8 +61,10 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [ ] Verificar en GNOME Wayland con micrófono físico, navegador y Electron. La validación de compatibilidad sigue abierta.
 - [x] Etapa 5. Generar AppImage x86_64 con Nano, libtorch CPU, auxiliares, Phonon y voces. Verificar los ocho archivos de Nano con SHA-256. Extraer la imagen, ejecutar AppRun --help y transcribir la muestra española con el motor y los pesos extraídos en un entorno de variables vacío.
 - [ ] Validar el montaje FUSE y el escritorio completo en otro equipo sin cachés. Revisar avisos de redistribución antes de publicar.
-- [x] Ajustes → General. Cambiar el atajo, detectar conflictos con lectura y voz favorita, copiar la orden y activar la inserción automática. Traducir estos controles a los cinco idiomas de Kitt.
+- [x] Voz a texto → Dictado. Cambiar el atajo, detectar conflictos con lectura y voz favorita, copiar la orden y activar la inserción automática. Traducir estos controles a los cinco idiomas de Kitt.
 - [x] Etapa 4. Comparar dos hipótesis con reserva de dos palabras. Ante una discrepancia final, detener la entrega y presentar la frase corregida para revisión. Una reproducción de es_419-1664 a velocidad real produjo 13 fragmentos cuya concatenación coincidió con el texto de referencia.
 - [x] Prueba integral con los auxiliares extraídos de la imagen final en Xvfb. Sustituir únicamente la fuente del micrófono por el WAV de es_419-1664 a velocidad real. GtkEntry recibió 15 inserciones incrementales. Cada valor conservó el anterior y el resultado coincidió con la referencia del modelo.
 - [ ] Completar la revisión expandida de textos largos y el atajo de cancelación. La versión inicial permite revisar al pasar el puntero por el texto y cancelar con ×.
 - [x] Unificar la barra de dictado con el widget de lectura. Usar el acento y la fuente guardados en Kitt, incluir Inter en el AppImage y mostrar tiempo, modo y onda de audio. Verificar en Xvfb la nueva posición del botón y los modos manual y automático.
+
+- [x] Separar Texto a voz y Voz a texto en la barra lateral. Añadir selección de micrófono, idioma, posición, onda y temporizador al panel de dictado. Verificado en Xvfb el indicador arriba con onda y temporizador ocultos.
