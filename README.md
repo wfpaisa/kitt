@@ -4,6 +4,42 @@ Lectura en voz alta y dictado locales para GNOME. Kitt lee el texto seleccionado
 
 Está escrito en Rust con [GPUI](https://www.gpui.rs/) y funciona en segundo plano, con bandeja, atajos globales, un indicador flotante e historial.
 
+## Kitt en acción
+
+En 43 segundos, mira cómo Kitt escribe lo que dictas, lee una selección en voz alta y te permite cambiar la voz y el indicador flotante.
+
+**[▶ Ver en español](demo/Kitt-ES.mp4) · [▶ Watch in English](demo/Kitt-EN.mp4)**
+Both videos show the Spanish interface and a Spanish voice sample. The English version includes English on-screen instructions.
+
+| Widget de dictado | Controles de lectura |
+| :---: | :---: |
+| ![Último dictado con opciones para copiar texto y subtítulos SRT](demo/capturas/03-dictado.png) | ![Lectura en curso con controles de voz, velocidad y pausa](demo/capturas/05-lectura.png) |
+
+<details>
+<summary>Ver el dictado en vivo, el editor y la configuración</summary>
+
+### Del dictado a la lectura
+
+El indicador muestra las palabras mientras hablas.
+
+![Indicador flotante con el tiempo de grabación y la transcripción parcial](demo/capturas/01-dictado.png)
+
+| Texto insertado al terminar el dictado | Párrafo seleccionado para escuchar |
+| :---: | :---: |
+| ![Texto del dictado en el editor](demo/capturas/02-dictado.png) | ![Selección de texto para leer en voz alta](demo/capturas/04-lectura.png) |
+
+### Voces y apariencia
+
+![Catálogo de voces con filtros y favoritos](demo/capturas/06-voces.png)
+
+![Vista previa del indicador con opciones de estilo, tamaño y color](demo/capturas/07-indicador.png)
+
+![Ajustes de tamaño del texto, escala de la interfaz y color de acento](demo/capturas/08-ajustes.png)
+
+</details>
+
+[Descargar las ocho capturas en PNG (ZIP)](demo/Capturas.zip)
+
 ## Qué hace
 
 - **Leer la selección.** Selecciona texto en cualquier aplicación y pulsa **Ctrl+Alt+L**. Kitt normaliza cifras, fechas, siglas y correos para que suenen naturales en español.
