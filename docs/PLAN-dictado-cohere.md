@@ -55,3 +55,4 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [ ] Comparar con Python en español y medir latencia p95. Validar cortes largos. Un ensayo con corte a 6 s introdujo un «We» adicional en sample1. Se mantiene el límite previsto de 20 s.
 - [x] Etapa 2. Registrar dictar en el portal y dconf, añadir la orden kitt dictar y los ajustes de idioma, dispositivo, modo y atajo. Un solo proceso de barra por servicio.
 - [x] Reconocer la muestra es_419-1664 en español. El resultado final coincide con la referencia de Transformers incluida en tests/samples.json del modelo.
+- [x] Etapa 3. Barra GTK aislada, captura con parec, onda RMS, texto provisional y final, detención y copia explícita. Probada en Xvfb con audio español simulado. La ventana usa XWayland para pedir que no se active, sin modificar el HUD de lectura.
