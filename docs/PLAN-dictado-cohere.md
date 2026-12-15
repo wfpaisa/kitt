@@ -56,3 +56,6 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Etapa 2. Registrar dictar en el portal y dconf, añadir la orden kitt dictar y los ajustes de idioma, dispositivo, modo y atajo. Un solo proceso de barra por servicio.
 - [x] Reconocer la muestra es_419-1664 en español. El resultado final coincide con la referencia de Transformers incluida en tests/samples.json del modelo.
 - [x] Etapa 3. Barra GTK aislada, captura con parec, onda RMS, texto provisional y final, detención y copia explícita. Probada en Xvfb con audio español simulado. La ventana usa XWayland para pedir que no se active, sin modificar el HUD de lectura.
+- [x] Etapas 3 y 4. Insertar por AT-SPI con comprobación del campo y el cursor. En automático se entregan frases finales. Sin campo verificable, solo se ofrece copiar. Se conserva el portapapeles salvo petición explícita de copia.
+- [x] Xvfb y GtkEntry. Inserción manual, automática con dos frases y bloqueo al desplazar el cursor. Repetir con scripts/test-dictation.sh.
+- [ ] Verificar en GNOME Wayland con micrófono físico, navegador y Electron. La validación de compatibilidad sigue abierta.

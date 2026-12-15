@@ -1,5 +1,6 @@
 // Barra GTK independiente del bucle de GPUI. El servicio controla la sesión
 // por stdin. El audio viaja directamente de parec a kitt-cohere.
+#include "destination.h"
 #include <glib-unix.h>
 #include <gtk/gtk.h>
 #include <math.h>
@@ -9,6 +10,7 @@ static GtkWidget *window, *label, *wave, *action, *status;
 static GSubprocess *mic, *engine;
 static GString *pending;
 static gboolean stopping, finished, insert_on_finish, copied;
+static gboolean automatic, destination, delivered;
 static double levels[13];
 static char *directory;
 static int audio_fd = -1;
@@ -34,6 +36,10 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
     cancel();
     return G_SOURCE_REMOVE;
   }
+  if (finished) {
+    cancel();
+    return G_SOURCE_REMOVE;
+  }
   stop_capture();
   gtk_label_set_text(GTK_LABEL(status), "Finalizando…");
   return G_SOURCE_CONTINUE;
@@ -56,10 +62,33 @@ static void preview(const char *partial) {
       "%s%s<span foreground='#a5adbc'>%s</span>", pending->str,
       pending->len && *partial ? " " : "", partial);
   gtk_label_set_markup(GTK_LABEL(label), markup);
+  gtk_widget_set_tooltip_text(label, pending->len ? pending->str : NULL);
+}
+static void copy_mode(void) {
+  destination = automatic = insert_on_finish = FALSE;
+  gtk_button_set_label(GTK_BUTTON(action), "⧉");
+  gtk_widget_set_tooltip_text(action, "Copiar texto pendiente");
 }
 static void deliver(void) {
   if (!pending->len || copied)
     return;
+  if (destination) {
+    g_autofree char *value =
+        g_strconcat(delivered ? " " : "", pending->str, NULL);
+    if (destination_insert(value)) {
+      delivered = TRUE;
+      g_string_truncate(pending, 0);
+      if (finished)
+        gtk_main_quit();
+    } else {
+      copy_mode();
+      stop_capture();
+      gtk_label_set_text(GTK_LABEL(status),
+                         "Verifica el destino antes de copiar");
+      gtk_widget_set_sensitive(action, TRUE);
+    }
+    return;
+  }
   GtkClipboard *clip = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   gtk_clipboard_set_text(clip, pending->str, -1);
   gtk_clipboard_store(clip);
@@ -110,17 +139,21 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       g_string_append(pending, line + 6);
     }
     preview("");
+    if (automatic)
+      deliver();
   } else if (!strcmp(line, "done")) {
     finished = TRUE;
     if (!stopping)
       fail("Micrófono desconectado");
-    else if (mic)
+    else if (mic && (destination || !delivered))
       gtk_label_set_text(GTK_LABEL(status),
                          pending->len ? "Listo" : "Sin voz detectada");
     memset(levels, 0, sizeof levels);
     gtk_widget_queue_draw(wave);
     gtk_widget_set_sensitive(action, pending->len > 0);
-    if (insert_on_finish)
+    if (automatic && delivered && !pending->len)
+      gtk_main_quit();
+    else if (insert_on_finish)
       deliver();
     return;
   }
@@ -138,7 +171,10 @@ static void start_mic(void) {
   if (!mic)
     fail("No se pudo abrir parec");
   else
-    gtk_label_set_text(GTK_LABEL(status), "Escuchando");
+    gtk_label_set_text(GTK_LABEL(status), automatic ? "Escuchando · automático"
+                                          : destination
+                                              ? "Escuchando · insertar"
+                                              : "Escuchando · solo copiar");
 }
 static gboolean start(gpointer unused) {
   if (stopping) {
@@ -186,6 +222,8 @@ int main(int argc, char **argv) {
   g_autofree char *path = g_file_read_link("/proc/self/exe", NULL);
   directory = g_path_get_dirname(path);
   pending = g_string_new(NULL);
+  destination = destination_capture();
+  automatic = destination && argc > 1 && !strcmp(argv[1], "--auto");
   window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
   GtkWindow *win = GTK_WINDOW(window);
   gtk_window_set_title(win, "Dictado de Kitt");
@@ -196,7 +234,14 @@ int main(int argc, char **argv) {
   gtk_window_set_skip_taskbar_hint(win, TRUE);
   gtk_window_set_type_hint(win, GDK_WINDOW_TYPE_HINT_NOTIFICATION);
   gtk_window_set_resizable(win, FALSE);
-  gtk_window_set_position(win, GTK_WIN_POS_CENTER_ALWAYS);
+  GdkDisplay *display = gtk_widget_get_display(window);
+  GdkDevice *pointer =
+      gdk_seat_get_pointer(gdk_display_get_default_seat(display));
+  int x, y;
+  gdk_device_get_position(pointer, NULL, &x, &y);
+  GdkMonitor *monitor = gdk_display_get_monitor_at_point(display, x, y);
+  GdkRectangle area;
+  gdk_monitor_get_workarea(monitor, &area);
   GtkCssProvider *css = gtk_css_provider_new();
   gtk_css_provider_load_from_data(
       css,
@@ -229,11 +274,17 @@ int main(int argc, char **argv) {
   gtk_label_set_ellipsize(GTK_LABEL(label), PANGO_ELLIPSIZE_START);
   gtk_widget_set_size_request(label, 420, -1);
   gtk_container_add(GTK_CONTAINER(stack), label);
-  action = button("⧉", "Detener y copiar", G_CALLBACK(clicked));
+  action = button(automatic ? "■" : "↓", automatic ? "Finalizar" : "Insertar",
+                  G_CALLBACK(clicked));
+  if (!destination)
+    copy_mode();
   gtk_container_add(GTK_CONTAINER(box), action);
   gtk_container_add(GTK_CONTAINER(box),
                     button("×", "Cancelar", G_CALLBACK(cancel)));
   g_signal_connect(window, "destroy", G_CALLBACK(cancel), NULL);
+
+  gtk_window_move(win, area.x + (area.width - 640) / 2,
+                  area.y + area.height - 120);
   gtk_widget_show_all(window);
   g_unix_fd_add(STDIN_FILENO, G_IO_IN | G_IO_HUP, control, NULL);
   g_idle_add(start, NULL);
