@@ -12,10 +12,11 @@ use crate::{
     ui::{
         Icon,
         alert::Tone,
-        button::Button,
+        button::icon_button,
         slider::{Slider, SliderChanged},
         toast,
         toggle::switch,
+        tooltip::Tooltip,
     },
 };
 use gpui::{prelude::*, *};
@@ -27,7 +28,6 @@ destinations! {
     "app.shortcuts" => {
         Read => ("app.read", Some("app.readDetail"), "app.shortcutWords"),
         Next => ("app.next", None, "app.shortcutWords"),
-        Commands => ("app.commands", None, "app.copy"),
     }
     "app.system" => {
         Login => ("app.login", None, "app.system"),
@@ -77,13 +77,26 @@ impl GeneralPage {
         div()
             .flex()
             .items_center()
-            .gap(u(12.))
-            .justify_between()
-            .child(div().font_family(FONT_MONO).child(t(key)))
+            .gap(u(8.))
+            .ml(u(4.))
             .child(
-                Button::new(id, if copied { "app.copied" } else { "app.copy" })
-                    .secondary()
-                    .icon(if copied { Icon::Tick } else { Icon::Copy })
+                div()
+                    .w(px(1.))
+                    .h(u(20.))
+                    .bg(cx.theme().tokens.border_strong),
+            )
+            .child(
+                icon_button(id, if copied { Icon::Tick } else { Icon::Copy }, cx)
+                    .tooltip(move |_, cx| {
+                        cx.new(|_| {
+                            Tooltip(if copied {
+                                "app.copied"
+                            } else {
+                                "app.copyShortcut"
+                            })
+                        })
+                        .into()
+                    })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.write_to_clipboard(ClipboardItem::new_string(t(key).to_owned()));
                         let timer = cx.background_executor().timer(Duration::from_secs(2));
@@ -117,12 +130,6 @@ impl Render for GeneralPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         use GeneralAnchor::*;
         let s = cx.global::<Shared>().get();
-        let commands = div()
-            .flex()
-            .flex_col()
-            .gap(u(6.))
-            .child(self.command(0, cx))
-            .child(self.command(1, cx));
         let login = autostart::path().is_ok_and(|p| autostart::enabled(&p));
         let start = switch(
             "login",
@@ -159,7 +166,6 @@ impl Render for GeneralPage {
                     self.record(true, &s.next_voice_shortcut, cx),
                     cx,
                 ),
-                row(&ITEMS[Commands as usize], commands, cx),
             ],
             cx,
         );

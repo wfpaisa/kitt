@@ -175,7 +175,6 @@ impl GeneralPage {
             .flex()
             .items_center()
             .gap(u(4.))
-            .child(face)
             .when(!next && normalized != Settings::default().shortcut, |d| {
                 d.child(
                     icon_button("restore-key", Icon::Reset, cx)
@@ -194,6 +193,8 @@ impl GeneralPage {
                         ),
                 )
             })
+            .child(face)
+            .child(self.command(usize::from(next), cx))
     }
 }
 
