@@ -38,7 +38,7 @@ El dictado usa [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp
 
 ### Probar cambios sin empaquetar
 
-Ejecuta `just instalar-dev` para instalar y reiniciar Kitt en modo desarrollo. Reutiliza el motor y el modelo de `target/release` y actualiza los auxiliares si cambian sus fuentes. Si todavía no has preparado el modelo, usa `COHERE_MODEL=/ruta/a/los/gguf just instalar-dev` la primera vez. Mantén el directorio del proyecto mientras uses esta instalación.
+Ejecuta `just install-app-dev` para instalar y reiniciar Kitt en modo desarrollo. Reutiliza el motor y el modelo de `target/release` y actualiza los auxiliares si cambian sus fuentes. Si todavía no has preparado el modelo, usa `COHERE_MODEL=/ruta/a/los/gguf just install-app-dev` la primera vez. Mantén el directorio del proyecto mientras uses esta instalación.
 
 ### Construir el AppImage de dictado
 
@@ -79,7 +79,7 @@ En otro equipo, cambia `model_dir` y `voices_dir` en `settings.json` por los dir
 Esta versión sustituye a la anterior y reutiliza sus ajustes, voces e historial. El instalador y **Ajustes → Lanzador** escriben el mismo archivo `~/.local/share/applications/dev.kitt.Kitt.desktop`. Ajustes apunta al ejecutable que tienes abierto. Para instalar el binario desde este repositorio, ejecuta una de estas órdenes.
 
 ```sh
-just instalar       # equivale a ./install.sh
+just install-app     # equivale a ./install.sh
 # Para instalar sin arrancar la aplicación:
 ./install.sh --no-start
 ```
@@ -95,7 +95,7 @@ PREFIX=/ruta/local XDG_DATA_HOME=/ruta/datos XDG_CONFIG_HOME=/ruta/config ./inst
 Para desinstalar, usa las mismas variables:
 
 ```sh
-just desinstalar    # equivale a ./uninstall.sh
+just uninstall-app   # equivale a ./uninstall.sh
 # También borra los datos, tras escribir BORRAR en la confirmación:
 ./uninstall.sh --purge
 ```
@@ -168,7 +168,7 @@ cargo clippy --release --offline --all-targets -- -D warnings
 python3 tests/install_scripts.py
 ```
 
-La prueba de instalación usa rutas temporales y omite el arranque gráfico. Usa `just instalar` para integrar Kitt en el escritorio. Las recetas heredadas `just install` y `just uninstall` solo gestionan el binario de Cargo.
+La prueba de instalación usa rutas temporales y omite el arranque gráfico. Usa `just install-app` para integrar Kitt en el escritorio. Las recetas heredadas `just install` y `just uninstall` solo gestionan el binario de Cargo.
 
 ## Base
 

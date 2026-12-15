@@ -75,7 +75,7 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Implementar la barra de una línea con cinco barras y controles al pasar el puntero.
 - [x] Añadir el icono de bandeja con fondo rojo y el modo automático sin barra durante la captura.
 - [x] Ampliar la búsqueda del campo editable y comprobar el avance del cursor.
-- [ ] Probar con `just instalar-dev` los dos monitores, Mic frente y Mic atrás, la restauración del puerto, la bandeja y la inserción en el editor de uso diario.
+- [ ] Probar con `just install-app-dev` los dos monitores, Mic frente y Mic atrás, la restauración del puerto, la bandeja y la inserción en el editor de uso diario.
 - [ ] Ejecutar las pruebas actualizadas y generar el AppImage tras validar los cambios.
 
 ### Segunda revisión del indicador
@@ -96,7 +96,7 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Animar el crecimiento de la barra centrada en 200 ms sin redimensionar la ventana. Reservar 77 píxeles adicionales para las acciones.
 - [x] Usar copy-01.svg y transferir el texto al proceso principal para cerrar la barra al copiar.
 - [x] Abrir el widget de dictado desde la bandeja, mostrar el último texto en memoria y ofrecer copia completa, micrófono y ajustes.
-- [ ] Validar con `just instalar-dev` el foco al iniciar desde el widget, el portapapeles tras cerrar la barra y la transición al dictar textos largos.
+- [ ] Validar con `just install-app-dev` el foco al iniciar desde el widget, el portapapeles tras cerrar la barra y la transición al dictar textos largos.
 
 ### Procesamiento y texto provisional
 

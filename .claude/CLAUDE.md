@@ -20,10 +20,10 @@ Claude supervisa el registro, revisa el diff y el resumen, ejecuta `just check`
 y prueba en el equipo. Pide correcciones antes de cerrar la etapa. Para cambios
 de empaquetado ejecuta `python3 tests/install_scripts.py` con su entorno temporal.
 La instalación real queda a cargo del revisor.
-Mientras se itera, `just rapido` (clippy y tests en modo dev, ~10 s) en lugar de
+Mientras se itera, `just quick` (clippy y tests en modo dev, ~10 s) en lugar de
 `just check` (release, ~2 min); `just check` queda para cerrar el cambio.
-Para mostrarle un cambio a Felipe, `just instalar-dev` (binario dev, segundos);
-al cerrar, `just instalar` deja el binario optimizado.
+Para mostrarle un cambio a Felipe, `just install-app-dev` (binario dev, segundos);
+al cerrar, `just install-app` deja el binario optimizado.
 
 ## Mapa
 

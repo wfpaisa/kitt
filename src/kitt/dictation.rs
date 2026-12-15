@@ -22,7 +22,7 @@ pub fn helper() -> Result<std::path::PathBuf> {
     } else {
         dir.join("kitt-dictation")
     };
-    // instalar-dev copia únicamente kitt. Los auxiliares permanecen en el proyecto.
+    // install-app-dev copia únicamente kitt. Los auxiliares permanecen en el proyecto.
     #[cfg(debug_assertions)]
     let path = {
         let local =

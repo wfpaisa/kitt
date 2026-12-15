@@ -2,7 +2,7 @@
 
 [Español](ESTADISTICAS.md)
 
-Measured on 15 December 2026 with the optimized build (`just instalar`) on an Intel Core i5-12600K with 32 GB of RAM and an NVIDIA RTX 5070 Ti. RAM includes the Kitt process and all its child processes. The figures are a guide: they change with text length, dictation time and hardware.
+Measured on 15 December 2026 with the optimized build (`just install-app`) on an Intel Core i5-12600K with 32 GB of RAM and an NVIDIA RTX 5070 Ti. RAM includes the Kitt process and all its child processes. The figures are a guide: they change with text length, dictation time and hardware.
 
 ## Disk space
 
