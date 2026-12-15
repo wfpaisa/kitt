@@ -2,6 +2,8 @@
 
 Kitt lee en voz alta el texto seleccionado en GNOME Wayland. La interfaz usa GPUI sobre `plane-rust-base`. Kitt funciona en segundo plano, con síntesis local mediante Phonon, atajos globales, bandeja, indicador flotante e historial de lecturas.
 
+Espacio en disco, RAM y VRAM de cada parte: [estadísticas](docs/ESTADISTICAS.md) ([English](docs/STATS.md)).
+
 ## Dictado local en el AppImage
 
 Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** para empezar directamente. También puedes abrir **Voz a texto** con un clic en el icono de dictado de la bandeja y pulsar el micrófono. Mientras se prepara el modelo, el fondo parpadea en amarillo. La captura empieza en cuanto se abre el micrófono, sin esperar al modelo. El fondo pasa a rojo cuando el modelo está listo y ya hay audio. Durante la captura, repite el atajo o haz clic izquierdo en la bandeja para terminar. En GNOME con Shell Bridge, el clic derecho abre el widget. En la bandeja estándar, elige **Voz a texto** en el menú contextual.
@@ -12,7 +14,7 @@ El widget de **Voz a texto** permite copiar el último dictado, cambiar **Oculta
 - **Sin indicador**. Activa **Voz a texto → Dictado → Ocultar indicador**. Kitt escribe en el cursor del campo inicial en cuanto una palabra coincide en dos transcripciones sucesivas, incluso si es la última. Al terminar la frase se entrega lo que falte.
 - **Destino**. Kitt usa el cursor de escritura. Si AT-SPI no identifica un campo editable, el modo automático avisa y no graba. El modo manual permite copiar. Si cambia el foco o se mueve el cursor durante la inserción, Kitt detiene el envío. En modo oculto avisa y permite recuperar el texto desde el widget sin abrir la barra. Solo el botón de copia sustituye el portapapeles.
 
-Kitt mantiene hasta dos minutos de audio pendiente en RAM y lo procesa en orden. Si terminas antes de que cargue el modelo, espera a que se procese el audio capturado. Cancelar con × descarta el audio pendiente. En modo oculto, las correcciones tardías se usan para identificar qué palabras faltan, sin modificar lo que ya quedó escrito en el editor.
+Dictar detiene la lectura en curso. Al revés, si empiezas a leer mientras dictas, Kitt termina el dictado: con el indicador visible inserta el texto en el cursor; en modo oculto solo se detiene. Kitt mantiene hasta dos minutos de audio pendiente en RAM y lo procesa en orden. Si terminas antes de que cargue el modelo, espera a que se procese el audio capturado. Cancelar con × descarta el audio pendiente. En modo oculto, las correcciones tardías se usan para identificar qué palabras faltan, sin modificar lo que ya quedó escrito en el editor.
 
 En **Voz a texto → Dictado** puedes elegir el atajo, el idioma y el micrófono. Si eliges un puerto de la tarjeta de audio, Kitt cambia esa entrada del sistema durante la captura y restaura la anterior si el puerto sigue siendo el mismo. Con **Predeterminado del sistema** se respeta la entrada actual.
 
