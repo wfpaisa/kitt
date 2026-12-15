@@ -468,6 +468,7 @@ const EN: &[(&str, &str)] = &[
     ("Volumen", "Volume"),
     ("Idioma de la interfaz", "Interface language"),
     ("Español", "Spanish"),
+    ("Abrir widget", "Open widget"),
     ("Leer última", "Read last"),
     ("Abrir carpeta de audios", "Open audio folder"),
     ("Reanudar", "Resume"),

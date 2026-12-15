@@ -11,6 +11,7 @@ use tokio::sync::mpsc::Sender;
 
 #[derive(Clone, Copy, Debug)]
 pub enum Action {
+    PrimaryClick,
     Leer,
     LeerPrimaria,
     Saltar(usize),
@@ -24,6 +25,38 @@ pub enum Action {
     AbrirVoces,
     Salir,
 }
+// El plazo sobrevive a las otras ramas del select del servicio.
+#[derive(Default)]
+pub(super) struct Clicks {
+    deadline: Option<tokio::time::Instant>,
+}
+impl Clicks {
+    pub async fn next(&mut self, rx: &mut tokio::sync::mpsc::Receiver<Action>) -> Option<Action> {
+        loop {
+            let action = if let Some(deadline) = self.deadline {
+                tokio::select! {
+                    biased;
+                    _=tokio::time::sleep_until(deadline)=>{
+                        self.deadline=None;
+                        return Some(Action::PrimaryClick);
+                    }
+                    action=rx.recv()=>action?,
+                }
+            } else {
+                rx.recv().await?
+            };
+            if !matches!(action, Action::PrimaryClick) {
+                self.deadline = None;
+                return Some(action);
+            }
+            if self.deadline.take().is_some() {
+                return Some(Action::Detener);
+            }
+            self.deadline = Some(tokio::time::Instant::now() + Duration::from_millis(300));
+        }
+    }
+}
+
 pub use crate::widget::model::{LastReading, View};
 impl View {
     /// Color del icono: verde mientras habla, amarillo en pausa y el original en lo demás.
@@ -44,6 +77,7 @@ impl View {
     fn menu(&self) -> Vec<TrayItem> {
         let tr = |s| crate::kitt::i18n::tr(self.language, s);
         vec![
+            TrayItem::action("widget", tr("Abrir widget")),
             TrayItem::action("ultima", tr("Leer última")),
             TrayItem::action("carpeta", tr("Abrir carpeta de audios")),
             // Mientras habla sale «Pausar»; en pausa, «Reanudar» con el icono de play.
@@ -92,7 +126,7 @@ impl ksni::Tray for Tray {
         }
     }
     fn activate(&mut self, _: i32, _: i32) {
-        let _ = self.tx.try_send(Action::AbrirConfiguracion);
+        let _ = self.tx.try_send(Action::PrimaryClick);
     }
     fn secondary_activate(&mut self, _: i32, _: i32) {
         let _ = self.tx.try_send(Action::Leer);
@@ -164,6 +198,7 @@ fn menu_icon(id: &str) -> Option<&'static [u8]> {
         };
     }
     Some(match id {
+        "widget" => png!("reanudar"),
         "ultima" => png!("ultima"),
         "carpeta" => png!("carpeta"),
         "pausa" => png!("pausa"),
@@ -273,6 +308,7 @@ impl Indicator {
 }
 fn menu_action(id: &str) -> Option<Action> {
     Some(match id {
+        "widget" => Action::Popup,
         "ultima" => Action::Ultima,
         "carpeta" => Action::Carpeta,
         "pausa" | "reanudar" => Action::Pausa,
@@ -447,8 +483,30 @@ mod tests {
         }
         assert!(bridge_or_sni(async { Ok(()) }).await.is_some());
     }
+    #[tokio::test]
+    async fn clic_simple_doble_y_derecho() {
+        let (tx, mut rx) = tokio::sync::mpsc::channel(4);
+        let mut clicks = Clicks::default();
+        tx.try_send(Action::PrimaryClick).unwrap();
+        tx.try_send(Action::PrimaryClick).unwrap();
+        tx.try_send(Action::Popup).unwrap();
+        assert!(matches!(clicks.next(&mut rx).await, Some(Action::Detener)));
+        assert!(matches!(clicks.next(&mut rx).await, Some(Action::Popup)));
+        tx.try_send(Action::PrimaryClick).unwrap();
+        assert!(
+            tokio::time::timeout(Duration::from_millis(10), clicks.next(&mut rx))
+                .await
+                .is_err()
+        );
+        assert!(matches!(
+            clicks.next(&mut rx).await,
+            Some(Action::PrimaryClick)
+        ));
+        assert!(clicks.deadline.is_none());
+    }
+
     #[test]
-    fn sni_publica_argb_y_abre_configuracion() {
+    fn sni_publica_argb_y_envia_clic() {
         use ksni::Tray as _;
         let (tx, mut rx) = tokio::sync::mpsc::channel(1);
         let mut tray = Tray {
@@ -461,7 +519,7 @@ mod tests {
         let pixels = icons[0].data.as_chunks::<4>().0;
         assert!(pixels.contains(&[255, 0x33, 0xd1, 0x7a]));
         tray.activate(0, 0);
-        assert!(matches!(rx.try_recv(), Ok(Action::AbrirConfiguracion)));
+        assert!(matches!(rx.try_recv(), Ok(Action::PrimaryClick)));
     }
 
     #[test]
@@ -575,6 +633,7 @@ mod tests {
             assert_eq!(
                 view.menu(),
                 vec![
+                    TrayItem::action("widget", "Abrir widget"),
                     TrayItem::action("ultima", "Leer última"),
                     TrayItem::action("carpeta", "Abrir carpeta de audios"),
                     pause,

@@ -145,6 +145,7 @@ pub fn run_kitt(
         .run(move |cx| {
             cx.set_global(shared);
             init(cx);
+            crate::widget::init(tray.clone(), runtime.clone(), cx);
             desktop::init(tray, cx);
             crate::hud::window::init(hud, runtime, cx);
             cx.spawn(async move |cx| {

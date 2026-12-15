@@ -52,8 +52,6 @@ pub struct IndicatorOptions {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tooltip: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub popup: Option<PopupOptions>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub style: Option<Style>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon_style: Option<Style>,
@@ -85,34 +83,6 @@ pub struct Style {
     pub css: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PopupOptions {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub filter: Option<Filter>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub options: Option<PlaceOptions>,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Filter {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PlaceOptions {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub below_indicator: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub margin: Option<i32>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub above: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub skip_switcher: Option<bool>,
-}
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Part {
@@ -249,17 +219,41 @@ fn registration(view: &View, icons: &Icons) -> IndicatorOptions {
     IndicatorOptions {
         icon: Some(icons.light.clone()),
         tooltip: Some(view.tooltip()),
-        popup: Some(PopupOptions {
-            filter: Some(Filter {
-                title: Some("kitt-popup".into()),
-            }),
-            options: Some(PlaceOptions {
-                margin: Some(6),
-                ..Default::default()
-            }),
-        }),
         ..look(view.state, icons)
     }
+}
+
+fn indicator_click(button: u32) -> Option<Action> {
+    match button {
+        1 => Some(Action::PrimaryClick),
+        2 => Some(Action::Leer),
+        3 => Some(Action::Popup),
+        _ => None,
+    }
+}
+
+// Shell Bridge 1.0 solo prepara automáticamente el popup para el botón izquierdo.
+// Pedir la posición antes de mostrarlo y repetirla cuando Mutter termine de
+// asignar el tamaño inicial. La segunda llamada no debe recuperar el foco.
+pub async fn place_widget(title: String) -> anyhow::Result<()> {
+    let conn = hud_connection().await?;
+    let proxy = RawProxy::new(&conn).await?;
+    let filter = serde_json::json!({"title":title}).to_string();
+    let mut options = serde_json::json!({
+        "belowIndicator":"kitt", "margin":6, "above":true,
+        "skipSwitcher":true, "focus":true
+    });
+    for attempt in 0..5 {
+        match proxy.place_mine(&filter, &options.to_string(), 50).await {
+            Ok(_) => break,
+            Err(error) if attempt == 4 => return Err(error.into()),
+            Err(_) => tokio::time::sleep(std::time::Duration::from_millis(15)).await,
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(120)).await;
+    options["focus"] = false.into();
+    proxy.place_mine(&filter, &options.to_string(), 40).await?;
+    Ok(())
 }
 
 pub struct Bridge {
@@ -293,8 +287,7 @@ impl Bridge {
                     signal = clicks.next() => {
                         let Some(signal) = signal else { break };
                         if let Ok(args) = signal.args() && args.id == "kitt" {
-                            let action = match args.button { 1 => Action::Popup, 2 => Action::Leer, 3 => Action::AbrirConfiguracion, _ => continue };
-                            let _ = tx.try_send(action);
+                            if let Some(action) = indicator_click(args.button) { let _ = tx.try_send(action); }
                         }
                     }
                     owner = owners.next() => {
@@ -514,13 +507,14 @@ mod tests {
         assert!(!old.exists() && std::path::Path::new(&icons.light).exists());
     }
     #[test]
-    fn registro_con_popup() {
+    fn botones_del_indicador() {
         let view = View::new(&crate::kitt::tts::Status::Listo, false, false);
         let value = serde_json::to_value(registration(&view, &icons())).unwrap();
-        assert_eq!(
-            value["popup"],
-            json!({"filter":{"title":"kitt-popup"},"options":{"margin":6}})
-        );
+        assert!(value.get("popup").is_none());
+        assert!(matches!(indicator_click(1), Some(Action::PrimaryClick)));
+        assert!(matches!(indicator_click(3), Some(Action::Popup)));
+        assert!(matches!(indicator_click(2), Some(Action::Leer)));
+        assert!(indicator_click(4).is_none());
         assert_eq!(value["icon"], "/i/light.svg");
         assert_eq!(value["tooltip"], view.tooltip());
     }

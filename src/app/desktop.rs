@@ -50,7 +50,6 @@ pub(super) fn sync_language(cx: &mut App) {
     }
 }
 pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
-    crate::widget::init(tray.clone(), cx);
     cx.set_global(Controls {
         tray,
         status: 0,

@@ -51,6 +51,7 @@ pub(crate) struct Popup {
     generation: u64,
     view: View,
     tray: Sender<Action>,
+    runtime: tokio::runtime::Handle,
 }
 impl Global for Popup {}
 pub(crate) fn source_ms(generation: u64, cx: &App) -> u64 {
@@ -60,13 +61,14 @@ pub(crate) fn source_ms(generation: u64, cx: &App) -> u64 {
         .map_or(0, |r| r.source_ms)
 }
 
-pub fn init(tray: Sender<Action>, cx: &mut App) {
+pub fn init(tray: Sender<Action>, runtime: tokio::runtime::Handle, cx: &mut App) {
     cx.set_global(Popup {
         visibility: Visibility::default(),
         handle: None,
         generation: 0,
         view: View::new(&crate::kitt::tts::Status::Listo, false, false),
         tray,
+        runtime,
     });
 }
 pub fn receive(view: View, cx: &mut App) {
@@ -93,6 +95,11 @@ pub fn toggle(cx: &mut App) {
     }
     popup.generation += 1;
     let generation = popup.generation;
+    // El título único evita que un reintento mueva el popup de la apertura siguiente.
+    let title = format!("kitt-popup-{generation}");
+    let placement = popup
+        .runtime
+        .spawn(crate::kitt::shell_bridge::place_widget(title.clone()));
     let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
@@ -100,7 +107,7 @@ pub fn toggle(cx: &mut App) {
         window_decorations: Some(WindowDecorations::Client),
         // La extensión ubica el widget bajo el ícono buscándolo por título al aparecer.
         titlebar: Some(TitlebarOptions {
-            title: Some("kitt-popup".into()),
+            title: Some(title.clone().into()),
             ..Default::default()
         }),
         is_resizable: false,
@@ -113,7 +120,7 @@ pub fn toggle(cx: &mut App) {
         ..Default::default()
     };
     let pending = cx.open_window(options, move |window, cx| {
-        window.set_window_title("kitt-popup");
+        window.set_window_title(&title);
         // El desenfoque de GNOME cubre la ventana entera: con el radio de la tarjeta
         // queda redondeado como ella y no asoman esquinas rectas.
         window.set_client_corner_radii(Corners::all(scaled(view::RADIUS)));
@@ -121,7 +128,10 @@ pub fn toggle(cx: &mut App) {
             let focus = cx.focus_handle();
             window.focus(&focus, cx);
             cx.observe_window_activation(window, move |card: &mut Card, window, cx| {
-                if window.is_window_active() || cx.global::<Popup>().generation != generation {
+                if window.is_window_active()
+                    || cx.global::<Popup>().generation != generation
+                    || !cx.global::<Popup>().visibility.visible
+                {
                     return;
                 }
                 // Una acción interna puede abrir otra ventana sin que el puntero
@@ -166,7 +176,7 @@ pub fn toggle(cx: &mut App) {
             // Un segundo clic puede llegar mientras el compositor crea la ventana.
             match result {
                 Ok(handle) if popup.generation == generation && popup.visibility.visible => {
-                    popup.handle = Some(handle)
+                    popup.handle = Some(handle);
                 }
                 Ok(handle) => {
                     let _ = handle.update(cx, |_, w, _| w.remove_window());
@@ -179,6 +189,9 @@ pub fn toggle(cx: &mut App) {
                 }
             }
         });
+        if let Ok(Err(error)) = placement.await {
+            tracing::debug!(%error, "No se pudo ubicar el widget bajo el icono");
+        }
     })
     .detach();
 }

@@ -179,7 +179,10 @@ fn prepare_hud(hud: Option<&crate::hud::HudSender>, engine: &Engine, command: &C
 }
 /// Si la orden no terminó leyendo (sin selección, error), cierra la ventana preparada.
 fn settle_hud(hud: Option<&crate::hud::HudSender>, prepared: bool, response: &str) {
-    if prepared && response != "hablando" && let Some(hud) = hud {
+    if prepared
+        && response != "hablando"
+        && let Some(hud) = hud
+    {
         hud.send(crate::hud::HudEvent::Ended);
     }
 }
@@ -324,6 +327,7 @@ pub async fn app(
     let monitor = history::Monitor::start(paths.audios.clone(), shared.clone())?;
     let engine = Engine::start(shared.clone(), player.clone(), paths.audios.clone())?;
     let (tray_tx, mut tray_rx) = tray_channel;
+    let mut clicks = tray::Clicks::default();
     let mut popup_view: Option<View> = None;
     let mut popup_progress_at = Instant::now();
     let mut indicator = Indicator::start(
@@ -409,8 +413,10 @@ pub async fn app(
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute(&engine,paths,command.clone(),Instant::now()).await;
                     settle_hud(hud.as_ref(), prepared, &response); }
-                Some(action) = tray_rx.recv() => {
+                Some(action) = clicks.next(&mut tray_rx) => {
                     let command = match action {
+                        tray::Action::PrimaryClick if engine.busy() => Command::Pausa,
+                        tray::Action::PrimaryClick => Command::Leer,
                         tray::Action::Saltar(index) => {
                             if engine.busy() { engine.seek(index); }
                             else if let Ok(Some(path)) = history::latest(&paths.audios)
@@ -443,7 +449,7 @@ pub async fn app(
                     };
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);
-                    let response = execute_selection(&engine,paths,command.clone(),Instant::now(),matches!(action, tray::Action::LeerPrimaria)).await;
+                    let response = execute_selection(&engine,paths,command.clone(),Instant::now(),matches!(action, tray::Action::LeerPrimaria | tray::Action::PrimaryClick)).await;
                     settle_hud(hud.as_ref(), prepared, &response);
                     tracing::debug!(%response, "Orden de la bandeja atendida");
                     if command == Command::Salir { break; }

@@ -53,7 +53,7 @@ Sin `--purge` se conservan audios, voces, historial y ajustes. La desinstalació
 
 1. Arranca **Kitt** desde el menú de aplicaciones o ejecuta `kitt app`.
 2. Selecciona texto y pulsa **Ctrl+Alt+L**. La primera vez, GNOME puede pedir que concedas el atajo. Pulsa de nuevo para detener.
-3. Con Shell Bridge, el clic izquierdo abre los controles de lectura, el central lee y el derecho abre la configuración. Desde la bandeja puedes leer la última grabación, abrir los audios, pausar o reanudar, detener, abrir la configuración y cerrar la app.
+3. En el icono de Kitt, un clic izquierdo lee el texto seleccionado, pausa la lectura o la reanuda. Un doble clic izquierdo detiene la lectura. Con Shell Bridge, el clic derecho abre o cierra el widget. En otras bandejas, elige «Abrir widget» en el menú contextual. Desde la bandeja puedes leer la última grabación, abrir los audios, pausar o reanudar, detener, abrir la configuración y cerrar la app.
 4. El indicador muestra la actividad: pasa el ratón y pulsa el centro para pausar o reanudar; arrástralo hacia el borde de la pantalla para detener.
 5. La ventana reúne General, Voces, Phonon, Lectura, Historial, Indicador y Ajustes. Permite grabar los atajos de lectura y siguiente favorita, elegir voces y favoritas, subir voces propias, configurar el indicador, probar el normalizador y gestionar las lecturas guardadas.
 

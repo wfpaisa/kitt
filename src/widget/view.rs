@@ -60,7 +60,12 @@ fn button(glyph: Icon, key: &'static str, action: Action, size: f32, cx: &App) -
                 }),
         )
         .tooltip(move |_, cx| cx.new(|_| Tooltip(key)).into())
-        .on_click(move |_, _, cx| send(action, cx))
+        .on_click(move |_, window, cx| {
+            if matches!(action, Action::Carpeta | Action::AbrirConfiguracion) {
+                close(window, cx);
+            }
+            send(action, cx);
+        })
 }
 
 fn top(v: &View, s: &Settings, cx: &App) -> Div {
