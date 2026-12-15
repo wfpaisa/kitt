@@ -1,6 +1,6 @@
 /target/
 /results/
-tareas/logs/
+/tareas/
 
 # Configuración local de Codex
 .codex/

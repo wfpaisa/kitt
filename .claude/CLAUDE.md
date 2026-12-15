@@ -3,7 +3,7 @@
 Kitt lee la selección de Wayland con Phonon local. Es un derivado de
 `plane-rust-base` con interfaz GPUI. Conserva la identidad `dev.kitt.Kitt`,
 la CLI y los datos de la versión Rune en `~/.local/share/kitt`.
-Consulta `PLAN.md`, el `CLAUDE.md` del base y los resúmenes en `tareas/`.
+Consulta `PLAN.md`, el `CLAUDE.md` del base y los resúmenes en `tareas/` (local, fuera de git).
 El proyecto anterior en `/home/projects/kit` es referencia de solo lectura.
 
 ## Trabajo por etapas
