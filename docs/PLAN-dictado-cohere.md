@@ -53,3 +53,5 @@ Preferir inserción directa mediante AT-SPI EditableText cuando funcione y verif
 - [x] Etapa 1. Compilar cohere-transcribe-rs 2.0.1 y libtorch CPU 2.7.0 en x86_64. Cargar el snapshot local bb5db01 de Nano y reconocer sample2.wav en inglés.
 - [x] Etapa 2. Auxiliar Rust con entrada PCM, nivel, detección por energía, parciales, finales y cola acotada. Pruebas de silencio y pausa.
 - [ ] Comparar con Python en español y medir latencia p95. Validar cortes largos. Un ensayo con corte a 6 s introdujo un «We» adicional en sample1. Se mantiene el límite previsto de 20 s.
+- [x] Etapa 2. Registrar dictar en el portal y dconf, añadir la orden kitt dictar y los ajustes de idioma, dispositivo, modo y atajo. Un solo proceso de barra por servicio.
+- [x] Reconocer la muestra es_419-1664 en español. El resultado final coincide con la referencia de Transformers incluida en tests/samples.json del modelo.

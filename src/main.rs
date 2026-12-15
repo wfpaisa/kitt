@@ -68,6 +68,8 @@ enum Command {
     /// Lee la selección o detiene la lectura actual.
     #[command(help_template = "{about-with-newline}\nUso: {usage}\n\nOpciones:\n{options}")]
     Leer,
+    /// Inicia o detiene el dictado local.
+    Dictar,
     /// Detiene la lectura.
     #[command(help_template = "{about-with-newline}\nUso: {usage}\n\nOpciones:\n{options}")]
     Parar,
@@ -187,6 +189,7 @@ fn run() -> Result<()> {
         command => {
             let command = match command {
                 Command::Abrir => service::Command::Abrir,
+                Command::Dictar => service::Command::Dictar,
                 Command::Leer => service::Command::Leer,
                 Command::Parar => service::Command::Parar,
                 Command::Pausa => service::Command::Pausa,

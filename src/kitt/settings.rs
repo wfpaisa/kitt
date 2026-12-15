@@ -149,6 +149,14 @@ pub struct Settings {
     pub random_favorite: bool,
     #[serde(default)]
     pub next_voice_shortcut: String,
+    #[serde(default = "dictation_shortcut")]
+    pub dictation_shortcut: String,
+    #[serde(default)]
+    pub dictation_auto: bool,
+    #[serde(default = "dictation_language")]
+    pub dictation_language: String,
+    #[serde(default)]
+    pub dictation_device: String,
     #[serde(default)]
     pub launch_at_login: bool,
     #[serde(default = "enabled")]
@@ -249,6 +257,12 @@ fn variation() -> f32 {
 fn gain() -> f32 {
     1.0
 }
+fn dictation_shortcut() -> String {
+    "<Super><Alt>d".into()
+}
+fn dictation_language() -> String {
+    "es".into()
+}
 fn shortcut() -> String {
     "<Control><Alt>l".into()
 }
@@ -264,6 +278,10 @@ impl Default for Settings {
             favorite_voices: Vec::new(),
             random_favorite: false,
             next_voice_shortcut: String::new(),
+            dictation_shortcut: dictation_shortcut(),
+            dictation_auto: false,
+            dictation_language: dictation_language(),
+            dictation_device: String::new(),
             launch_at_login: false,
             pause_media: true,
             blur: false,

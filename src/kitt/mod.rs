@@ -1,6 +1,7 @@
 pub mod autostart;
 pub mod bridge;
 pub mod clipboard;
+pub mod dictation;
 pub mod gpu;
 pub mod history;
 pub mod html;

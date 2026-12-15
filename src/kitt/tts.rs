@@ -157,6 +157,7 @@ pub fn phrase_at(text: &str, ranges: &[std::ops::Range<usize>], position: f32) -
         .unwrap_or(ranges.len().saturating_sub(1))
 }
 pub struct Engine {
+    dictation: Mutex<super::dictation::Session>,
     reader: Arc<Mutex<Reader>>,
     tx: Sender<Command>,
     shared: Shared,
@@ -297,6 +298,7 @@ impl Engine {
             })
             .context("No se pudo iniciar el hilo del motor")?;
         Ok(Self {
+            dictation: Mutex::default(),
             reader,
             shared,
             tx,
@@ -435,6 +437,15 @@ impl Engine {
     }
     pub fn copy_selection(&self) -> bool {
         self.shared.get().copy_selection
+    }
+    pub fn dictate(&self) -> Result<&'static str> {
+        if matches!(self.status(), Status::Hablando) {
+            self.toggle_pause();
+        }
+        self.dictation
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .toggle(&self.shared.get())
     }
     pub fn language(&self) -> crate::kitt::i18n::Language {
         self.shared.get().language
@@ -1578,6 +1589,7 @@ mod tests {
         let (reload, reload_rx) = mpsc::channel();
         let player = Player::for_test();
         let engine = Engine {
+            dictation: Mutex::default(),
             reader: Arc::default(),
             shared: shared.clone(),
             tx,
@@ -1763,6 +1775,7 @@ mod tests {
         let player = Player::for_test();
         let (tx, rx) = mpsc::channel();
         let engine = Engine {
+            dictation: Mutex::default(),
             reader: Arc::default(),
             tx,
             shared: Shared::new(Settings::default(), "/tmp/kitt-test.json".into()),
@@ -1944,6 +1957,7 @@ mod reader_tests {
         let (tx, _rx) = mpsc::channel();
         let (reload, _) = mpsc::channel();
         let engine = Engine {
+            dictation: Mutex::default(),
             reader: Arc::default(),
             tx,
             shared: Shared::new(Settings::default(), "/tmp/kitt-lector.json".into()),

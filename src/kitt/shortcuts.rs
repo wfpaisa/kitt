@@ -42,7 +42,10 @@ pub async fn run(
         }
         let mut trigger = shared.get().shortcut;
         let mut next_trigger = shared.get().next_voice_shortcut;
-        if let Err(error) = store_in_gnome(&trigger, &next_trigger, shared.get().language) {
+        let dictation = shared.get().dictation_shortcut;
+        if let Err(error) =
+            store_in_gnome(&trigger, &next_trigger, &dictation, shared.get().language)
+        {
             tracing::warn!(%error, "No se pudieron guardar los atajos en GNOME");
             handle.send(UiEvent::ShortcutError(error.to_string()));
         }
@@ -63,12 +66,12 @@ pub async fn run(
                 }
                 result = changes.changed() => {
                     if result.is_err() { return; }
-                    let changed = { let s = changes.borrow_and_update(); s.shortcut != trigger || s.next_voice_shortcut != next_trigger };
+                    let changed = { let s = changes.borrow_and_update(); s.shortcut != trigger || s.next_voice_shortcut != next_trigger || s.dictation_shortcut != dictation };
                     if changed {
                         let settings = shared.get();
                         let portal = shared.portal.lock().unwrap_or_else(|e| e.into_inner()).clone();
                         // Guardar la respuesta del portal no debe volver a registrar la sesión.
-                        let matches = portal.granted.as_deref().is_some_and(|g| normalize_trigger(g) == settings.shortcut)
+                        let matches = settings.dictation_shortcut == dictation && portal.granted.as_deref().is_some_and(|g| normalize_trigger(g) == settings.shortcut)
                             && portal.next_granted.as_deref().is_none_or(|g| normalize_trigger(g) == settings.next_voice_shortcut);
                         if matches { trigger = settings.shortcut; next_trigger = settings.next_voice_shortcut; }
                         else { break None; }
@@ -97,7 +100,9 @@ pub async fn run(
                 }
                 let changed = {
                     let s = changes.borrow_and_update();
-                    s.shortcut != trigger || s.next_voice_shortcut != next_trigger
+                    s.shortcut != trigger
+                        || s.next_voice_shortcut != next_trigger
+                        || s.dictation_shortcut != dictation
                 };
                 if changed {
                     break;
@@ -317,6 +322,17 @@ async fn bind(
                 &session,
                 vec![
                     ("leer", options),
+                    ("dictar", {
+                        let mut options = HashMap::from([(
+                            "description",
+                            Value::from("Iniciar o detener dictado"),
+                        )]);
+                        let trigger = shared.get().dictation_shortcut;
+                        if !trigger.is_empty() {
+                            options.insert("preferred_trigger", Value::from(trigger));
+                        }
+                        options
+                    }),
                     ("siguiente-voz", {
                         let next = shared.get().next_voice_shortcut;
                         let mut options = HashMap::from([(
@@ -368,7 +384,12 @@ async fn bind(
 /// GNOME ignora `preferred_trigger` una vez guardado el atajo y solo deja cambiarlo en su diálogo.
 /// Para que la grabadora de la app funcione se escribe la configuración guardada de esta app
 /// y la siguiente sesión del portal la toma.
-fn store_in_gnome(trigger: &str, next: &str, language: crate::kitt::i18n::Language) -> Result<()> {
+fn store_in_gnome(
+    trigger: &str,
+    next: &str,
+    dictation: &str,
+    language: crate::kitt::i18n::Language,
+) -> Result<()> {
     let gnome = std::env::var("XDG_CURRENT_DESKTOP")
         .is_ok_and(|desktop| desktop.split(':').any(|d| d.eq_ignore_ascii_case("GNOME")));
     if !gnome {
@@ -377,6 +398,7 @@ fn store_in_gnome(trigger: &str, next: &str, language: crate::kitt::i18n::Langua
     let value = gnome_value(
         trigger,
         next,
+        dictation,
         crate::kitt::i18n::tr(language, "Pasar a la siguiente voz favorita"),
         crate::kitt::i18n::tr(language, "Leer la selección en voz alta"),
     );
@@ -397,6 +419,7 @@ fn store_in_gnome(trigger: &str, next: &str, language: crate::kitt::i18n::Langua
 fn gnome_value(
     trigger: &str,
     next: &str,
+    dictation: &str,
     next_description: &str,
     read_description: &str,
 ) -> String {
@@ -414,9 +437,10 @@ fn gnome_value(
         )
     };
     format!(
-        "[{}, {}]",
+        "[{}, {}, {}]",
         entry("leer", trigger, read_description),
-        entry("siguiente-voz", next, next_description)
+        entry("siguiente-voz", next, next_description),
+        entry("dictar", dictation, "Iniciar o detener dictado")
     )
 }
 
@@ -578,13 +602,14 @@ mod tests {
             gnome_value(
                 "<Control><Alt>l",
                 "",
+                "<Super><Alt>d",
                 "Siguiente",
                 "Leer la selección en voz alta"
             ),
-            "[('leer', {'shortcuts': <['<Control><Alt>l']>, 'description': <'Leer la selección en voz alta'>}), ('siguiente-voz', {'description': <'Siguiente'>})]"
+            "[('leer', {'shortcuts': <['<Control><Alt>l']>, 'description': <'Leer la selección en voz alta'>}), ('siguiente-voz', {'description': <'Siguiente'>}), ('dictar', {'shortcuts': <['<Super><Alt>d']>, 'description': <'Iniciar o detener dictado'>})]"
         );
         assert!(
-            gnome_value("a", "<Super>k", "l'x", "Leer")
+            gnome_value("a", "<Super>k", "", "l'x", "Leer")
                 .contains("<['<Super>k']>, 'description': <'l\\'x'>")
         );
     }

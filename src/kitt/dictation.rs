@@ -1,0 +1,57 @@
+//! Una barra por servicio. Cerrar el canal también cancela la captura al salir.
+use super::settings::Settings;
+use anyhow::{Context, Result};
+use std::{
+    io::Write,
+    process::{Child, Command, Stdio},
+};
+
+#[derive(Default)]
+pub struct Session(Option<Child>);
+impl Session {
+    pub fn toggle(&mut self, settings: &Settings) -> Result<&'static str> {
+        if let Some(child) = &mut self.0
+            && child.try_wait()?.is_none()
+        {
+            child
+                .stdin
+                .as_mut()
+                .context("Sin canal de dictado")?
+                .write_all(b"s")?;
+            return Ok("deteniendo dictado");
+        }
+        let dir = std::env::current_exe()?
+            .parent()
+            .context("Sin directorio del ejecutable")?
+            .to_owned();
+        let helper = dir.join("../libexec/kitt/kitt-dictation");
+        let path = if helper.is_file() {
+            helper
+        } else {
+            dir.join("kitt-dictation")
+        };
+        let mut command = Command::new(path);
+        if settings.dictation_auto {
+            command.arg("--auto");
+        }
+        command.env("KITT_DICTATION_LANGUAGE", &settings.dictation_language);
+        if !settings.dictation_device.is_empty() {
+            command.env("PULSE_SOURCE", &settings.dictation_device);
+        }
+        self.0 = Some(
+            command
+                .stdin(Stdio::piped())
+                .spawn()
+                .context("No se pudo iniciar la barra de dictado")?,
+        );
+        Ok("dictando")
+    }
+}
+impl Drop for Session {
+    fn drop(&mut self) {
+        if let Some(child) = &mut self.0 {
+            drop(child.stdin.take());
+            let _ = child.wait();
+        }
+    }
+}

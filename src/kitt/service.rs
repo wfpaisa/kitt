@@ -30,6 +30,7 @@ use tokio::{
 pub enum Command {
     Abrir,
     Leer,
+    Dictar,
     Parar,
     Pausa,
     Ultima,
@@ -47,6 +48,7 @@ impl Command {
         }
         match line.trim() {
             "abrir" => Some(Self::Abrir),
+            "dictar" => Some(Self::Dictar),
             "leer" => Some(Self::Leer),
             "parar" => Some(Self::Parar),
             "pausa" => Some(Self::Pausa),
@@ -62,6 +64,7 @@ impl Command {
         match self {
             Self::Reproducir(id) => return format!("reproducir {id}"),
             Self::Abrir => "abrir",
+            Self::Dictar => "dictar",
             Self::Leer => "leer",
             Self::Parar => "parar",
             Self::Pausa => "pausa",
@@ -198,6 +201,13 @@ async fn execute_selection(
     primary: bool,
 ) -> String {
     match command {
+        Command::Dictar => match engine.dictate() {
+            Ok(status) => status.into(),
+            Err(error) => {
+                tracing::warn!(%error,"Dictado");
+                format!("error: {error:#}")
+            }
+        },
         Command::SiguienteVoz => match engine.next_voice() {
             Ok(Some(name)) => {
                 crate::kitt::notifications::voice(name.clone(), engine.language());
@@ -599,6 +609,7 @@ mod tests {
         for c in [
             Command::Abrir,
             Command::Leer,
+            Command::Dictar,
             Command::Parar,
             Command::Pausa,
             Command::Ultima,
