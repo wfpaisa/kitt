@@ -162,7 +162,11 @@ static void deliver(void) {
     return;
   if (destination) {
     g_autofree char *value =
-        g_strconcat(delivered ? " " : "", pending->str, NULL);
+        g_strconcat(delivered && !g_utf8_strchr(".,;:!?…", -1,
+                                                g_utf8_get_char(pending->str))
+                        ? " "
+                        : "",
+                    pending->str, NULL);
     if (destination_insert(value)) {
       delivered = TRUE;
       g_string_append(written, value);

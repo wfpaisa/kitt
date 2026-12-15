@@ -17,6 +17,19 @@ impl Hypothesis {
     pub fn update(&mut self, text: &str, end: bool) -> Update {
         let words: Vec<_> = text.split_whitespace().map(str::to_owned).collect();
         let mut result = Update::default();
+        // La puntuación puede llegar después de la palabra ya escrita.
+        let mut suffix = "";
+        if let Some((last, prefix)) = self.sent.split_last()
+            && words.starts_with(prefix)
+            && let Some(next) = words.get(prefix.len())
+            && let Some(tail) = next.strip_prefix(last)
+            && !tail.is_empty()
+            && tail.chars().all(|c| ".,;:!?…".contains(c))
+            && (end || self.previous.get(prefix.len()) == Some(next))
+        {
+            suffix = tail;
+            self.sent = words[..self.sent.len()].to_vec();
+        }
         if !words.starts_with(&self.sent) {
             // La discrepancia puede desaparecer en la siguiente hipótesis.
             // Si persiste al cerrar la frase, ofrecer la versión final completa.
@@ -31,13 +44,17 @@ impl Hypothesis {
                     .zip(&self.previous)
                     .take_while(|(a, b)| a == b)
                     .count();
-                common
-                    .min(words.len().saturating_sub(2))
-                    .max(self.sent.len())
+                common.max(self.sent.len())
             } else {
                 0
             };
             result.confirmed = words[self.sent.len()..stable].join(" ");
+            if !suffix.is_empty() {
+                if !result.confirmed.is_empty() {
+                    result.confirmed.insert(0, ' ');
+                }
+                result.confirmed.insert_str(0, suffix);
+            }
             result.preview = words[stable..].join(" ");
             self.sent = words[..stable].to_vec();
         }
@@ -63,12 +80,20 @@ mod tests {
     fn repeated_words_are_preserved_once_per_position() {
         let mut h = automatic();
         assert_eq!(h.update("Sí, sí, quiero dos", false).confirmed, "");
-        assert_eq!(h.update("Sí, sí, quiero tres", false).confirmed, "Sí, sí,");
         assert_eq!(
-            h.update("Sí, sí, quiero tres.", true).confirmed,
-            "quiero tres."
+            h.update("Sí, sí, quiero tres", false).confirmed,
+            "Sí, sí, quiero"
         );
+        assert_eq!(h.update("Sí, sí, quiero tres.", true).confirmed, "tres.");
         assert_eq!(h.update("Sí, sí.", true).confirmed, "Sí, sí.");
+    }
+    #[test]
+    fn last_word_needs_no_following_word() {
+        let mut h = automatic();
+        assert_eq!(h.update("Hola", false).confirmed, "");
+        assert_eq!(h.update("Hola", false).confirmed, "Hola");
+        assert_eq!(h.update("Hola.", true).confirmed, ".");
+        assert_eq!(h.update("Sí", true).confirmed, "Sí");
     }
     #[test]
     fn divergence_never_rewrites_another_application() {
