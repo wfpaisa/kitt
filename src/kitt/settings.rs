@@ -12,6 +12,15 @@ pub enum IndicatorPosition {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+pub enum IndicatorMonitor {
+    #[default]
+    Active,
+    #[serde(untagged)]
+    Index(u32),
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum IndicatorStyle {
     #[default]
     Kitt,
@@ -157,6 +166,8 @@ pub struct Settings {
     #[serde(default)]
     pub indicator_position: IndicatorPosition,
     #[serde(default)]
+    pub indicator_monitor: IndicatorMonitor,
+    #[serde(default)]
     pub indicator_style: IndicatorStyle,
     #[serde(default)]
     pub indicator_color: IndicatorColor,
@@ -261,6 +272,7 @@ impl Default for Settings {
             extra: Default::default(),
             vulkan_icd: vulkan_icd(),
             indicator_position: IndicatorPosition::Top,
+            indicator_monitor: Default::default(),
             indicator_style: Default::default(),
             indicator_color: Default::default(),
             indicator_size: Default::default(),
@@ -530,6 +542,34 @@ mod tests {
         }
         Ok(())
     }
+    #[test]
+    fn monitor_del_indicador() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("settings.json");
+        for (raw, expected) in [
+            (r#"{}"#, IndicatorMonitor::Active),
+            (
+                r#"{"indicator_monitor":"active"}"#,
+                IndicatorMonitor::Active,
+            ),
+            (r#"{"indicator_monitor":0}"#, IndicatorMonitor::Index(0)),
+            (r#"{"indicator_monitor":2}"#, IndicatorMonitor::Index(2)),
+        ] {
+            std::fs::write(&path, raw).unwrap();
+            let s = Settings::load(&path);
+            assert_eq!(s.indicator_monitor, expected);
+            let value = serde_json::to_value(s).unwrap();
+            let original: serde_json::Value = serde_json::from_str(raw).unwrap();
+            assert_eq!(
+                value["indicator_monitor"],
+                original
+                    .get("indicator_monitor")
+                    .cloned()
+                    .unwrap_or(serde_json::json!("active"))
+            );
+        }
+    }
+
     #[test]
     fn ajustes_del_indicador_y_vulkan() {
         let dir = tempfile::tempdir().unwrap();

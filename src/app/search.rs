@@ -123,6 +123,8 @@ mod tests {
         }
         assert_eq!(first_item("MUSICA"), Some(t("app.media")));
         assert_eq!(first_item("posicion"), Some(t("app.position")));
+        // kitt: la fila de monitor se indexa desde los destinos del indicador.
+        assert_eq!(first_item("monitor activo"), Some(t("app.monitor")));
         assert!(page_hits("   ").is_empty());
         assert_eq!(fold("ÇA Ñ œ E\u{301} 中文 हिन्दी"), "ca n oe e 中文 हिन्दी");
         for q in [

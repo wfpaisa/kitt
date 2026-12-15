@@ -1,4 +1,6 @@
-use super::settings::{IndicatorColor, IndicatorPosition, IndicatorSize, IndicatorStyle};
+use super::settings::{
+    IndicatorColor, IndicatorMonitor, IndicatorPosition, IndicatorSize, IndicatorStyle,
+};
 use crate::{hud::HudEvent, widget::model::View};
 
 pub enum UiEvent {
@@ -19,6 +21,7 @@ pub enum UiEvent {
         IndicatorColor,
         IndicatorSize,
         IndicatorPosition,
+        IndicatorMonitor,
     ),
     Quit,
 }

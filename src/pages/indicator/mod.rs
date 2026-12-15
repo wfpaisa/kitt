@@ -6,7 +6,9 @@ use super::{
 use crate::{
     app,
     i18n::t,
-    kitt::settings::{IndicatorColor, IndicatorPosition, IndicatorSize, IndicatorStyle, Shared},
+    kitt::settings::{
+        IndicatorColor, IndicatorMonitor, IndicatorPosition, IndicatorSize, IndicatorStyle, Shared,
+    },
     theme::*,
     ui::{
         button::Button,
@@ -22,6 +24,7 @@ destinations! {
     Indicator, IndicatorAnchor,
     "app.nav.indicator" => {
         Position => ("app.position", None, "app.positions"),
+        Monitor => ("app.monitor", None, "app.activeMonitor"),
         Style => ("app.style", None, "app.styles"),
         Size => ("app.size", None, "app.sizes"),
         Color => ("app.color", None, "app.color"),
@@ -47,12 +50,15 @@ pub struct IndicatorPage {
     demo: crate::hud::window::Animation,
     form: Form,
     style: Entity<Select>,
+    monitor: Entity<Select>,
+    monitors: Vec<crate::kitt::shell_bridge::Monitor>,
+    query: Option<Task<()>>,
     help: bool,
     focus: FocusHandle,
     previous: Option<FocusHandle>,
 }
 impl IndicatorPage {
-    pub fn new(cx: &mut Context<Self>) -> Self {
+    pub fn new(visible: bool, cx: &mut Context<Self>) -> Self {
         let index = cx.global::<Shared>().get().indicator_style as usize;
         let style = cx.new(|cx| Select::new(STYLES, index, cx));
         cx.subscribe(&style, |_, select, event: &Selected, cx| {
@@ -63,7 +69,25 @@ impl IndicatorPage {
             cx.notify();
         })
         .detach();
-        Self {
+        let monitor = cx.new(|cx| Select::new(&[("app.activeMonitor", true)], 0, cx));
+        cx.subscribe(&monitor, |page, _, event: &Selected, cx| {
+            let choice = match event.0 {
+                0 => IndicatorMonitor::Active,
+                i => {
+                    let Some(monitor) = page.monitors.get(i - 1) else {
+                        return;
+                    };
+                    IndicatorMonitor::Index(monitor.index)
+                }
+            };
+            app::save(cx, |s| s.indicator_monitor = choice);
+            cx.notify();
+        })
+        .detach();
+        let mut page = Self {
+            monitor,
+            monitors: Vec::new(),
+            query: None,
             animation: Default::default(),
             demo: Default::default(),
             form: Form::new(ITEMS),
@@ -71,7 +95,68 @@ impl IndicatorPage {
             help: false,
             focus: cx.focus_handle(),
             previous: None,
+        };
+        if visible {
+            page.set_visible(true, cx);
         }
+        page
+    }
+
+    pub fn set_visible(&mut self, visible: bool, cx: &mut Context<Self>) {
+        self.monitors.clear();
+        self.query = visible.then(|| {
+            let updates = crate::hud::window::monitors(cx);
+            cx.spawn(async move |page, cx| {
+                while let Ok(monitors) = updates.recv().await {
+                    if page
+                        .update(cx, |page, cx| {
+                            page.monitors = monitors;
+                            cx.notify();
+                        })
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            })
+        });
+        cx.notify();
+    }
+
+    fn monitor_row(
+        &self,
+        choice: IndicatorMonitor,
+        hidden: bool,
+        cx: &mut Context<Self>,
+    ) -> (Anchor, Div) {
+        let enabled = !hidden && !self.monitors.is_empty();
+        let mut labels = vec![t("app.activeMonitor").into()];
+        let mut selected = 0;
+        for m in &self.monitors {
+            if choice == IndicatorMonitor::Index(m.index) {
+                selected = labels.len();
+            }
+            let mut label = format!(
+                "{} {} · {} × {}",
+                t("app.monitor"),
+                m.index + 1,
+                m.width,
+                m.height
+            );
+            if m.primary {
+                label.push_str(&format!(" ({})", t("app.primaryMonitor")));
+            }
+            labels.push(label.into());
+        }
+        self.monitor.update(cx, |select, cx| {
+            select.set_dynamic(labels, selected, enabled, cx)
+        });
+        let (anchor, control) = row(
+            &ITEMS[IndicatorAnchor::Monitor as usize],
+            div().w(u(330.)).child(self.monitor.clone()),
+            cx,
+        );
+        (anchor, control.when(!enabled, |d| d.opacity(0.5)))
     }
     pub fn reveal(&mut self, anchor: IndicatorAnchor, w: &mut Window, cx: &mut Context<Self>) {
         self.form
@@ -236,10 +321,12 @@ impl Render for IndicatorPage {
                 window.focus(&page.focus, cx);
                 cx.notify();
             }));
+        let monitor = self.monitor_row(s.indicator_monitor, hidden, cx);
         let section = self.form.section(
             "app.nav.indicator",
             vec![
                 row(&ITEMS[Position as usize], position, cx),
+                monitor,
                 row(
                     &ITEMS[Style as usize],
                     div().w(u(200.)).child(self.style.clone()),

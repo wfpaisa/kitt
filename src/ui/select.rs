@@ -41,13 +41,15 @@ enum Options {
     Native(&'static [(&'static str, bool)]),
     /// Familias tipográficas: cada opción se dibuja con su fuente.
     Fonts(Vec<SharedString>),
+    // kitt: etiquetas que cambian al conectar pantallas.
+    Dynamic(Vec<SharedString>, bool),
 }
 
 impl Options {
     fn len(&self) -> usize {
         match self {
             Self::Keys(items) | Self::Native(items) => items.len(),
-            Self::Fonts(names) => names.len(),
+            Self::Fonts(names) | Self::Dynamic(names, _) => names.len(),
         }
     }
 
@@ -55,6 +57,7 @@ impl Options {
         match self {
             Self::Keys(items) => i18n::t(items[i].0).into(),
             Self::Native(items) => items[i].0.into(),
+            Self::Dynamic(names, _) => names[i].clone(),
             Self::Fonts(names) => {
                 let name = &names[i];
                 if name.as_ref() == FONT_UI {
@@ -70,6 +73,7 @@ impl Options {
         match self {
             Self::Keys(items) | Self::Native(items) => items[i].1,
             Self::Fonts(_) => true,
+            Self::Dynamic(_, enabled) => *enabled,
         }
     }
 
@@ -141,6 +145,26 @@ impl Select {
         Self::with_options(Options::Fonts(names), selected, cx).filterable(cx)
     }
 
+    // kitt: actualizar etiquetas y disponibilidad sin perder la suscripción.
+    pub fn set_dynamic(
+        &mut self,
+        labels: Vec<SharedString>,
+        selected: usize,
+        enabled: bool,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(&self.options, Options::Dynamic(old, state) if *old == labels && *state == enabled)
+        {
+            self.set_selected(selected, cx);
+            return;
+        }
+        self.open = false;
+        self.options = Options::Dynamic(labels, enabled);
+        self.selected = selected;
+        self.focus = self.focus.clone().tab_stop(enabled);
+        cx.notify();
+    }
+
     pub fn set_selected(&mut self, i: usize, cx: &mut Context<Self>) {
         if self.selected != i && i < self.options.len() {
             self.selected = i;
@@ -189,6 +213,10 @@ impl Select {
         }
     }
     fn open(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // kitt: no abrir el desplegable deshabilitado desde el teclado ni el ratón.
+        if matches!(self.options, Options::Dynamic(_, false)) {
+            return;
+        }
         self.open = true;
         self.refresh_options("");
         if let Some(filter) = &self.filter {
@@ -368,8 +396,11 @@ impl Render for Select {
                 ])
             })
             .font_weight(FontWeight::MEDIUM)
-            .cursor_pointer()
-            .hover(move |d| d.bg(fill_hover).border_color(edge_hover))
+            // kitt: reflejar el estado deshabilitado.
+            .when(!matches!(self.options, Options::Dynamic(_, false)), |d| {
+                d.cursor_pointer()
+                    .hover(move |d| d.bg(fill_hover).border_color(edge_hover))
+            })
             .child(self.label(self.selected))
             .child(icon(Icon::ChevronDown, 14., t.text_faint))
             .on_click(cx.listener(|this, _, window, cx| {

@@ -8,8 +8,8 @@ use super::{
 };
 use crate::kitt::{
     settings::{
-        IndicatorColor, IndicatorPosition as Position, IndicatorSize, IndicatorStyle as Style,
-        Settings,
+        IndicatorColor, IndicatorMonitor, IndicatorPosition as Position, IndicatorSize,
+        IndicatorStyle as Style, Settings,
     },
     shell_bridge,
 };
@@ -119,6 +119,7 @@ impl Animation {
 struct Hud {
     design: Design,
     position: Position,
+    monitor: IndicatorMonitor,
     animation: Animation,
     actions: Sender<HudAction>,
     runtime: Handle,
@@ -146,6 +147,7 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
     cx.set_global(Hud {
         design: Design::default(),
         position: Position::default(),
+        monitor: IndicatorMonitor::default(),
         animation: Animation::default(),
         actions,
         runtime,
@@ -156,20 +158,30 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         paused: false,
     });
 }
+pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>> {
+    let (tx, rx) = async_channel::bounded(1);
+    cx.global::<Hud>()
+        .runtime
+        .spawn(shell_bridge::watch_monitors(tx));
+    rx
+}
+
 pub fn configure(
     style: Style,
     color: IndicatorColor,
     size: IndicatorSize,
     position: Position,
+    monitor: IndicatorMonitor,
     cx: &mut App,
 ) {
     let hud = cx.global_mut::<Hud>();
     let design = Design(style, color, size);
-    if hud.design == design && hud.position == position {
+    if hud.design == design && hud.position == position && hud.monitor == monitor {
         return;
     }
     hud.design = design;
     hud.position = position;
+    hud.monitor = monitor;
     let paused = hud.animation.controls.paused;
     hud.animation.controls = Interaction::default();
     hud.animation.controls.paused = paused;
@@ -234,7 +246,8 @@ pub fn receive(event: HudEvent, cx: &mut App) {
 }
 fn window_size(design: Design) -> Size<Pixels> {
     let (w, h) = design.dimensions();
-    let margin = 32. * design.2.scale();
+    // Aire para la sombra (baja 6 px y se difumina unos 28) a cada lado de la píldora.
+    let margin = 2. * shell_bridge::HUD_PAD * design.2.scale();
     size(px((w + margin).round()), px((h + margin).round()))
 }
 fn reopen(cx: &mut App) {
@@ -243,6 +256,7 @@ fn reopen(cx: &mut App) {
     let generation = hud.generation;
     let old = hud.window.take();
     let position = hud.position;
+    let monitor = hud.monitor;
     let design = hud.design;
     let visible = hud.animation.model.active()
         && (hud.reading || hud.preview.is_some())
@@ -264,6 +278,7 @@ fn reopen(cx: &mut App) {
             conn,
             title.clone(),
             position == Position::Bottom,
+            monitor,
         ));
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
@@ -479,13 +494,13 @@ mod tests {
         let sender = crate::hud::HudSender::new(ui);
         let mut settings = Settings::default();
         for (style, scale, w, h) in [
-            (Style::Ring, IndicatorSize::Large, 190., 190.),
-            (Style::Kitt, IndicatorSize::Medium, 272., 80.),
+            (Style::Ring, IndicatorSize::Large, 250., 250.),
+            (Style::Kitt, IndicatorSize::Medium, 320., 128.),
         ] {
             settings.indicator_style = style;
             settings.indicator_size = scale;
             sender.configure(&settings);
-            let UiEvent::ConfigureHud(style, color, scale, _) = rx.try_recv().unwrap() else {
+            let UiEvent::ConfigureHud(style, color, scale, ..) = rx.try_recv().unwrap() else {
                 panic!()
             };
             assert_eq!(window_size(Design(style, color, scale)), size(px(w), px(h)));

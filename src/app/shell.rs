@@ -122,7 +122,7 @@ impl Shell {
             settings,
             // kitt: conservar el estado al cambiar de página.
             general: cx.new(|cx| pages::GeneralPage::new(window, cx)),
-            indicator: cx.new(pages::IndicatorPage::new),
+            indicator: cx.new(|cx| pages::IndicatorPage::new(prefs.page == Page::Indicator, cx)),
             voices: cx.new(pages::VoicesPage::new),
             phonon: cx.new(pages::PhononPage::new),
             reading: cx.new(pages::ReadingPage::new),
@@ -233,6 +233,11 @@ impl Shell {
             if page == Page::Settings {
                 self.settings
                     .update(cx, |settings, cx| settings.refresh_launcher(cx));
+            }
+            // kitt: escuchar los cambios de pantalla solo mientras se ve el indicador.
+            if page == Page::Indicator || self.prefs.page == Page::Indicator {
+                self.indicator
+                    .update(cx, |p, cx| p.set_visible(page == Page::Indicator, cx));
             }
             self.prefs.page = page;
             self.save_navigation(cx);

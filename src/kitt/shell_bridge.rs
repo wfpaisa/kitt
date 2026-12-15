@@ -1,3 +1,4 @@
+use super::settings::IndicatorMonitor;
 use crate::kitt::tray::{Action, View};
 use futures_util::StreamExt;
 use serde::Serialize;
@@ -32,6 +33,9 @@ pub async fn wait_for_service() -> anyhow::Result<()> {
     default_path = "/com/wfelipe/ShellBridge"
 )]
 trait Raw {
+    #[zbus(signal)]
+    fn monitors_changed(&self, json: String) -> zbus::Result<()>;
+    fn list_monitors(&self) -> zbus::Result<String>;
     fn place_mine(&self, filter: &str, options: &str, timeout_ms: u32) -> zbus::Result<u64>;
     fn register_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
     fn update_indicator(&self, id: &str, options: &str) -> zbus::Result<()>;
@@ -155,12 +159,26 @@ impl Icons {
         let dir = symbolic.parent().unwrap_or(std::path::Path::new("."));
         let source =
             String::from_utf8_lossy(include_bytes!("../../assets/kitt-symbolic.svg")).into_owned();
+        // GNOME Shell guarda la imagen por ruta: si el dibujo cambia, la ruta también, o
+        // seguiría el icono anterior hasta cerrar sesión.
+        let stamp = {
+            use std::hash::{Hash, Hasher};
+            let mut h = std::collections::hash_map::DefaultHasher::new();
+            source.hash(&mut h);
+            format!("{:08x}", h.finish() as u32)
+        };
+        if let Ok(entries) = std::fs::read_dir(dir) {
+            for entry in entries.flatten() {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                if name.starts_with("kitt-bar-") && !name.contains(&stamp) {
+                    let _ = std::fs::remove_file(entry.path());
+                }
+            }
+        }
         let mut paths = Vec::new();
-        for (name, color) in [
-            ("kitt-bar-light.svg", "#ffffff"),
-            ("kitt-bar-dark.svg", "#1e1e1e"),
-        ] {
-            let path = dir.join(name);
+        for (name, color) in [("light", "#ffffff"), ("dark", "#1e1e1e")] {
+            let path = dir.join(format!("kitt-bar-{name}-{stamp}.svg"));
             let svg = source.replace("color:#ffffff", &format!("color:{color}"));
             if std::fs::read_to_string(&path).ok().as_deref() != Some(svg.as_str()) {
                 std::fs::write(&path, svg)?;
@@ -327,6 +345,8 @@ impl Drop for Bridge {
 }
 
 pub const HUD_TITLE: &str = "kitt-hud";
+/// Margen de la ventana del indicador alrededor de la píldora, en píxeles lógicos.
+pub const HUD_PAD: f32 = 40.;
 
 pub async fn hud_connection() -> anyhow::Result<zbus::Connection> {
     let conn = zbus::Connection::session().await?;
@@ -342,14 +362,64 @@ pub async fn hud_connection() -> anyhow::Result<zbus::Connection> {
 pub fn hud_title(generation: u64) -> String {
     format!("{HUD_TITLE}-{generation}")
 }
+#[derive(serde::Deserialize)]
+pub struct Monitor {
+    pub index: u32,
+    pub width: u32,
+    pub height: u32,
+    pub primary: bool,
+}
+
+async fn monitors(proxy: &RawProxy<'_>) -> anyhow::Result<Vec<Monitor>> {
+    Ok(serde_json::from_str(&proxy.list_monitors().await?)?)
+}
+
+pub async fn watch_monitors(tx: async_channel::Sender<Vec<Monitor>>) -> anyhow::Result<()> {
+    let conn = hud_connection().await?;
+    let proxy = RawProxy::new(&conn).await?;
+    // Suscribirse antes de consultar para no perder una desconexión entre ambas.
+    let mut changes = proxy.receive_monitors_changed().await?;
+    let mut list = monitors(&proxy).await?;
+    while tx.send(list).await.is_ok() {
+        tokio::select! {
+            _ = tx.closed() => break,
+            signal = changes.next() => {
+                let Some(signal) = signal else { break };
+                list = serde_json::from_str(&signal.args()?.json)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+fn hud_options(
+    bottom: bool,
+    monitor: IndicatorMonitor,
+    available: &[Monitor],
+) -> serde_json::Value {
+    let mut options = serde_json::json!({"anchor":if bottom{"bottom"}else{"top"},"margin":0,"above":true,"sticky":true,"skipSwitcher":true,"focus":false});
+    if let IndicatorMonitor::Index(index) = monitor
+        && available.iter().any(|m| m.index == index)
+    {
+        options["monitor"] = index.into();
+    }
+    options
+}
+
 pub async fn place_hud(
     conn: zbus::Connection,
     title: String,
     bottom: bool,
+    monitor: IndicatorMonitor,
 ) -> anyhow::Result<()> {
     let filter = serde_json::json!({"title":title});
-    let options = serde_json::json!({"anchor":if bottom{"bottom"}else{"top"},"margin":24,"above":true,"sticky":true,"skipSwitcher":true,"focus":false});
     let proxy = RawProxy::new(&conn).await?;
+    // El monitor puede haberse desconectado desde que se guardó el ajuste.
+    let available = match monitor {
+        IndicatorMonitor::Active => Vec::new(),
+        IndicatorMonitor::Index(_) => monitors(&proxy).await.unwrap_or_default(),
+    };
+    let options = hud_options(bottom, monitor, &available);
     let (filter, options) = (filter.to_string(), options.to_string());
     // PlaceMine falla si la ventana ya existe pero aún sin título: no la ve entre las
     // existentes y espera una nueva que no llega. Se reintenta con esperas cortas.
@@ -377,6 +447,23 @@ mod tests {
             light: "/i/light.svg".into(),
             dark: "/i/dark.svg".into(),
         }
+    }
+    #[test]
+    fn monitor_en_place_mine() {
+        let available: Vec<Monitor> = serde_json::from_value(json!([
+            {"index":0,"width":2560,"height":1440,"primary":true,"scale":1}
+        ]))
+        .unwrap();
+        let active = hud_options(false, IndicatorMonitor::Active, &available);
+        assert!(active.get("monitor").is_none());
+        assert_eq!(
+            hud_options(false, IndicatorMonitor::Index(1), &available),
+            active
+        );
+        assert_eq!(
+            hud_options(true, IndicatorMonitor::Index(0), &available)["monitor"],
+            0
+        );
     }
     #[test]
     fn aspecto_por_estado() {
@@ -424,6 +511,11 @@ mod tests {
                 .contains("color:#1e1e1e")
         );
         assert!(!icons.dark.contains("symbolic"));
+        // Un icono de otra versión se borra al escribir el nuevo.
+        let old = dir.path().join("kitt-bar-light-00000000.svg");
+        std::fs::write(&old, "viejo").unwrap();
+        Icons::write(&dir.path().join("kitt-symbolic.svg")).unwrap();
+        assert!(!old.exists() && std::path::Path::new(&icons.light).exists());
     }
     #[test]
     fn registro_con_popup() {

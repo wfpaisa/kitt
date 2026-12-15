@@ -38,6 +38,7 @@ impl HudSender {
             s.indicator_color,
             s.indicator_size,
             s.indicator_position,
+            s.indicator_monitor,
         ));
     }
     pub fn send(&self, event: HudEvent) {
