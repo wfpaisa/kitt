@@ -77,6 +77,7 @@ icons! {
     Calendar => "calendar-03",
     Download => "download-04",
     Reset => "refresh-01",
+    Translate => "language-circle",
 }
 
 pub fn icon(icon: Icon, size: f32, color: Rgba) -> Svg {

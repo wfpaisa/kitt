@@ -11,6 +11,9 @@ pub const ES: &[(&str, &str)] = &[
     ("app.popup.repeat", "Repetir"),
     ("app.plainText", "Texto"),
     ("app.srt", "SRT"),
+    ("app.translateCopy", "Traducir y copiar"),
+    ("app.translateTo", "Traducir y copiar a"),
+    ("app.translatingTo", "Traduciendo a {}…"),
     ("app.srtButton", "Botón para copiar SRT"),
     (
         "app.srtButtonDetail",
@@ -326,6 +329,9 @@ pub const EN: &[(&str, &str)] = &[
     ("app.popup.repeat", "Repeat"),
     ("app.plainText", "Text"),
     ("app.srt", "SRT"),
+    ("app.translateCopy", "Translate and copy"),
+    ("app.translateTo", "Translate and copy to"),
+    ("app.translatingTo", "Translating to {}…"),
     ("app.srtButton", "SRT copy button"),
     (
         "app.srtButtonDetail",
@@ -635,6 +641,9 @@ pub const ZH: &[(&str, &str)] = &[
     ("app.popup.repeat", "重读"),
     ("app.plainText", "文本"),
     ("app.srt", "SRT"),
+    ("app.translateCopy", "翻译并复制"),
+    ("app.translateTo", "翻译并复制为"),
+    ("app.translatingTo", "正在翻译为 {}…"),
     ("app.srtButton", "复制 SRT 按钮"),
     (
         "app.srtButtonDetail",
@@ -923,6 +932,9 @@ pub const HI: &[(&str, &str)] = &[
     ("app.popup.repeat", "दोहराएँ"),
     ("app.plainText", "पाठ"),
     ("app.srt", "SRT"),
+    ("app.translateCopy", "अनुवाद करके कॉपी करें"),
+    ("app.translateTo", "अनुवाद करके कॉपी करें:"),
+    ("app.translatingTo", "{} में अनुवाद हो रहा है…"),
     ("app.srtButton", "SRT कॉपी बटन"),
     (
         "app.srtButtonDetail",
@@ -1220,6 +1232,9 @@ pub const FR: &[(&str, &str)] = &[
     ("app.popup.repeat", "Relire"),
     ("app.plainText", "Texte"),
     ("app.srt", "SRT"),
+    ("app.translateCopy", "Traduire et copier"),
+    ("app.translateTo", "Traduire et copier en"),
+    ("app.translatingTo", "Traduction en {}…"),
     ("app.srtButton", "Bouton copier SRT"),
     (
         "app.srtButtonDetail",

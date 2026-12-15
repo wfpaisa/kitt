@@ -202,6 +202,7 @@ fn toggle_card(dictation: bool, cx: &mut App) {
             });
             Card {
                 focus,
+                translation: Translation::default(),
                 opened: Instant::now(),
                 pointer: None,
                 dragging: false,
@@ -236,8 +237,21 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     .detach();
 }
 
+/// Estado de «Traducir y copiar» del widget de dictado.
+#[derive(Clone, Default, PartialEq)]
+pub(crate) enum Translation {
+    #[default]
+    Idle,
+    /// Lista de idiomas visible en lugar de las opciones.
+    Menu,
+    /// Traduciendo al idioma con este nombre.
+    Working(&'static str),
+    Failed(String),
+}
+
 struct Card {
     focus: FocusHandle,
+    translation: Translation,
     opened: Instant,
     pointer: Option<f32>,
     dragging: bool,

@@ -307,6 +307,42 @@ impl Translator {
         })?;
         rx.recv().context("El hilo del traductor terminó")?
     }
+    /// Traduce un texto completo, como el último dictado. Usa el idioma hablado si el
+    /// traductor lo admite o lo detecta, y descarga el par que falte antes de traducir.
+    pub fn translate_text(
+        self: &Arc<Self>,
+        spoken: &str,
+        target: &str,
+        text: &str,
+    ) -> Result<String> {
+        let src = if SOURCES.iter().any(|(_, code)| *code == spoken) {
+            spoken.to_owned()
+        } else {
+            detect(text, "").context("No se pudo reconocer el idioma del texto")?
+        };
+        if src == target {
+            return Ok(text.into());
+        }
+        route(&src, target)?;
+        if !self.cached(&src, target) {
+            if matches!(self.state(), State::Error(_)) {
+                self.set_state(State::Idle);
+            }
+            self.download(&src, target);
+            let started = Instant::now();
+            while !self.cached(&src, target) {
+                if let State::Error(error) = self.state() {
+                    anyhow::bail!(error);
+                }
+                anyhow::ensure!(
+                    started.elapsed() < std::time::Duration::from_secs(180),
+                    "El traductor tardó demasiado en descargarse"
+                );
+                std::thread::sleep(std::time::Duration::from_millis(250));
+            }
+        }
+        self.translate(&src, target, text)
+    }
     pub fn preload(&self, target: &str) {
         if target == "en" || !self.cached("en", target) {
             return;
