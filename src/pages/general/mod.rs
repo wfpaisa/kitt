@@ -1,3 +1,4 @@
+pub(crate) mod dictation;
 mod recorder;
 use super::{
     Anchor, Item, Page,
@@ -28,11 +29,9 @@ destinations! {
     General, GeneralAnchor,
     "app.shortcuts" => {
         Read => ("app.read", Some("app.readDetail"), "app.shortcutWords"),
-        Dictate => ("app.dictate", Some("app.dictateDetail"), "app.shortcutWords"),
         Next => ("app.next", None, "app.shortcutWords"),
     }
     "app.system" => {
-        Automatic => ("app.autoDictate", Some("app.autoDictateDetail"), "app.dictate"),
         Login => ("app.login", None, "app.system"),
         Media => ("app.media", None, "app.media"),
         Volume => ("app.volume", None, "app.volume"),
@@ -41,6 +40,7 @@ destinations! {
 
 pub struct GeneralPage {
     form: Form,
+    dictation: Option<dictation::Controls>,
     volume: Entity<Slider>,
     copied: [Option<Task<()>>; 3],
     recorder: recorder::Recorder,
@@ -51,7 +51,7 @@ fn volume_slider(cx: &mut Context<Slider>) -> Slider {
 }
 
 impl GeneralPage {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, dictation: bool, cx: &mut Context<Self>) -> Self {
         let volume = cx.new(volume_slider);
         cx.subscribe(&volume, |_, slider, event: &SliderChanged, cx| {
             if !app::save(cx, |s| s.gain = event.0 / 100.) {
@@ -64,15 +64,16 @@ impl GeneralPage {
         .detach();
         Self {
             volume,
-            form: Form::new(ITEMS),
+            form: Form::new(if dictation { dictation::ITEMS } else { ITEMS }),
+            dictation: dictation.then(|| dictation::Controls::new(cx)),
             copied: Default::default(),
             recorder: recorder::Recorder::new(window, cx),
         }
     }
-    pub fn reveal(&mut self, anchor: GeneralAnchor, w: &mut Window, cx: &mut Context<Self>) {
+    pub fn reveal(&mut self, anchor: Anchor, w: &mut Window, cx: &mut Context<Self>) {
         self.form
             .targets
-            .reveal(Anchor::General(anchor), w, cx, |p| &mut p.form.targets)
+            .reveal(anchor, w, cx, |p| &mut p.form.targets)
     }
     fn command(&self, i: usize, cx: &Context<Self>) -> Div {
         let (id, key) = [
@@ -133,8 +134,8 @@ fn toggle_login(cx: &mut App) {
         Err(e) => toast::push(cx, Tone::Error, "app.loginError", e.to_string()),
     }
 }
-impl Render for GeneralPage {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+impl GeneralPage {
+    fn reading(&self, cx: &mut Context<Self>) -> Div {
         use GeneralAnchor::*;
         let s = cx.global::<Shared>().get();
         let login = autostart::path().is_ok_and(|p| autostart::enabled(&p));
@@ -169,11 +170,6 @@ impl Render for GeneralPage {
                     cx,
                 ),
                 row(
-                    &ITEMS[Dictate as usize],
-                    self.record(Shortcut::Dictate, &s.dictation_shortcut, cx),
-                    cx,
-                ),
-                row(
                     &ITEMS[Next as usize],
                     self.record(Shortcut::Next, &s.next_voice_shortcut, cx),
                     cx,
@@ -181,21 +177,9 @@ impl Render for GeneralPage {
             ],
             cx,
         );
-        let automatic = switch(
-            "dictation-auto",
-            "",
-            s.dictation_auto,
-            true,
-            cx.listener(|_, _, _, cx| {
-                app::save(cx, |s| s.dictation_auto = !s.dictation_auto);
-                cx.notify();
-            }),
-            cx,
-        );
         let system = self.form.section(
             "app.system",
             vec![
-                row(&ITEMS[Automatic as usize], automatic, cx),
                 row(&ITEMS[Login as usize], start, cx),
                 row(&ITEMS[Media as usize], media, cx),
                 row(
@@ -206,8 +190,16 @@ impl Render for GeneralPage {
             ],
             cx,
         );
-        self.form
-            .content([shortcuts, system])
+        self.form.content([shortcuts, system])
+    }
+}
+impl Render for GeneralPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let content = match &self.dictation {
+            Some(controls) => controls.render(self, cx),
+            None => self.reading(cx),
+        };
+        content
             .track_focus(&self.recorder.focus)
             .on_modifiers_changed(cx.listener(|this, e: &ModifiersChangedEvent, _, cx| {
                 this.recorder.modifiers(&e.modifiers, cx);

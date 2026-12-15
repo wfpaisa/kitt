@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Default, Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Page {
+    Dictation,
     Voices,
     Phonon,
     Reading,
@@ -34,6 +35,7 @@ impl Page {
     }
     pub fn label_key(self) -> &'static str {
         match self {
+            Self::Dictation => "app.nav.dictation",
             Self::General => "app.nav.general",
             Self::Voices => "app.nav.voices",
             Self::Phonon => "app.nav.phonon",
@@ -46,6 +48,7 @@ impl Page {
     }
     pub fn icon(self) -> Icon {
         match self {
+            Self::Dictation => Icon::Microphone,
             Self::General => Icon::Overview,
             Self::Voices => Icon::Messages,
             Self::Phonon => Icon::Metrics,

@@ -70,7 +70,7 @@ impl Shell {
 
     fn expanded(&self, cx: &Context<Self>) -> Div {
         let t = cx.theme().tokens;
-        let mut body = div()
+        let body = div()
             .flex_1()
             .min_h_0()
             .flex()
@@ -86,16 +86,23 @@ impl Shell {
         if !self.search.read(cx).value().trim().is_empty() {
             return body.child(self.results(cx));
         }
+        let mut menu = div()
+            .id("menu-body")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .overflow_y_scroll();
         for section in nav::SECTIONS {
-            body = body.child(section_label(section.label, t, cx));
+            menu = menu.child(section_label(section.label, t, cx));
             for entry in section.entries {
-                body = match entry {
-                    Entry::Page(page) => body.child(self.nav_row(*page, cx)),
-                    Entry::Group(group) => body.child(self.group(group, cx)),
+                menu = match entry {
+                    Entry::Page(page) => menu.child(self.nav_row(*page, cx)),
+                    Entry::Group(group) => menu.child(self.group(group, cx)),
                 };
             }
         }
-        body.child(div().flex_1())
+        body.child(menu)
             .children(nav::FOOTER.iter().map(|page| self.nav_row(*page, cx)))
             .child(logout_row(false, cx))
     }
@@ -284,7 +291,7 @@ impl Shell {
 
     fn rail(&self, cx: &Context<Self>) -> Div {
         let t = cx.theme().tokens;
-        let mut rail = div()
+        let rail = div()
             .flex_1()
             .min_h_0()
             .flex()
@@ -299,13 +306,22 @@ impl Shell {
                     .on_click(cx.listener(|this, _, window, cx| this.focus_search(window, cx)))
                     .child(icon(Icon::Search, ICON_NAV, t.text_dim)),
             );
+        let mut menu = div()
+            .id("menu-rail")
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap(u(6.))
+            .overflow_y_scroll();
         for section in nav::SECTIONS {
-            rail = rail.child(rail_dot(t));
+            menu = menu.child(rail_dot(t));
             for entry in section.entries {
-                rail = rail.child(self.rail_entry(entry, cx));
+                menu = menu.child(self.rail_entry(entry, cx));
             }
         }
-        rail.child(div().flex_1())
+        rail.child(menu)
             .children(nav::FOOTER.iter().map(|&page| {
                 rail_button(
                     format!("rail-{}", page.label_key()).into(),

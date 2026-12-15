@@ -24,6 +24,7 @@ macro_rules! icons {
 }
 
 icons! {
+    Microphone => "microphone",
     Power => "power",
     Folder => "folder",
     Stop => "stop",

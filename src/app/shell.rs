@@ -29,6 +29,7 @@ pub struct Shell {
     bridge_focus: FocusHandle,
     bridge_prompt: Option<BridgePrompt>,
     // kitt: páginas del servicio.
+    dictation: Entity<pages::GeneralPage>,
     general: Entity<pages::GeneralPage>,
     indicator: Entity<pages::IndicatorPage>,
     voices: Entity<pages::VoicesPage>,
@@ -168,7 +169,14 @@ impl Shell {
             focus,
             settings,
             // kitt: conservar el estado al cambiar de página.
-            general: cx.new(|cx| pages::GeneralPage::new(window, cx)),
+            general: cx.new(|cx| pages::GeneralPage::new(window, false, cx)),
+            dictation: cx.new(|cx| {
+                let page = pages::GeneralPage::new(window, true, cx);
+                if prefs.page == Page::Dictation {
+                    page.refresh_sources(cx);
+                }
+                page
+            }),
             indicator: cx.new(|cx| pages::IndicatorPage::new(prefs.page == Page::Indicator, cx)),
             voices: cx.new(pages::VoicesPage::new),
             phonon: cx.new(pages::PhononPage::new),
@@ -326,9 +334,12 @@ impl Shell {
         if let search::Hit::Item(item) = hit {
             match item.anchor {
                 // kitt: revelar filas desde el buscador.
-                pages::Anchor::General(anchor) => self
+                pages::Anchor::Dictation(_) => self
+                    .dictation
+                    .update(cx, |page, cx| page.reveal(item.anchor, window, cx)),
+                pages::Anchor::General(_) => self
                     .general
-                    .update(cx, |page, cx| page.reveal(anchor, window, cx)),
+                    .update(cx, |page, cx| page.reveal(item.anchor, window, cx)),
                 pages::Anchor::Voices(anchor) => self
                     .voices
                     .update(cx, |page, cx| page.reveal(anchor, window, cx)),
@@ -358,6 +369,10 @@ impl Shell {
     pub(super) fn select_page(&mut self, page: Page, cx: &mut Context<Self>) {
         if self.prefs.page != page {
             // kitt: liberar la grabación al navegar.
+            self.dictation.update(cx, |page, cx| page.cancel(cx));
+            if page == Page::Dictation {
+                self.dictation.update(cx, |p, cx| p.refresh_sources(cx));
+            }
             self.general.update(cx, |page, cx| page.cancel(cx));
             if page == Page::Settings {
                 self.settings
@@ -397,6 +412,7 @@ impl Render for Shell {
                 Page::Components => self.components.clone().into_any_element(),
                 Page::Settings => self.settings.clone().into_any_element(),
                 // kitt: vistas de Kitt.
+                Page::Dictation => self.dictation.clone().into_any_element(),
                 Page::General => self.general.clone().into_any_element(),
                 Page::Voices => self.voices.clone().into_any_element(),
                 Page::Phonon => self.phonon.clone().into_any_element(),

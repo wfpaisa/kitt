@@ -9,6 +9,7 @@ use std::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Anchor {
+    Dictation(general::dictation::DictationAnchor),
     General(general::GeneralAnchor),
     Voices(voices::VoicesAnchor),
     Reading(reading::ReadingAnchor),
@@ -32,6 +33,7 @@ pub struct Item {
 pub fn items() -> impl Iterator<Item = &'static Item> {
     general::ITEMS
         .iter()
+        .chain(general::dictation::ITEMS)
         .chain(indicator::ITEMS)
         .chain(voices::ITEMS)
         .chain(reading::ITEMS)
@@ -48,6 +50,7 @@ macro_rules! destinations {
     (@key Reading, $key:literal) => {$key};
     (@key History, $key:literal) => {$key};
     (@key Phonon, $key:literal) => {$key};
+    (@key Dictation, $key:literal) => {$key};
     (@key General, $key:literal) => {$key};
     (@key Indicator, $key:literal) => {$key};
     (@key $page:ident, $key:literal) => {concat!("search.keywords.", $key)};
