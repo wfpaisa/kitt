@@ -167,6 +167,22 @@ pub async fn client(paths: &Paths, command: Command) -> Result<String> {
     }
     Ok(line.trim_end().to_owned())
 }
+/// Avisa al indicador en cuanto llega una orden que va a leer: abre su ventana mientras se
+/// toma la selección y se sintetiza la primera frase. Devuelve si avisó.
+fn prepare_hud(hud: Option<&crate::hud::HudSender>, engine: &Engine, command: &Command) -> bool {
+    let reads = matches!(command, Command::Ultima | Command::Reproducir(_))
+        || (*command == Command::Leer && !engine.busy());
+    if reads && let Some(hud) = hud {
+        hud.send(crate::hud::HudEvent::Prepare);
+    }
+    reads
+}
+/// Si la orden no terminó leyendo (sin selección, error), cierra la ventana preparada.
+fn settle_hud(hud: Option<&crate::hud::HudSender>, prepared: bool, response: &str) {
+    if prepared && response != "hablando" && let Some(hud) = hud {
+        hud.send(crate::hud::HudEvent::Ended);
+    }
+}
 async fn execute(engine: &Engine, paths: &Paths, command: Command, started: Instant) -> String {
     execute_selection(engine, paths, command, started, false).await
 }
@@ -382,13 +398,17 @@ pub async fn app(
                     if command == Command::Abrir { window.send(UiEvent::OpenWindow); }
                     if command == Command::Widget { window.send(UiEvent::PopupToggle); let _ = reply.send("widget".into()); continue; }
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
+                    let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute(&engine,paths,command.clone(),started).await;
+                    settle_hud(hud.as_ref(), prepared, &response);
                     let _ = reply.send(response);
                     if command == Command::Salir { break; }
                 }
                 Some(command) = shortcut_rx.recv() => {
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
-                    let _ = execute(&engine,paths,command.clone(),Instant::now()).await; }
+                    let prepared = prepare_hud(hud.as_ref(), &engine, &command);
+                    let response = execute(&engine,paths,command.clone(),Instant::now()).await;
+                    settle_hud(hud.as_ref(), prepared, &response); }
                 Some(action) = tray_rx.recv() => {
                     let command = match action {
                         tray::Action::Saltar(index) => {
@@ -422,7 +442,9 @@ pub async fn app(
                         }
                     };
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
+                    let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute_selection(&engine,paths,command.clone(),Instant::now(),matches!(action, tray::Action::LeerPrimaria)).await;
+                    settle_hud(hud.as_ref(), prepared, &response);
                     tracing::debug!(%response, "Orden de la bandeja atendida");
                     if command == Command::Salir { break; }
                 }

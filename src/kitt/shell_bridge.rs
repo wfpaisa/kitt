@@ -422,29 +422,16 @@ pub async fn place_hud(
     let options = hud_options(bottom, monitor, &available);
     let (filter, options) = (filter.to_string(), options.to_string());
     // PlaceMine falla si la ventana ya existe pero aún sin título: no la ve entre las
-    // existentes y espera una nueva que no llega. Se reintenta con esperas cortas.
+    // existentes y espera una nueva que no llega. Esperas cortas la toman apenas tiene
+    // título (unos 2,4 s en total). Quien llama repite la ubicación ya visible.
     let mut tries = 0;
     loop {
-        match proxy.place_mine(&filter, &options, 400).await {
-            Ok(_) => break,
-            Err(error) if tries >= 6 => return Err(error.into()),
+        match proxy.place_mine(&filter, &options, 30).await {
+            Ok(_) => return Ok(()),
+            Err(error) if tries >= 80 => return Err(error.into()),
             Err(_) => tries += 1,
         }
     }
-    // Si la ventana existía pero GNOME aún no la mostraba, al mostrarla la vuelve a
-    // mover. Una segunda llamada, ya visible, la deja en su sitio.
-    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
-    proxy.place_mine(&filter, &options, 400).await?;
-    Ok(())
-}
-
-/// Reubica el indicador que ya está a la vista en el monitor activo: una sola llamada,
-/// porque la ventana ya existe con su título.
-pub async fn move_hud(conn: zbus::Connection, title: String, bottom: bool) -> anyhow::Result<()> {
-    let filter = serde_json::json!({"title":title}).to_string();
-    let options = hud_options(bottom, IndicatorMonitor::Active, &[]).to_string();
-    RawProxy::new(&conn).await?.place_mine(&filter, &options, 300).await?;
-    Ok(())
 }
 
 #[cfg(test)]

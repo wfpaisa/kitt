@@ -3,6 +3,9 @@ use super::dot_scope::{self, Pose, Scope, Tuning};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum HudEvent {
+    /// Llegó una orden de leer: abre la ventana mientras se lee la selección y se
+    /// sintetiza la primera frase, para que esté ubicada cuando suene la voz.
+    Prepare,
     Started,
     Paused(bool),
     Preview,
@@ -44,7 +47,7 @@ impl IndicatorModel {
     }
     pub fn handle(&mut self, event: HudEvent, reduce: bool) {
         match event {
-            HudEvent::Paused(_) | HudEvent::Preview => {}
+            HudEvent::Paused(_) | HudEvent::Preview | HudEvent::Prepare => {}
             HudEvent::Started => {
                 if !self.active {
                     self.scope.restart(reduce);
