@@ -56,7 +56,7 @@ for mode in auto manual moved; do
     elif [[ $mode == manual ]]; then
         sleep 1.5
         id=$(xdotool search --name 'Dictado de Kitt' | head -1)
-        xdotool mousemove --window "$id" 530 36 click 1
+        xdotool mousemove --window "$id" 584 42 click 1
     fi
     wait "$job"
     kill "$pid"

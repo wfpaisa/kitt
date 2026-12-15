@@ -23,6 +23,8 @@ data=$root/usr/share/kitt
 mkdir -p "$root/usr/bin" "$bin/lib" "$data/cohere" "$data/licenses"
 install -m755 target/release/kitt "$root/usr/bin/"
 install -m755 target/release/{kitt-cohere,kitt-dictation} "$bin/"
+mkdir -p "$bin/fonts"
+cp target/release/fonts/{Inter-Regular.ttf,Inter-SemiBold.ttf,OFL.txt} "$bin/fonts/"
 install -m755 "$(command -v parec)" "$bin/parec"
 cp -L target/release/lib/{libtorch_cpu.so,libc10.so,libgomp-98b21ff3.so.1} "$bin/lib/"
 cp -RL "$phonon" "$data/phonon-40m-es"

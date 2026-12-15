@@ -31,6 +31,19 @@ impl Session {
             dir.join("kitt-dictation")
         };
         let mut command = Command::new(path);
+        let prefs = crate::app::prefs::Prefs::saved();
+        let color = prefs.accent.color_with(prefs.custom_rgb());
+        let byte = |channel: f32| (channel * 255.).round() as u8;
+        command.env(
+            "KITT_ACCENT",
+            format!(
+                "#{:02x}{:02x}{:02x}",
+                byte(color.r),
+                byte(color.g),
+                byte(color.b)
+            ),
+        );
+        command.env("KITT_FONT", prefs.font);
         if settings.dictation_auto {
             command.arg("--auto");
         }

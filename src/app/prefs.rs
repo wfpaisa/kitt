@@ -72,6 +72,11 @@ impl Prefs {
         }
     }
 
+    /// Los auxiliares externos se inician desde el servicio, fuera de GPUI.
+    pub fn saved() -> Self {
+        Self::load_from(path().as_deref(), None)
+    }
+
     pub fn load(cx: &gpui::App) -> Self {
         let language = cx
             .try_global::<crate::kitt::settings::Shared>()
