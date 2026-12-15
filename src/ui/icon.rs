@@ -69,7 +69,7 @@ icons! {
     HeartFilled => "favourite-solid",
     Star => "star",
     StarFilled => "star-solid",
-    Notification => "notification-03",
+    AudioLines => "audio-lines",
     Filter => "filter",
     User => "user",
     Mail => "mail-01",

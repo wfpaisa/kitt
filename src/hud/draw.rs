@@ -133,6 +133,18 @@ pub fn canvas_for(design: Design, f: &Frame) -> impl IntoElement + use<> {
     let d = draw(design, f);
     canvas(|_, _, _| (), move |bounds, _, w, _| d.paint(bounds, w)).size_full()
 }
+pub fn thumbnail(design: Design, frame: &Frame) -> impl IntoElement + use<> {
+    let mut drawing = draw(design, frame);
+    let (width, height) = design.dimensions();
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, w, _| {
+            drawing.scale *= (bounds.size.width / px(width)).min(bounds.size.height / px(height));
+            drawing.paint(bounds, w)
+        },
+    )
+    .size_full()
+}
 fn draw(design: Design, f: &Frame) -> Drawing {
     let mut d = Drawing {
         items: Vec::new(),

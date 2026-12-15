@@ -49,7 +49,7 @@ impl Page {
             Self::Phonon => Icon::Metrics,
             Self::Reading => Icon::Help,
             Self::History => Icon::Reports,
-            Self::Indicator => Icon::Notification,
+            Self::Indicator => Icon::AudioLines,
             Self::Settings => Icon::Settings,
             Self::Components => Icon::Components,
         }

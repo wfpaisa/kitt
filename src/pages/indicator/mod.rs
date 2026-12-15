@@ -1,20 +1,20 @@
 use super::{
     Anchor, Item, Page,
-    form::{Form, row},
+    form::{Form, bar, row, tool},
     index::destinations,
 };
 use crate::{
     app,
     i18n::t,
-    kitt::settings::{
-        IndicatorColor, IndicatorMonitor, IndicatorPosition, IndicatorSize, IndicatorStyle, Shared,
-    },
+    kitt::settings::{IndicatorColor, IndicatorMonitor, IndicatorPosition, IndicatorSize, Shared},
     theme::*,
     ui::{
+        Icon,
         button::Button,
         dialog::dialog,
         segmented::segmented,
         select::{Select, Selected},
+        toggle::switch,
         tooltip::Tooltip,
     },
 };
@@ -22,34 +22,35 @@ use gpui::{prelude::*, *};
 
 destinations! {
     Indicator, IndicatorAnchor,
-    "app.nav.indicator" => {
-        Position => ("app.position", None, "app.positions"),
-        Monitor => ("app.monitor", None, "app.activeMonitor"),
-        Style => ("app.style", None, "app.styles"),
-        Size => ("app.size", None, "app.sizes"),
-        Color => ("app.color", None, "app.color"),
+    "app.preview" => {
         Preview => ("app.preview", None, "app.try"),
         Help => ("app.help", None, "app.pause"),
     }
+    "app.location" => {
+        Visible => ("app.showIndicator", None, "app.hidden"),
+        Position => ("app.position", None, "app.positions"),
+        Monitor => ("app.monitor", None, "app.activeMonitor"),
+    }
+    "app.appearance" => {
+        Style => ("app.style", None, "app.styles"),
+        Size => ("app.size", None, "app.sizes"),
+        Color => ("app.color", None, "app.color"),
+    }
 }
 
-const POSITIONS: [IndicatorPosition; 3] = [
-    IndicatorPosition::Top,
-    IndicatorPosition::Bottom,
-    IndicatorPosition::Hidden,
-];
-const STYLES: &[(&str, bool)] = &[
-    ("app.nav.section", true),
-    ("app.dots", true),
-    ("app.ring", true),
-    ("app.ribbon", true),
-    ("app.mirror", true),
+const POSITIONS: [IndicatorPosition; 2] = [IndicatorPosition::Top, IndicatorPosition::Bottom];
+const STYLES: &[&str] = &[
+    "app.nav.section",
+    "app.dots",
+    "app.ring",
+    "app.ribbon",
+    "app.mirror",
 ];
 pub struct IndicatorPage {
     animation: crate::hud::window::Animation,
     demo: crate::hud::window::Animation,
     form: Form,
-    style: Entity<Select>,
+    last_position: IndicatorPosition,
     monitor: Entity<Select>,
     monitors: Vec<crate::kitt::shell_bridge::Monitor>,
     query: Option<Task<()>>,
@@ -59,16 +60,6 @@ pub struct IndicatorPage {
 }
 impl IndicatorPage {
     pub fn new(visible: bool, cx: &mut Context<Self>) -> Self {
-        let index = cx.global::<Shared>().get().indicator_style as usize;
-        let style = cx.new(|cx| Select::new(STYLES, index, cx));
-        cx.subscribe(&style, |_, select, event: &Selected, cx| {
-            if !app::save(cx, |s| s.indicator_style = IndicatorStyle::ALL[event.0]) {
-                let index = cx.global::<Shared>().get().indicator_style as usize;
-                select.update(cx, |s, cx| s.set_selected(index, cx));
-            }
-            cx.notify();
-        })
-        .detach();
         let monitor = cx.new(|cx| Select::new(&[("app.activeMonitor", true)], 0, cx));
         cx.subscribe(&monitor, |page, _, event: &Selected, cx| {
             let choice = match event.0 {
@@ -91,7 +82,7 @@ impl IndicatorPage {
             animation: Default::default(),
             demo: Default::default(),
             form: Form::new(ITEMS),
-            style,
+            last_position: IndicatorPosition::Top,
             help: false,
             focus: cx.focus_handle(),
             previous: None,
@@ -159,6 +150,11 @@ impl IndicatorPage {
         (anchor, control.when(!enabled, |d| d.opacity(0.5)))
     }
     pub fn reveal(&mut self, anchor: IndicatorAnchor, w: &mut Window, cx: &mut Context<Self>) {
+        let anchor = if anchor == IndicatorAnchor::Monitor && self.monitors.len() < 2 {
+            IndicatorAnchor::Visible
+        } else {
+            anchor
+        };
         self.form
             .targets
             .reveal(Anchor::Indicator(anchor), w, cx, |p| &mut p.form.targets)
@@ -205,7 +201,7 @@ impl IndicatorPage {
             cx,
         )
     }
-    fn colors(&self, current: IndicatorColor, cx: &Context<Self>) -> Div {
+    fn colors(&self, current: IndicatorColor, hidden: bool, cx: &Context<Self>) -> Div {
         let tokens = cx.theme().tokens;
         let names = [
             "app.aurora",
@@ -224,7 +220,7 @@ impl IndicatorPage {
                 let [a, _, c] = color.palette().map(rgb);
                 div()
                     .id(key)
-                    .cursor_pointer()
+                    .when(!hidden, |d| d.cursor_pointer())
                     .size(u(30.))
                     .rounded_full()
                     .flex()
@@ -239,6 +235,9 @@ impl IndicatorPage {
                     .hover(move |d| d.bg(tokens.hover))
                     .tooltip(move |_, cx| cx.new(|_| Tooltip(key)).into())
                     .on_click(cx.listener(move |_, _, _, cx| {
+                        if hidden {
+                            return;
+                        }
                         app::save(cx, |s| s.indicator_color = color);
                         cx.notify();
                     }))
@@ -259,11 +258,35 @@ impl Render for IndicatorPage {
         use IndicatorAnchor::*;
         let s = cx.global::<Shared>().get();
         let tokens = cx.theme().tokens;
+        let hidden = s.indicator_position == IndicatorPosition::Hidden;
+        if !hidden {
+            self.last_position = s.indicator_position;
+        }
+        let visible = switch(
+            "show-indicator",
+            "",
+            !hidden,
+            true,
+            cx.listener(|page, _, _, cx| {
+                app::save(cx, |s| {
+                    s.indicator_position = if s.indicator_position == IndicatorPosition::Hidden {
+                        page.last_position
+                    } else {
+                        IndicatorPosition::Hidden
+                    }
+                });
+                cx.notify();
+            }),
+            cx,
+        );
         let position = segmented(
             "position",
-            &["app.top", "app.bottom", "app.hidden"],
-            s.indicator_position as usize,
-            cx.processor(|_, i, _, cx| {
+            &["app.top", "app.bottom"],
+            self.last_position as usize,
+            cx.processor(move |_, i, _, cx| {
+                if hidden {
+                    return;
+                }
                 app::save(cx, |s| s.indicator_position = POSITIONS[i]);
                 cx.notify();
             }),
@@ -273,7 +296,10 @@ impl Render for IndicatorPage {
             "size",
             &["app.small", "app.medium", "app.large"],
             s.indicator_size as usize,
-            cx.processor(|_, i, _, cx| {
+            cx.processor(move |_, i, _, cx| {
+                if hidden {
+                    return;
+                }
                 app::save(cx, |s| s.indicator_size = IndicatorSize::ALL[i]);
                 cx.notify();
             }),
@@ -286,68 +312,142 @@ impl Render for IndicatorPage {
                     .indicator_preview
                     .store(true, std::sync::atomic::Ordering::Release)
             });
-        let hidden = s.indicator_position == IndicatorPosition::Hidden;
         let preview = if hidden || app::playing(cx) {
             preview.disabled()
         } else {
             preview
         };
-        let area = div()
-            .px(u(20.))
-            .py(u(18.))
-            .flex()
-            .flex_col()
-            .gap(u(10.))
-            .child(
-                div()
-                    .rounded(u(RADIUS_MD))
-                    .bg(tokens.bg)
-                    .child(self.animation.preview(&s, false, w, cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(u(12.))
-                    .when(hidden, |d| d.child(t("app.hiddenNotice")))
-                    .child(preview),
-            );
-        let help = Button::new("help", "app.help")
-            .secondary()
-            .on_click(cx.listener(|page, _, window, cx| {
+        let help = tool("help", Icon::Info, "app.help", cx).on_click(cx.listener(
+            |page, _, window, cx| {
                 page.previous = window.focused(cx);
                 page.help = true;
                 window.focus(&page.focus, cx);
                 cx.notify();
-            }));
-        let monitor = self.monitor_row(s.indicator_monitor, hidden, cx);
-        let section = self.form.section(
-            "app.nav.indicator",
-            vec![
-                row(&ITEMS[Position as usize], position, cx),
-                monitor,
-                row(
-                    &ITEMS[Style as usize],
-                    div().w(u(200.)).child(self.style.clone()),
-                    cx,
-                ),
-                row(&ITEMS[Size as usize], size, cx),
-                row(
-                    &ITEMS[Color as usize],
-                    self.colors(s.indicator_color, cx),
-                    cx,
-                ),
-                (Anchor::Indicator(Preview), area),
-                (
-                    Anchor::Indicator(Help),
-                    div().p(u(18.)).flex().justify_end().child(help),
-                ),
-            ],
+            },
+        ));
+
+        let actions = bar()
+            .child(
+                self.form
+                    .targets
+                    .mark(Anchor::Indicator(Help), div().child(help), cx),
+            )
+            .child(preview);
+        let screen = div()
+            .flex()
+            .flex_col()
+            .h(u(170.))
+            .min_h(px(216.))
+            .rounded(u(RADIUS_MD))
+            .bg(tokens.bg)
+            .border_1()
+            .border_color(tokens.border)
+            .when(s.indicator_position == IndicatorPosition::Bottom, |d| {
+                d.justify_end()
+            })
+            .map(|d| {
+                if hidden {
+                    d.items_center()
+                        .justify_center()
+                        .text_color(tokens.text_dim)
+                        .child(t("app.hiddenNotice"))
+                } else {
+                    d.child(self.animation.preview(&s, false, w, cx).flex_none())
+                }
+            });
+        let preview = self.form.section_with_action(
+            "app.preview",
+            vec![(Anchor::Indicator(Preview), div().p(u(10.)).child(screen))],
+            Some(actions),
             cx,
         );
+        let reset = tool("reset-indicator", Icon::Reset, "app.reset", cx).on_click(cx.listener(
+            |_, _, _, cx| {
+                app::save(cx, |s| {
+                    s.indicator_color = Default::default();
+                    s.indicator_size = Default::default();
+                    s.indicator_style = Default::default();
+                });
+                cx.notify();
+            },
+        ));
+        let styles = div().flex().gap(u(8.)).children(
+            crate::hud::window::Animation::thumbnails(s.indicator_color).map(|(style, image)| {
+                let key = STYLES[style as usize];
+                let selected = style == s.indicator_style;
+                div()
+                    .id(key)
+                    .flex_1()
+                    .min_w_0()
+                    .rounded(u(RADIUS_MD))
+                    .border_1()
+                    .border_color(if selected {
+                        tokens.accent
+                    } else {
+                        tokens.border
+                    })
+                    .bg(tokens.field)
+                    .flex()
+                    .flex_col()
+                    .items_center()
+                    .p(u(6.))
+                    .gap(u(4.))
+                    .text_size(u(12.))
+                    .text_color(if selected {
+                        tokens.text
+                    } else {
+                        tokens.text_dim
+                    })
+                    .child(div().w_full().h(u(40.)).child(image))
+                    .child(t(key))
+                    .when(!hidden, |d| {
+                        d.cursor_pointer()
+                            .hover(move |d| d.bg(tokens.hover))
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                app::save(cx, |s| s.indicator_style = style);
+                                cx.notify();
+                            }))
+                    })
+            }),
+        );
+        let appearance = self
+            .form
+            .section_with_action(
+                "app.appearance",
+                vec![
+                    (
+                        Anchor::Indicator(Style),
+                        div()
+                            .px(u(16.))
+                            .py(u(12.))
+                            .flex()
+                            .flex_col()
+                            .gap(u(8.))
+                            .child(t("app.style"))
+                            .child(styles),
+                    ),
+                    row(&ITEMS[Size as usize], size, cx),
+                    row(
+                        &ITEMS[Color as usize],
+                        self.colors(s.indicator_color, hidden, cx),
+                        cx,
+                    ),
+                ],
+                (!hidden).then(|| div().child(reset)),
+                cx,
+            )
+            .when(hidden, |d| d.opacity(0.5));
+        let (anchor, position) = row(&ITEMS[Position as usize], position, cx);
+        let mut rows = vec![
+            row(&ITEMS[Visible as usize], visible, cx),
+            (anchor, position.when(hidden, |d| d.opacity(0.5))),
+        ];
+        if self.monitors.len() > 1 {
+            rows.push(self.monitor_row(s.indicator_monitor, hidden, cx));
+        }
+        let location = self.form.section("app.location", rows, cx);
         self.form
-            .content([section])
+            .content([preview, appearance, location])
             .when(self.help, |d| d.child(self.help(&s, w, cx)))
     }
 }

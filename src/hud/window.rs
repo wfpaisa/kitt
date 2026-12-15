@@ -81,6 +81,26 @@ impl Animation {
             reduce,
         }
     }
+    pub fn thumbnails(color: IndicatorColor) -> impl Iterator<Item = (Style, Div)> {
+        // Una muestra fija compartida para comparar estilos sin otros cinco relojes.
+        let mut sample = Self::default();
+        sample.model.handle(HudEvent::Started, true);
+        for _ in 0..20 {
+            sample.model.step(0.05, true);
+        }
+        sample.level = 0.7;
+        sample.speech = 1.;
+        let (dots, _) = sample.advance(true, 48., true);
+        Style::ALL.into_iter().map(move |style| {
+            let design = Design(style, color, IndicatorSize::Medium);
+            (
+                style,
+                div()
+                    .size_full()
+                    .child(draw::thumbnail(design, &sample.frame(&dots, true))),
+            )
+        })
+    }
     pub fn preview(&mut self, s: &Settings, help: bool, w: &Window, cx: &App) -> Div {
         let design = Design(s.indicator_style, s.indicator_color, s.indicator_size);
         let (_, h) = design.dimensions();
@@ -310,7 +330,12 @@ fn reopen(cx: &mut App) {
         let title = shell_bridge::hud_title(generation);
         let bottom = position == Position::Bottom;
         let placing = conn.clone().map(|conn| {
-            runtime.spawn(shell_bridge::place_hud(conn, title.clone(), bottom, monitor))
+            runtime.spawn(shell_bridge::place_hud(
+                conn,
+                title.clone(),
+                bottom,
+                monitor,
+            ))
         });
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
