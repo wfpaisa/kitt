@@ -490,7 +490,7 @@ mod tests {
         use crate::kitt::dictation::Capture::*;
         for (state, color) in [
             (Idle, "transparent"),
-            (Loading(true), "#f6d32d"),
+            (Loading(true), "#ed5b00"),
             (Loading(false), "transparent"),
             (Recording, "#e01b24"),
         ] {

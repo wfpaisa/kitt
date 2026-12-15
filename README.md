@@ -6,7 +6,7 @@ Espacio en disco, RAM y VRAM de cada parte: [estadísticas](docs/ESTADISTICAS.md
 
 ## Dictado local en el AppImage
 
-Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** para empezar directamente. También puedes abrir **Voz a texto** con un clic en el icono de dictado de la bandeja y pulsar el micrófono. Mientras se prepara el modelo, el fondo parpadea en amarillo. La captura empieza en cuanto se abre el micrófono, sin esperar al modelo. El fondo pasa a rojo cuando el modelo está listo y ya hay audio. Durante la captura, repite el atajo o haz clic izquierdo en la bandeja para terminar. En GNOME con Shell Bridge, el clic derecho abre el widget. En la bandeja estándar, elige **Voz a texto** en el menú contextual.
+Coloca el cursor de escritura en un campo editable. Pulsa **Super + Alt + D** para empezar directamente. También puedes abrir **Voz a texto** con un clic en el icono de dictado de la bandeja y pulsar el micrófono. Mientras se prepara el modelo, el fondo parpadea en naranja. La captura empieza en cuanto se abre el micrófono, sin esperar al modelo. El fondo pasa a rojo cuando el modelo está listo y ya hay audio. Durante la captura, repite el atajo o haz clic izquierdo en la bandeja para terminar. En GNOME con Shell Bridge, el clic derecho abre el widget. En la bandeja estándar, elige **Voz a texto** en el menú contextual.
 
 El widget de **Voz a texto** permite copiar el último dictado, cambiar **Ocultar indicador** y **Quitar muletillas**, y abrir los ajustes de dictado. La vista previa muestra solo una parte si el texto es largo. **Texto** guarda el texto completo en el portapapeles. Kitt conserva el último dictado en memoria hasta que lo sustituye otro o se cierra la aplicación.
 

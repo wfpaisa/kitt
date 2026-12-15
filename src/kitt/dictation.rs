@@ -148,7 +148,8 @@ pub enum Capture {
 impl Capture {
     pub fn background(self) -> Option<&'static str> {
         match self {
-            Self::Loading(true) => Some("#f6d32d"),
+            // Naranja de acento de GNOME: el ícono blanco se distingue mejor que sobre amarillo.
+            Self::Loading(true) => Some("#ed5b00"),
             Self::Recording => Some("#e01b24"),
             _ => None,
         }
