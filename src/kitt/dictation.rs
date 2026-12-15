@@ -209,7 +209,16 @@ impl Session {
             ),
         );
         command.env("KITT_FONT", prefs.font);
+        command.env(
+            "KITT_DICTATION_MODE",
+            if settings.dictation_clean {
+                "clean"
+            } else {
+                "verbatim"
+            },
+        );
         for (name, enabled) in [
+            ("KITT_WORD_TIMESTAMPS", settings.dictation_timestamps),
             ("KITT_DICTATION_TOP", settings.dictation_top),
             ("KITT_DICTATION_WAVE", settings.dictation_wave),
             ("KITT_DICTATION_TIMER", settings.dictation_timer),
@@ -265,11 +274,17 @@ impl Session {
             let ui = self.ui.clone();
             // Mantener el puerto elegido hasta el cierre, incluso tras recibir audio.
             self.listener = Some(std::thread::spawn(move || {
+                let mut words = Vec::new();
                 for line in BufReader::new(pipe)
                     .lines()
                     .map_while(std::result::Result::ok)
                 {
                     match line.as_str() {
+                        line if line.starts_with("words ") => {
+                            if let Ok(batch) = serde_json::from_str::<Vec<Word>>(&line[6..]) {
+                                words.extend(batch);
+                            }
+                        }
                         "recording" => recording.store(true, Ordering::Relaxed),
                         "released" => {
                             released.store(true, Ordering::Relaxed);
@@ -284,6 +299,7 @@ impl Session {
                                 ui.send(super::bridge::UiEvent::DictationText {
                                     text: text.to_owned(),
                                     copy: event == "copy",
+                                    srt: subtitles(&words),
                                 });
                             }
                         }
@@ -305,4 +321,62 @@ impl Drop for Session {
             let _ = task.join();
         }
     }
+}
+
+type Word = (String, f64, f64);
+
+fn subtitles(words: &[Word]) -> Option<String> {
+    use std::fmt::Write;
+    fn stamp(ms: u64) -> String {
+        format!(
+            "{:02}:{:02}:{:02},{:03}",
+            ms / 3600000,
+            ms / 60000 % 60,
+            ms / 1000 % 60,
+            ms % 1000
+        )
+    }
+    let mut output = String::new();
+    let mut first = 0;
+    let mut number = 1;
+    let mut previous_end = 0u64;
+    for (i, (word, _, end)) in words.iter().enumerate() {
+        if i - first < 6
+            && !word.ends_with(['.', '!', '?', '。', '？', '！'])
+            && words.get(i + 1).is_some_and(|next| next.1 - end <= 0.8)
+        {
+            continue;
+        }
+        let start = previous_end.max((words[first].1 * 1000.).round() as u64);
+        previous_end = ((end * 1000.).round() as u64).max(start + 1);
+        let line = words[first..=i]
+            .iter()
+            .flat_map(|w| w.0.split_whitespace())
+            .collect::<Vec<_>>()
+            .join(" ");
+        first = i + 1;
+        if line.is_empty() {
+            continue;
+        }
+        writeln!(
+            output,
+            "{number}\n{} --> {}\n{line}\n",
+            stamp(start),
+            stamp(previous_end)
+        )
+        .unwrap();
+        number += 1;
+    }
+    (!output.is_empty()).then_some(output)
+}
+
+#[test]
+fn subtitulos_por_pausa_frase_y_longitud() {
+    assert_eq!(subtitles(&[]), None);
+    let mut words = vec![("Hola.".into(), 0.125, 0.5), ("Sí".into(), 0.6, 1.)];
+    words.extend((0..8).map(|i| (i.to_string(), 3602. + i as f64, 3603. + i as f64)));
+    assert_eq!(
+        subtitles(&words).unwrap(),
+        "1\n00:00:00,125 --> 00:00:00,500\nHola.\n\n2\n00:00:00,600 --> 00:00:01,000\nSí\n\n3\n01:00:02,000 --> 01:00:09,000\n0 1 2 3 4 5 6\n\n4\n01:00:09,000 --> 01:00:10,000\n7\n\n"
+    );
 }

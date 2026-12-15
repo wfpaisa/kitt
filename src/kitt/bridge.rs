@@ -14,6 +14,7 @@ pub enum UiEvent {
     ShortcutError(String),
     SaveError(String),
     DictationText {
+        srt: Option<String>,
         text: String,
         copy: bool,
     },

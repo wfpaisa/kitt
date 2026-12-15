@@ -59,11 +59,11 @@ pub(super) fn init(tray: tokio::sync::mpsc::Sender<Action>, cx: &mut App) {
 }
 pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
     match event {
-        UiEvent::DictationText { text, copy } => {
+        UiEvent::DictationText { text, copy, srt } => {
             if copy {
                 cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
             }
-            crate::widget::remember_dictation(text, cx);
+            crate::widget::remember_dictation(text, srt, cx);
         }
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
