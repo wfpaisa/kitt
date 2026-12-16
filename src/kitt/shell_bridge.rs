@@ -582,7 +582,7 @@ fn dictation_target_requires_same_window() {
 pub fn hud_title(generation: u64) -> String {
     format!("{HUD_TITLE}-{generation}")
 }
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Deserialize)]
 pub struct Monitor {
     pub index: u32,
     pub width: u32,

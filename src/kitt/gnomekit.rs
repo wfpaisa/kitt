@@ -3,6 +3,8 @@ use super::{
     bridge::{UiEvent, UiHandle},
     dictation::Capture,
     i18n::{Language, tr},
+    settings::IndicatorMonitor,
+    shell_bridge::Monitor,
     tray::{Action, View},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -187,6 +189,102 @@ fn panel_action(index: usize, action: &str) -> Option<Action> {
     }
 }
 
+const OVERLAY: &str = "windows.overlay";
+
+struct PrepareHud {
+    bottom: bool,
+    monitor: IndicatorMonitor,
+    reply: oneshot::Sender<oneshot::Sender<()>>,
+}
+
+#[derive(Clone)]
+pub struct OverlayProvider {
+    requests: mpsc::Sender<PrepareHud>,
+    monitors: watch::Receiver<Vec<Monitor>>,
+}
+
+impl OverlayProvider {
+    pub async fn prepare(
+        &self,
+        bottom: bool,
+        monitor: IndicatorMonitor,
+    ) -> Result<oneshot::Sender<()>> {
+        let (reply, rx) = oneshot::channel();
+        self.requests
+            .try_send(PrepareHud {
+                bottom,
+                monitor,
+                reply,
+            })
+            .map_err(|_| anyhow::anyhow!("Overlay provider unavailable"))?;
+        Ok(tokio::time::timeout(Duration::from_secs(2), rx).await??)
+    }
+
+    pub async fn watch(mut self, tx: async_channel::Sender<Vec<Monitor>>) {
+        loop {
+            let snapshot = self.monitors.borrow_and_update().clone();
+            if tx.send(snapshot).await.is_err() {
+                break;
+            }
+            tokio::select! {
+                _ = tx.closed() => break,
+                update = self.monitors.changed() => if update.is_err() { break; }
+            }
+        }
+    }
+}
+
+// Dropping serve on owner loss also retires the UI's old request channel.
+struct OverlayLease(UiHandle);
+impl Drop for OverlayLease {
+    fn drop(&mut self) {
+        self.0.send(UiEvent::OverlayProvider(None));
+    }
+}
+
+async fn monitors(windows: &Proxy<'_>) -> Result<Vec<Monitor>> {
+    let areas: Vec<(u32, i32, i32, u32, u32, bool)> = windows.call("ListMonitors", &()).await?;
+    Ok(areas
+        .into_iter()
+        .map(|(index, _, _, width, height, primary)| Monitor {
+            index,
+            width,
+            height,
+            primary,
+        })
+        .collect())
+}
+
+// Serialize reservations with panel popups on the same connection. If GPUI
+// abandons a generation, cancel before another window can consume the slot.
+async fn reserve_hud(windows: &Proxy<'_>, request: PrepareHud) -> Result<Option<String>> {
+    if request.reply.is_closed() {
+        return Ok(None);
+    }
+    let mut options = Options::from([
+        (
+            "anchor",
+            Value::from(if request.bottom { "bottom" } else { "top" }),
+        ),
+        ("above", Value::from(true)),
+    ]);
+    if let IndicatorMonitor::Index(index) = request.monitor {
+        options.insert("monitor", Value::from(index));
+    }
+    let id: String = windows.call("PrepareOverlay", &(options,)).await?;
+    let (ack, opened) = oneshot::channel();
+    if request.reply.send(ack).is_ok()
+        && matches!(
+            tokio::time::timeout(Duration::from_secs(2), opened).await,
+            Ok(Ok(()))
+        )
+    {
+        return Ok(Some(id));
+    }
+    let _: () = windows.call("CancelPlacement", &(id,)).await?;
+    Ok(None)
+}
+
 async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<()> {
     let desktop = Proxy::new(bus, owner, PATH, "dev.wfelipe.GnomeKit1.Desktop").await?;
     let permissions = Proxy::new(bus, owner, PATH, "dev.wfelipe.GnomeKit1.Permissions").await?;
@@ -207,8 +305,13 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
         CAPS.iter().all(|c| caps.iter().any(|v| v == c)),
         "Unsupported GnomeKit capabilities"
     );
+    let mut wanted = CAPS.to_vec();
+    if caps.iter().any(|c| c == OVERLAY) {
+        wanted.push(OVERLAY);
+    }
     let mut changed = permissions.receive_signal("Changed").await?;
-    let status: Status = permissions.call("GetStatus", &(CAPS,)).await?;
+    let mut status: Status = permissions.call("GetStatus", &(&wanted,)).await?;
+    wanted.retain(|cap| *cap != OVERLAY || status.get(OVERLAY).is_some_and(|s| s != "denied"));
     ensure!(
         CAPS.iter().all(|c| matches!(
             status.get(*c).map(String::as_str),
@@ -216,15 +319,19 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
         )),
         "Permission denied"
     );
-    if status.values().any(|v| v == "undecided") {
+    if wanted
+        .iter()
+        .any(|c| status.get(*c).is_some_and(|v| v == "undecided"))
+    {
         let mut answers = permissions.receive_signal("RequestFinished").await?;
         let _: () = permissions
-            .call("Request", &("kitt", CAPS, Options::new()))
+            .call("Request", &("kitt", &wanted, Options::new()))
             .await?;
         let answer = tokio::time::timeout(Duration::from_secs(90), answers.next())
             .await?
             .context("Consent interrupted")?;
-        let (token, _, status): (String, String, Status) = answer.body().deserialize()?;
+        let (token, _, answer): (String, String, Status) = answer.body().deserialize()?;
+        status.extend(answer);
         ensure!(
             token == "kitt"
                 && CAPS
@@ -264,10 +371,40 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
         let handle: String = panel.call("Register", &(name, props)).await?;
         handles.push(handle);
     }
+    let (requests, mut hud) = mpsc::channel(2);
+    let (areas, snapshots) = watch::channel(Vec::new());
+    let mut area_changes = windows.receive_signal("MonitorsChanged").await?;
+    let mut lease = None;
+    let mut hud_pending = std::collections::HashSet::new();
+    if status.get(OVERLAY).is_some_and(|s| s == "allowed") {
+        match monitors(&windows).await {
+            Ok(list) => {
+                areas.send_replace(list);
+                session
+                    .ui
+                    .send(UiEvent::OverlayProvider(Some(OverlayProvider {
+                        requests,
+                        monitors: snapshots,
+                    })));
+                lease = Some(OverlayLease(session.ui.clone()));
+            }
+            Err(error) => tracing::warn!(%error, "GnomeKit monitor query failed"),
+        }
+    }
     session.fallback.send_replace(false);
     tracing::info!("GnomeKit indicators registered");
     loop {
         tokio::select! {
+            Some(request) = hud.recv(), if lease.is_some() => {
+                match reserve_hud(&windows, request).await {
+                    Ok(Some(id)) => { hud_pending.insert(id); }
+                    Ok(None) => {}
+                    Err(error) => tracing::warn!(%error, "GnomeKit HUD reservation failed"),
+                }
+            }
+            Some(_) = area_changes.next(), if lease.is_some() => {
+                if let Ok(list) = monitors(&windows).await { areas.send_replace(list); }
+            }
             result = session.icons.changed() => {
                 result?;
                 let next = *session.icons.borrow_and_update();
@@ -302,6 +439,14 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
             msg = finished.next() => {
                 let (id, outcome, handle): (String, String, String) =
                     msg.context("Placement stream disconnected")?.body().deserialize()?;
+                if hud_pending.remove(&id) {
+                    if !matches!(outcome.as_str(), "placed" | "adjusted") {
+                        tracing::warn!(%outcome, "GnomeKit HUD placement failed");
+                    } else {
+                        tracing::debug!(%outcome, "GnomeKit HUD placement");
+                    }
+                    continue;
+                }
                 let Some((pending, generation)) = &current else {continue};
                 if *pending != id {continue;}
                 placed=Some((handle,*generation));
@@ -314,6 +459,10 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
             }
             msg = changed.next() => {
                 let status: Status = msg.context("Permissions disconnected")?.body().deserialize()?;
+                if status.get(OVERLAY).is_some_and(|s| s != "allowed") {
+                    lease = None;
+                    hud.close();
+                }
                 ensure!(!CAPS.iter().any(|c|status.get(*c).is_some_and(|s| s!="allowed")), "Permission revoked");
             }
             msg = clicks.next() => {
@@ -447,6 +596,18 @@ mod tests {
             }
             tokio::time::sleep(Duration::from_millis(20)).await;
         }
+        let UiEvent::OverlayProvider(Some(provider)) = events.recv().await? else {
+            bail!("Missing overlay provider")
+        };
+        assert_eq!(provider.monitors.borrow().len(), 2);
+        let ack = provider.prepare(true, IndicatorMonitor::Index(1)).await?;
+        let id: u32 = mock
+            .call("CreateWindow", &(std::process::id(), 300u32, 100u32))
+            .await?;
+        let _: () = mock.call("CommitWindow", &(id,)).await?;
+        ack.send(()).unwrap();
+        let pos: (i32, i32, bool) = mock.call("GetWindow", &(id,)).await?;
+        assert_eq!(pos, (-790, 620, false));
         for (label, dictation) in [("Kitt", false), ("Kitt Dictation", true)] {
             let _: () = mock.call("ClickIndicator", &(label, 1u32)).await?;
             let UiEvent::PanelClick(card, request) =

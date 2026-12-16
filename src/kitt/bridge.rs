@@ -23,6 +23,7 @@ pub enum UiEvent {
     HideDictationPopup,
     PopupToggle,
     PanelDismiss(u64),
+    OverlayProvider(Option<super::gnomekit::OverlayProvider>),
     PanelClick(bool, super::gnomekit::Open),
     PopupView(View),
     Hud(HudEvent),

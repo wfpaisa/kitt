@@ -39,6 +39,7 @@ pub enum Command {
     SiguienteVoz,
     /// Abre o cierra el widget de la barra (también sin Shell Bridge).
     Widget,
+    Indicador,
     Salir,
 }
 impl Command {
@@ -55,6 +56,7 @@ impl Command {
             "ultima" => Some(Self::Ultima),
             "estado" => Some(Self::Estado),
             "siguiente-voz" => Some(Self::SiguienteVoz),
+            "indicador" => Some(Self::Indicador),
             "widget" => Some(Self::Widget),
             "salir" => Some(Self::Salir),
             _ => None,
@@ -71,6 +73,7 @@ impl Command {
             Self::Ultima => "ultima",
             Self::Estado => "estado",
             Self::SiguienteVoz => "siguiente-voz",
+            Self::Indicador => "indicador",
             Self::Widget => "widget",
             Self::Salir => "salir",
         }
@@ -252,6 +255,7 @@ async fn execute_selection(
             engine.stop();
             "parado".into()
         }
+        Command::Indicador => "indicador".into(),
         Command::Widget => "widget".into(),
         Command::Salir => "cerrando".into(),
         Command::Leer => {
@@ -417,6 +421,9 @@ pub async fn app(
                 }
                 Some((command,started,reply)) = requests_rx.recv() => {
                     if command == Command::Abrir { window.send(UiEvent::OpenWindow); }
+                    if command == Command::Indicador {
+                        shared.indicator_preview.store(true, Ordering::Release);
+                    }
                     if command == Command::Widget { window.send(UiEvent::PopupToggle); let _ = reply.send("widget".into()); continue; }
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);

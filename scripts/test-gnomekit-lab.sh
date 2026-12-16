@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 repo=${1:?Pass the path to the GnomeKit repository}
-ref=${2:-12b1cebfb29038bc7cb748a8e7dc09029bc08129}
+ref=${2:-3c9945293d3eafaaff2dddfb59692947032feebe}
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 git -C "$repo" archive "$ref" | tar -x -C "$tmp"
@@ -13,4 +13,7 @@ cargo build --locked --bin kitt
 cp scripts/gnomekit_cards.py "$tmp/tests/lab/"
 # The lab intentionally clears the environment. Pass only the binary path.
 sed -i 's/env -i PATH/env -i KITT_BIN="$KITT_BIN" PATH/' "$runner"
+if [[ ${KITT_LAB_SECONDARY:-0} == 1 ]]; then
+    sed -i 's/--virtual-monitor 1920x1080/--virtual-monitor 1920x1080 --virtual-monitor 1280x720/' "$runner"
+fi
 KITT_BIN="$(realpath "${CARGO_TARGET_DIR:-target}/debug/kitt")" "$runner" gnomekit_cards

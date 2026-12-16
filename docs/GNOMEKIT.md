@@ -27,8 +27,22 @@ When the provider disappears, Kitt uses Shell Bridge or StatusNotifierItem.
 On a new owner it checks permissions again, shows a fresh prompt if needed,
 then retires the fallback. Denial, revocation and placement timeout stop
 automatic retries for this process. Restart without the environment variable
-to use the normal tray from startup. Clipboard, shortcuts, selection and HUD
-behavior remain independent.
+to use the normal tray from startup. Clipboard, shortcuts and selection remain independent.
+
+## Floating indicator
+
+When offered, Kitt requests `windows.overlay` on the panel connection.
+The HUD reserves its top or bottom anchor on the selected monitor before
+opening the GPUI window. The monitor picker receives logical work areas and
+updates. A disconnected monitor falls back to the active display on the next
+placement. Stacking is released when the provider goes away. The HUD keeps
+its native Wayland input region so transparent padding passes clicks through.
+Older providers retain the Shell Bridge path, or compositor placement when
+Shell Bridge is absent.
+
+With Kitt running and idle, run `./target/debug/kitt indicador` to preview
+the configured HUD for six seconds without starting speech or recording.
+The preview respects the hidden setting.
 
 ## Private bus test
 
@@ -56,5 +70,6 @@ The optional second argument overrides the pinned Git revision. Use only a
 trusted revision with the isolated system bus. The test runs the actual Kitt
 binary with silent ALSA output, approves the prompt, clicks both indicators,
 checks first-frame coordinates, menu activation and wallpaper dismissal,
-then restarts the provider. After revocation it restarts the provider again
+checks HUD placement, stacking and input regions, then restarts the provider.
+Set `KITT_LAB_SECONDARY=1` to target a secondary 1280×720 virtual display. After revocation it restarts the provider again
 and verifies that Kitt stays alive without a new prompt. It does not exercise speech or mixed-scale displays.

@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 
@@ -12,6 +13,11 @@ class Kitt(LabTest):
             audio.write("pcm.!default { type null }\n")
         env = dict(os.environ, KITT_GNOMEKIT='1', XDG_SESSION_TYPE='wayland',
                    XDG_CURRENT_DESKTOP='GNOME')
+        monitor = len(self.lab.state()['monitors']) - 1
+        data = os.path.join(env['XDG_DATA_HOME'], 'kitt')
+        os.makedirs(data, exist_ok=True)
+        with open(os.path.join(data, 'settings.json'), 'x') as settings:
+            json.dump(dict(indicator_position="bottom", indicator_monitor=monitor), settings)
         p = subprocess.Popen([env['KITT_BIN'], 'app'], env=env, stderr=subprocess.STDOUT)
         def cards(state):
             return [w for w in state['windows']
@@ -43,7 +49,25 @@ class Kitt(LabTest):
             self.lab.click_rect(dict(x=400, y=800, width=10, height=10))
             self.assertTrue(self.lab.wait(lambda s: not cards(s))[0], 'desktop dismissal failed')
 
+            # Exercise the same HUD preview as the indicator settings page.
+            subprocess.run([env['KITT_BIN'], 'indicador'], env=env, check=True, timeout=5)
+            ok, state = self.lab.wait(lambda s: any(w['firstShown'] for w in cards(s)))
+            self.assertTrue(ok, str(state['windows']))
+            hud = cards(state)[0]
+            first = hud['firstShown']
+            area = state['monitors'][monitor] if monitor else state['workArea']
+            self.assertEqual(first['x'], area['x'] + (area['width'] - first['width']) // 2)
+            self.assertEqual(first['y'], area['y'] + area['height'] - first['height'])
+            self.assertTrue(hud['above'])
+            pump(.4)
+            self.assertEqual(cards(self.lab.state())[0]['positionsAfterShown'], 0)
+            x, y = first['x'], first['y']
+            outside = self.lab.call('Pick', 'dd', x + 2., y + 2.)
+            inside = self.lab.call('Pick', 'dd', x + first['width'] / 2, y + first['height'] / 2)
+            self.assertNotIn('SurfaceActorWayland', outside)
+            self.assertIn('SurfaceActorWayland', inside)
             self.lab.call('SetProviderEnabled', 'b', False)
+            self.assertTrue(self.lab.wait(lambda s: all(not w['above'] for w in cards(s)))[0])
             self.addCleanup(self.lab.call, 'SetProviderEnabled', 'b', True)
             self.assertTrue(self.lab.wait(lambda s: not s['indicators'])[0])
             pump(.6)

@@ -7,6 +7,7 @@ use super::{
     region,
 };
 use crate::kitt::{
+    gnomekit::OverlayProvider,
     settings::{
         IndicatorColor, IndicatorMonitor, IndicatorPosition as Position, IndicatorSize,
         IndicatorStyle as Style, Settings,
@@ -137,6 +138,7 @@ impl Animation {
 }
 
 struct Hud {
+    provider: Option<OverlayProvider>,
     design: Design,
     position: Position,
     monitor: IndicatorMonitor,
@@ -167,6 +169,7 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
     })
     .detach();
     cx.set_global(Hud {
+        provider: None,
         design: Design::default(),
         position: Position::default(),
         monitor: IndicatorMonitor::default(),
@@ -181,11 +184,23 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         paused: false,
     });
 }
+pub fn set_provider(provider: Option<OverlayProvider>, cx: &mut App) {
+    let hud = cx.global_mut::<Hud>();
+    let reposition = provider.is_some() && hud.window.is_some();
+    hud.provider = provider;
+    if reposition {
+        reopen(cx);
+    }
+}
+
 pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>> {
     let (tx, rx) = async_channel::bounded(1);
-    cx.global::<Hud>()
-        .runtime
-        .spawn(shell_bridge::watch_monitors(tx));
+    let hud = cx.global::<Hud>();
+    if let Some(provider) = hud.provider.clone() {
+        hud.runtime.spawn(provider.watch(tx));
+    } else {
+        hud.runtime.spawn(shell_bridge::watch_monitors(tx));
+    }
     rx
 }
 
@@ -321,13 +336,21 @@ fn reopen(cx: &mut App) {
     if !visible {
         return;
     }
-    let check = runtime.spawn(shell_bridge::hud_connection());
+    let provider = cx.global::<Hud>().provider.clone();
+    let bottom = position == Position::Bottom;
+    let check = runtime.spawn(async move {
+        if let Some(provider) = provider {
+            match provider.prepare(bottom, monitor).await {
+                Ok(ack) => return (Some(ack), None),
+                Err(error) => tracing::warn!(%error, "GnomeKit HUD unavailable"),
+            }
+        }
+        (None, shell_bridge::hud_connection().await.ok())
+    });
     cx.spawn(async move |cx| {
-        // Sin Shell Bridge el indicador se abre igual y GNOME decide dónde ponerlo.
-        let conn = check.await.ok().and_then(Result::ok);
+        let (ack, conn) = check.await.unwrap_or_default();
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
-        let bottom = position == Position::Bottom;
         let placing = conn.map(|conn| {
             runtime.spawn(shell_bridge::place_hud(
                 conn,
@@ -371,6 +394,9 @@ fn reopen(cx: &mut App) {
                 return;
             }
         };
+        if let Some(ack) = ack {
+            let _ = ack.send(());
+        }
         let opened = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 let _ = handle.update(cx, |_, w, _| w.remove_window());
