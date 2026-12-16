@@ -111,6 +111,16 @@ pub fn hide_dictation(cx: &mut App) {
 pub fn toggle_dictation(cx: &mut App) {
     toggle_card(true, None, cx);
 }
+pub fn dismiss_panel(generation: u64, cx: &mut App) {
+    let popup = cx.global_mut::<Popup>();
+    if popup.generation == generation && popup.visibility.visible {
+        popup.visibility.hide(Instant::now());
+        if let Some(handle) = popup.handle.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    }
+}
+
 pub fn panel_click(dictation: bool, request: crate::kitt::gnomekit::Open, cx: &mut App) {
     toggle_card(dictation, Some(request), cx);
 }
@@ -241,7 +251,7 @@ fn open_card(
     cx.spawn(async move |cx| {
         let result = pending.await;
         if let Some(ack) = ack {
-            let _ = ack.send(result.is_ok());
+            let _ = ack.send(result.is_ok().then_some(generation));
         }
         cx.update(|cx| {
             let popup = cx.global_mut::<Popup>();

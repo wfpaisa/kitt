@@ -78,6 +78,7 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
         UiEvent::HideDictationPopup => crate::widget::hide_dictation(cx),
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
+        UiEvent::PanelDismiss(generation) => crate::widget::dismiss_panel(generation, cx),
         UiEvent::PanelClick(dictation, request) => {
             crate::widget::panel_click(dictation, request, cx)
         }

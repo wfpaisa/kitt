@@ -1,9 +1,15 @@
 //! Optional GnomeKit1 backend. All handles belong to one session connection.
-use super::bridge::{UiEvent, UiHandle};
+use super::{
+    bridge::{UiEvent, UiHandle},
+    dictation::Capture,
+    i18n::{Language, tr},
+    tray::{Action, View},
+};
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::StreamExt;
 use std::{collections::HashMap, time::Duration};
 use tokio::sync::oneshot;
+use tokio::sync::{mpsc, watch};
 use zbus::{
     Connection, Proxy,
     fdo::DBusProxy,
@@ -17,49 +23,182 @@ type Status = HashMap<String, String>;
 type Options<'a> = HashMap<&'a str, Value<'a>>;
 
 // GPUI requests a reservation only for a new window (never for a toggle-off).
-pub type WindowCreated = oneshot::Sender<bool>;
+pub type WindowCreated = oneshot::Sender<Option<u64>>;
 pub type Reservation = oneshot::Sender<WindowCreated>;
 pub type Open = oneshot::Sender<Reservation>;
 
-pub fn start(ui: UiHandle) -> Option<tokio::task::JoinHandle<()>> {
+type Icons = [&'static str; 2];
+const IDLE: Icons = ["kitt-symbolic", "kitt-dictation-symbolic"];
+
+pub struct Panel {
+    task: tokio::task::JoinHandle<()>,
+    fallback: watch::Receiver<bool>,
+    icons: watch::Sender<Icons>,
+}
+
+impl Drop for Panel {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Panel {
+    pub fn fallback(&self) -> bool {
+        self.task.is_finished() || *self.fallback.borrow()
+    }
+
+    pub fn update(&self, view: &View) {
+        let icons = state_icons(view);
+        self.icons.send_if_modified(|old| {
+            if *old == icons {
+                return false;
+            }
+            *old = icons;
+            true
+        });
+    }
+}
+
+fn state_icons(view: &View) -> Icons {
+    [
+        match view.state {
+            "hablando" => "media-playback-start-symbolic",
+            "en pausa" => "media-playback-pause-symbolic",
+            _ => IDLE[0],
+        },
+        match view.dictating {
+            Capture::Idle => IDLE[1],
+            Capture::Recording => "media-record-symbolic",
+            Capture::Loading(_) => "content-loading-symbolic",
+        },
+    ]
+}
+
+struct Session {
+    ui: UiHandle,
+    actions: mpsc::Sender<Action>,
+    language: Language,
+    fallback: watch::Sender<bool>,
+    icons: watch::Receiver<Icons>,
+}
+
+pub fn start(ui: UiHandle, actions: mpsc::Sender<Action>, language: Language) -> Option<Panel> {
     if std::env::var("KITT_GNOMEKIT").as_deref() != Ok("1")
         || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("wayland")
     {
         return None;
     }
-    Some(tokio::spawn(async move {
-        if let Err(error) = run(ui).await {
+    let (tx, fallback) = watch::channel(false);
+    let (icons, rx) = watch::channel(IDLE);
+    let session = Session {
+        ui,
+        actions,
+        language,
+        fallback: tx,
+        icons: rx,
+    };
+    let task = tokio::spawn(async move {
+        if let Err(error) = run(session).await {
             tracing::warn!(%error, "GnomeKit unavailable, restoring the standard tray");
         }
-    }))
+    });
+    Some(Panel {
+        task,
+        fallback,
+        icons,
+    })
 }
 
-async fn run(ui: UiHandle) -> Result<()> {
+async fn run(session: Session) -> Result<()> {
     let bus = zbus::connection::Builder::session()?
         .method_timeout(Duration::from_secs(5))
         .build()
         .await?;
-    monitor(bus, ui).await
+    monitor(bus, session).await
 }
 
-async fn monitor(bus: Connection, ui: UiHandle) -> Result<()> {
+// Watch before querying the owner. A lost provider permits a new handshake,
+// while an explicit refusal or revocation ends this task for the process.
+async fn monitor(bus: Connection, mut session: Session) -> Result<()> {
     let dbus = DBusProxy::new(&bus).await?;
     let mut changes = dbus
         .receive_name_owner_changed_with_args(&[(0, NAME)])
         .await?;
-    let owner = dbus.get_name_owner(NAME.try_into()?).await?;
-    tokio::select! {
-        _ = changes.next() => bail!("GnomeKit provider changed"),
-        result = serve(&bus, owner.as_str(), ui) => result,
+    let mut owner = match dbus.get_name_owner(NAME.try_into()?).await {
+        Ok(name) => Some(name.to_string()),
+        Err(zbus::fdo::Error::NameHasNoOwner(_)) => None,
+        Err(error) => return Err(error.into()),
+    };
+    loop {
+        // Ignore a duplicate acquisition queued before the initial query.
+        let wait_for_change = async {
+            loop {
+                let change = changes
+                    .next()
+                    .await
+                    .context("GnomeKit owner monitor closed")?;
+                let next = change.args()?.new_owner().as_ref().map(ToString::to_string);
+                if next != owner {
+                    return Ok::<_, anyhow::Error>(next);
+                }
+            }
+        };
+        let next = if let Some(name) = &owner {
+            tokio::select! {
+                biased;
+                change = wait_for_change => change?,
+                result = serve(&bus,name,&mut session) => return result,
+            }
+        } else {
+            session.fallback.send_replace(true);
+            wait_for_change.await?
+        };
+        tracing::info!("GnomeKit provider changed");
+        session.fallback.send_replace(true);
+        owner = next;
     }
 }
 
-async fn serve(bus: &Connection, owner: &str, ui: UiHandle) -> Result<()> {
+const READER: &[(&str, Action)] = &[
+    ("Abrir widget", Action::Popup),
+    ("Leer última", Action::Ultima),
+    ("Abrir carpeta de audios", Action::Carpeta),
+    ("Pausar / Reanudar", Action::Pausa),
+    ("Detener", Action::Detener),
+    ("Configuración…", Action::AbrirConfiguracion),
+    ("Cerrar", Action::Salir),
+];
+const DICTATION: &[(&str, Action)] = &[
+    ("Voz a texto…", Action::DictationOptions),
+    ("Configuración…", Action::AbrirConfiguracion),
+];
+const MENUS: [&[(&str, Action)]; 2] = [READER, DICTATION];
+
+fn panel_action(index: usize, action: &str) -> Option<Action> {
+    match (index, action) {
+        (0, "middle") => Some(Action::Pausa),
+        (1, "middle") => Some(Action::Dictate),
+        (0, "scroll-up") => Some(Action::StepSentence(-1)),
+        (0, "scroll-down") => Some(Action::StepSentence(1)),
+        (_, other) => {
+            let item = other.strip_prefix("menu:")?.parse::<usize>().ok()?;
+            Some(MENUS.get(index)?.get(item)?.1)
+        }
+    }
+}
+
+async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<()> {
     let desktop = Proxy::new(bus, owner, PATH, "dev.wfelipe.GnomeKit1.Desktop").await?;
     let permissions = Proxy::new(bus, owner, PATH, "dev.wfelipe.GnomeKit1.Permissions").await?;
     let panel = Proxy::new(bus, owner, PATH, "dev.wfelipe.GnomeKit1.Indicators").await?;
     let windows = Proxy::new(bus, owner, PATH, "dev.wfelipe.GnomeKit1.Windows").await?;
     let mut info: HashMap<String, OwnedValue> = desktop.call("GetCapabilities", &()).await?;
+    let features = info
+        .remove("features")
+        .and_then(|v| Vec::<String>::try_from(v).ok())
+        .unwrap_or_default();
+    let extended = features.iter().any(|f| f == "indicator-actions");
+    let dismiss = features.iter().any(|f| f == "dismiss-outside");
     let caps = Vec::<String>::try_from(
         info.remove("capabilities")
             .context("Missing capabilities")?,
@@ -98,27 +237,75 @@ async fn serve(bus: &Connection, owner: &str, ui: UiHandle) -> Result<()> {
     let mut finished = windows.receive_signal("PlacementFinished").await?;
     let mut clicks = panel.receive_signal("Clicked").await?;
     let mut handles = Vec::new();
-    for (name, icon, label) in [
-        ("reader", "kitt-symbolic", "Kitt"),
-        (
-            "dictation",
-            "audio-input-microphone-symbolic",
-            "Kitt Dictation",
-        ),
-    ] {
-        let props = Options::from([
-            ("icon-name", Value::from(icon)),
+    let mut actions = panel.receive_signal("Action").await?;
+    let mut dismissals = windows.receive_signal("DismissRequested").await?;
+    let mut current = None;
+    let mut placed = None;
+    let mut icons = IDLE;
+    // Force a refresh if the provider returned during playback.
+    session.icons.mark_changed();
+    for (index, (name, label)) in [("reader", "Kitt"), ("dictation", "Kitt Dictation")]
+        .into_iter()
+        .enumerate()
+    {
+        let mut props = Options::from([
+            ("icon-name", Value::from(IDLE[index])),
             ("accessible-name", Value::from(label)),
         ]);
+        if extended {
+            let labels: Vec<_> = MENUS[index]
+                .iter()
+                .map(|(text, _)| tr(session.language, text))
+                .collect();
+            props.insert("menu", Value::from(labels));
+            props.insert("middle", Value::from(true));
+            props.insert("scroll", Value::from(index == 0));
+        }
         let handle: String = panel.call("Register", &(name, props)).await?;
         handles.push(handle);
     }
+    session.fallback.send_replace(false);
     tracing::info!("GnomeKit indicators registered");
     loop {
         tokio::select! {
+            result = session.icons.changed() => {
+                result?;
+                let next = *session.icons.borrow_and_update();
+                for i in 0..2 {
+                    if icons[i] != next[i] {
+                        let props = Options::from([("icon-name", Value::from(next[i]))]);
+                        match panel.call::<_,_,()>("Update", &(&handles[i],props)).await {
+                            Ok(()) => icons[i]=next[i],
+                            Err(error) => tracing::warn!(%error,"Indicator icon update failed"),
+                        }
+                    }
+                }
+            }
+            msg = dismissals.next() => {
+                let (id,):(String,) = msg.context("Dismissal stream disconnected")?.body().deserialize()?;
+                if let Some((handle,generation)) = &placed && *handle==id {
+                    session.ui.send(UiEvent::PanelDismiss(*generation));
+                    placed=None;
+                }
+            }
+            msg = actions.next() => {
+                let (handle,action,token):(String,String,String) = msg.context("Action stream disconnected")?.body().deserialize()?;
+                let Some(i) = handles.iter().position(|h| h==&handle) else { continue };
+                let Some(command) = panel_action(i, &action) else {continue};
+                if matches!(command,Action::Popup|Action::DictationOptions) {
+                    placed=None;
+                    current=open(&session.ui,&windows,i==1,token,dismiss).await?;
+                } else {
+                    let _ = session.actions.try_send(command);
+                }
+            }
             msg = finished.next() => {
-                let (_, outcome, _): (String, String, String) =
+                let (id, outcome, handle): (String, String, String) =
                     msg.context("Placement stream disconnected")?.body().deserialize()?;
+                let Some((pending, generation)) = &current else {continue};
+                if *pending != id {continue;}
+                placed=Some((handle,*generation));
+                current=None;
                 match outcome.as_str() {
                     "placed" | "adjusted" => tracing::debug!(%outcome, "GnomeKit placement"),
                     "timeout" => bail!("GnomeKit placement timed out. Check window ownership and bus pidfd support"),
@@ -132,7 +319,8 @@ async fn serve(bus: &Connection, owner: &str, ui: UiHandle) -> Result<()> {
             msg = clicks.next() => {
                 let (handle,button,interaction): (String,u32,String) = msg.context("Panel disconnected")?.body().deserialize()?;
                 if button==1 && handles.contains(&handle) {
-                    open(&ui,&windows,handle==handles[1],interaction).await?;
+                    placed=None;
+                    current=open(&session.ui,&windows,handle==handles[1],interaction,dismiss).await?;
                 }
             }
         }
@@ -144,30 +332,86 @@ async fn open(
     windows: &Proxy<'_>,
     dictation: bool,
     interaction: String,
-) -> Result<()> {
+    dismiss: bool,
+) -> Result<Option<(String, u64)>> {
     let (request, ready) = oneshot::channel();
     ui.send(UiEvent::PanelClick(dictation, request));
     let Ok(Ok(proceed)) = tokio::time::timeout(Duration::from_secs(1), ready).await else {
-        return Ok(());
+        return Ok(None);
     };
+    let mut options = Options::new();
+    if dismiss {
+        options.insert("dismiss-outside", Value::from(true));
+    }
     let placement: String = windows
-        .call("PrepareBelowIndicator", &(interaction, Options::new()))
+        .call("PrepareBelowIndicator", &(interaction, options))
         .await?;
     let (ack, opened) = oneshot::channel();
-    if proceed.send(ack).is_err()
-        || !matches!(
-            tokio::time::timeout(Duration::from_secs(2), opened).await,
-            Ok(Ok(true))
-        )
+    if proceed.send(ack).is_ok()
+        && let Ok(Ok(Some(generation))) = tokio::time::timeout(Duration::from_secs(2), opened).await
     {
-        let _: () = windows.call("CancelPlacement", &(placement,)).await?;
+        return Ok(Some((placement, generation)));
     }
-    Ok(())
+    let _: () = windows.call("CancelPlacement", &(placement,)).await?;
+    Ok(None)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn input_actions_are_scoped_to_the_indicator() {
+        assert!(matches!(
+            panel_action(0, "scroll-up"),
+            Some(Action::StepSentence(-1))
+        ));
+        assert!(matches!(
+            panel_action(0, "scroll-down"),
+            Some(Action::StepSentence(1))
+        ));
+        assert!(matches!(panel_action(0, "middle"), Some(Action::Pausa)));
+        assert!(matches!(panel_action(1, "middle"), Some(Action::Dictate)));
+        assert!(matches!(
+            panel_action(1, "menu:0"),
+            Some(Action::DictationOptions)
+        ));
+        assert!(matches!(panel_action(0, "menu:0"), Some(Action::Popup)));
+        assert!(panel_action(1, "scroll-up").is_none());
+        assert!(panel_action(0, "menu:42").is_none());
+    }
+
+    #[test]
+    fn state_icons_are_independent() {
+        let mut view = View::new(&crate::kitt::tts::Status::Listo, false, false);
+        assert_eq!(state_icons(&view), IDLE);
+        view.dictating = Capture::Recording;
+        view.state = "hablando";
+        assert_eq!(
+            state_icons(&view),
+            ["media-playback-start-symbolic", "media-record-symbolic"]
+        );
+        view.dictating = Capture::Idle;
+        view.state = "en pausa";
+        assert_eq!(
+            state_icons(&view),
+            ["media-playback-pause-symbolic", IDLE[1]]
+        );
+    }
+
+    fn test_session(ui: UiHandle) -> (Session, watch::Sender<Icons>) {
+        let (icons, rx) = watch::channel(IDLE);
+        (
+            Session {
+                ui,
+                actions: mpsc::channel(2).0,
+                language: Language::Es,
+                fallback: watch::channel(false).0,
+                icons: rx,
+            },
+            icons,
+        )
+    }
 
     #[tokio::test]
     #[ignore = "Requires a private session bus with the GnomeKit mock provider"]
@@ -181,14 +425,18 @@ mod tests {
         )
         .await?;
         let _: () = mock.call("SetConsentAnswer", &("deny",)).await?;
-        let denied =
-            tokio::time::timeout(Duration::from_secs(3), run(UiHandle::channel().0)).await?;
+        let denied = tokio::time::timeout(
+            Duration::from_secs(3),
+            run(test_session(UiHandle::channel().0).0),
+        )
+        .await?;
         assert_eq!(denied.unwrap_err().to_string(), "Consent not granted");
         let _: () = mock.call("SetConsentAnswer", &("allow",)).await?;
         let (ui, events) = UiHandle::channel();
         let client = Connection::session().await?;
         let sender = client.unique_name().unwrap().to_string();
-        let task = tokio::spawn(monitor(client, ui));
+        let (session, _icons) = test_session(ui);
+        let task = tokio::spawn(monitor(client, session));
         for _ in 0..100 {
             if task.is_finished() {
                 return task.await?;
@@ -214,7 +462,7 @@ mod tests {
                 .call("CreateWindow", &(std::process::id(), 352u32, 180u32))
                 .await?;
             let _: () = mock.call("CommitWindow", &(id,)).await?;
-            ack.send(true).unwrap();
+            ack.send(Some(1)).unwrap();
             let (_, y, held): (i32, i32, bool) = mock.call("GetWindow", &(id,)).await?;
             assert!(!held && y > 0);
         }

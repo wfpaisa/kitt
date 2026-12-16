@@ -17,6 +17,7 @@ pub enum Action {
     Leer,
     LeerPrimaria,
     Saltar(usize),
+    StepSentence(isize),
     SiguienteVoz,
     Popup,
     Ultima,
@@ -428,8 +429,13 @@ fn await_bridge(
     icons: crate::kitt::shell_bridge::Icons,
 ) -> tokio::sync::oneshot::Receiver<crate::kitt::shell_bridge::Bridge> {
     let (done, rx) = tokio::sync::oneshot::channel();
+    let mut done = done;
     tokio::spawn(async move {
-        if let Err(error) = crate::kitt::shell_bridge::wait_for_service().await {
+        let ready = tokio::select! {
+            _ = done.closed() => return,
+            ready = crate::kitt::shell_bridge::wait_for_service() => ready,
+        };
+        if let Err(error) = ready {
             tracing::warn!(%error, "No se puede esperar a Shell Bridge; se queda la bandeja");
             return;
         }
@@ -442,7 +448,9 @@ fn await_bridge(
             let connection =
                 crate::kitt::shell_bridge::Bridge::start(tx.clone(), view.clone(), icons.clone());
             if let Ok(Ok(bridge)) = tokio::time::timeout(Duration::from_secs(2), connection).await {
-                let _ = done.send(bridge);
+                if let Err(unused) = done.send(bridge) {
+                    unused.shutdown().await;
+                }
                 return;
             }
             tokio::time::sleep(Duration::from_millis(500)).await;
@@ -495,6 +503,10 @@ async fn install_symbolic_at(root: &Path) -> Result<()> {
     let mut changed = false;
     // Icono simbólico de la bandeja y el de la app (lo usan la ventana, el lanzador y el autoarranque).
     for (path, bytes) in [
+        (
+            scalable.join("kitt-dictation-symbolic.svg"),
+            DICTATION_SVG.as_bytes(),
+        ),
         (scalable.join("kitt-symbolic.svg"), source.as_slice()),
         (
             png_dir.join(format!("{}.png", crate::kitt::shortcuts::APP_ID)),

@@ -342,7 +342,7 @@ pub async fn app(
     let mut clicks = tray::Clicks::default();
     let mut popup_view: Option<View> = None;
     let mut popup_progress_at = Instant::now();
-    let mut panel = super::gnomekit::start(window.clone());
+    let panel = super::gnomekit::start(window.clone(), tray_tx.clone(), settings.language);
     let mut indicator = if panel.is_some() {
         None
     } else {
@@ -434,6 +434,16 @@ pub async fn app(
                     let command = match action {
                         tray::Action::PrimaryClick if engine.busy() => Command::Pausa,
                         tray::Action::PrimaryClick => Command::Leer,
+                        tray::Action::StepSentence(step) => {
+                            if engine.busy() {
+                                let reading = engine.reading();
+                                let next = reading.current.saturating_add_signed(step);
+                                if next < reading.ranges.len() && next != reading.current {
+                                    engine.seek(next);
+                                }
+                            }
+                            continue;
+                        }
                         tray::Action::Saltar(index) => {
                             if engine.busy() { engine.seek(index); }
                             else if let Ok(Some(path)) = history::latest(&paths.audios)
@@ -559,9 +569,15 @@ pub async fn app(
             media.set(media_active);
             let mut view = View::new(&engine.status(), engine.busy(), has_last).language(settings.language).voice(&settings.voice_name);
             view.dictating=engine.dictating();
-            if panel.as_ref().is_some_and(|task| task.is_finished()) {
-                panel = None;
-                indicator = Indicator::start(tray_tx.clone(), view.clone()).await;
+            if let Some(panel) = &panel {
+                panel.update(&view);
+                if panel.fallback() {
+                    if indicator.is_none() {
+                        indicator = Indicator::start(tray_tx.clone(), view.clone()).await;
+                    }
+                } else if let Some(previous) = indicator.take() {
+                    previous.shutdown().await;
+                }
             }
             if let Some(indicator) = indicator.as_mut() { indicator.update(view.clone()); }
             if popup_progress_at.elapsed() >= Duration::from_millis(100) || popup_view.as_ref().is_none_or(|old| old.busy != view.busy || old.paused != view.paused) {
@@ -582,9 +598,7 @@ pub async fn app(
     if let Some(hud) = &hud {
         hud.send(crate::hud::HudEvent::Reset);
     }
-    if let Some(task) = panel {
-        task.abort();
-    }
+    drop(panel);
     if let Some(indicator) = &indicator {
         indicator.shutdown().await;
     }

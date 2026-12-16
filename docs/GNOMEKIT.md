@@ -8,18 +8,27 @@ KITT_GNOMEKIT=1 cargo run --locked --bin kitt -- app
 ```
 
 Kitt checks for `panel.indicators` and `windows.own` and requests consent once
-per connection. The reader and dictation icons open separate cards. Each
+per provider session. The reader and dictation icons open separate cards. Each
 opening creates a new GPUI window. Kitt reserves the next top-level window
 before creating it and skips Shell Bridge placement for that click. Closing a
 card needs no reservation. Other windows created concurrently by the same
 process can interfere with this API. Check the first frame on a real desktop.
 
-The experimental icons are static. This mode does not reproduce the legacy
-tray menus or change clipboard, shortcuts, selection or HUD behavior.
-If the provider is absent, consent is denied or revoked, the provider changes
-or placement times out, Kitt returns to Shell Bridge or StatusNotifierItem.
-A timeout can indicate missing pidfd support. Check the Kitt log. Restart
-without the environment variable to use the normal tray from startup.
+The reader and dictation icons follow playback and recording state. The idle
+dictation icon uses Kitt's text-square artwork. With the optional
+`indicator-actions` feature, secondary click opens the application's menu
+above Shell's revocation item. Middle click toggles pause on the reader or
+dictation on the dictation indicator. Scrolling over the reader moves one
+sentence back or forward during playback. With `dismiss-outside`, clicking
+the wallpaper closes the current popup. Older providers keep primary clicks
+and focus-loss dismissal.
+
+When the provider disappears, Kitt uses Shell Bridge or StatusNotifierItem.
+On a new owner it checks permissions again, shows a fresh prompt if needed,
+then retires the fallback. Denial, revocation and placement timeout stop
+automatic retries for this process. Restart without the environment variable
+to use the normal tray from startup. Clipboard, shortcuts, selection and HUD
+behavior remain independent.
 
 ## Private bus test
 
@@ -33,3 +42,19 @@ The checkout must include the mock provider and API XML. The test checks
 denial, both clicks, simulated window placement and revocation. It replaces
 GPUI with a test receiver. On a patched desktop also verify opening, closing,
 rapid clicks, mixed monitor scales and recovery after disabling the provider.
+
+## Headless GPUI integration
+
+On GNOME Shell 51 with the GnomeKit lab dependencies, a working GPU and the
+pinned GnomeKit revision available locally, run from the Kitt root:
+
+```sh
+bash scripts/test-gnomekit-lab.sh /path/to/GnomeKit
+```
+
+The optional second argument overrides the pinned Git revision. Use only a
+trusted revision with the isolated system bus. The test runs the actual Kitt
+binary with silent ALSA output, approves the prompt, clicks both indicators,
+checks first-frame coordinates, menu activation and wallpaper dismissal,
+then restarts the provider. After revocation it restarts the provider again
+and verifies that Kitt stays alive without a new prompt. It does not exercise speech or mixed-scale displays.
