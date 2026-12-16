@@ -342,13 +342,18 @@ pub async fn app(
     let mut clicks = tray::Clicks::default();
     let mut popup_view: Option<View> = None;
     let mut popup_progress_at = Instant::now();
-    let mut indicator = Indicator::start(
-        tray_tx,
-        View::new(&engine.status(), engine.busy(), false)
-            .language(settings.language)
-            .voice(&settings.voice_name),
-    )
-    .await;
+    let mut panel = super::gnomekit::start(window.clone());
+    let mut indicator = if panel.is_some() {
+        None
+    } else {
+        Indicator::start(
+            tray_tx.clone(),
+            View::new(&engine.status(), engine.busy(), false)
+                .language(settings.language)
+                .voice(&settings.voice_name),
+        )
+        .await
+    };
     let mut feeder = crate::hud::feeder::Feeder::default();
     let mut meter_refresh = tokio::time::interval(Duration::from_millis(25));
     meter_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -554,6 +559,10 @@ pub async fn app(
             media.set(media_active);
             let mut view = View::new(&engine.status(), engine.busy(), has_last).language(settings.language).voice(&settings.voice_name);
             view.dictating=engine.dictating();
+            if panel.as_ref().is_some_and(|task| task.is_finished()) {
+                panel = None;
+                indicator = Indicator::start(tray_tx.clone(), view.clone()).await;
+            }
             if let Some(indicator) = indicator.as_mut() { indicator.update(view.clone()); }
             if popup_progress_at.elapsed() >= Duration::from_millis(100) || popup_view.as_ref().is_none_or(|old| old.busy != view.busy || old.paused != view.paused) {
                 view.reading = engine.reading();
@@ -572,6 +581,9 @@ pub async fn app(
     }.await;
     if let Some(hud) = &hud {
         hud.send(crate::hud::HudEvent::Reset);
+    }
+    if let Some(task) = panel {
+        task.abort();
     }
     if let Some(indicator) = &indicator {
         indicator.shutdown().await;

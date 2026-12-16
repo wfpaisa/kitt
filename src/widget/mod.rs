@@ -99,19 +99,22 @@ fn close(window: &mut Window, cx: &mut App) {
 }
 
 pub fn toggle(cx: &mut App) {
-    toggle_card(false, cx);
+    toggle_card(false, None, cx);
 }
 pub fn hide_dictation(cx: &mut App) {
     let popup = cx.global::<Popup>();
     if popup.dictation && popup.visibility.visible {
-        toggle_card(true, cx);
+        toggle_card(true, None, cx);
     }
 }
 
 pub fn toggle_dictation(cx: &mut App) {
-    toggle_card(true, cx);
+    toggle_card(true, None, cx);
 }
-fn toggle_card(dictation: bool, cx: &mut App) {
+pub fn panel_click(dictation: bool, request: crate::kitt::gnomekit::Open, cx: &mut App) {
+    toggle_card(dictation, Some(request), cx);
+}
+fn toggle_card(dictation: bool, request: Option<crate::kitt::gnomekit::Open>, cx: &mut App) {
     if cx.global::<Popup>().dictation != dictation {
         let popup = cx.global_mut::<Popup>();
         popup.dictation = dictation;
@@ -130,14 +133,48 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     }
     popup.generation += 1;
     let generation = popup.generation;
+    if let Some(request) = request {
+        let (proceed, reserved) = tokio::sync::oneshot::channel();
+        let _ = request.send(proceed);
+        cx.spawn(async move |cx| {
+            let ack = reserved.await.ok();
+            cx.update(|cx| {
+                let popup = cx.global_mut::<Popup>();
+                if popup.generation != generation || !popup.visibility.visible {
+                    return;
+                }
+                if let Some(ack) = ack.filter(|a| !a.is_closed()) {
+                    open_card(dictation, generation, Some(ack), cx);
+                } else {
+                    popup.visibility.hide(Instant::now());
+                }
+            });
+        })
+        .detach();
+        return;
+    }
+    open_card(dictation, generation, None, cx);
+}
+fn open_card(
+    dictation: bool,
+    generation: u64,
+    ack: Option<crate::kitt::gnomekit::WindowCreated>,
+    cx: &mut App,
+) {
+    let popup = cx.global::<Popup>();
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
-    let (ready, mapped) = tokio::sync::oneshot::channel();
-    let placement = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
-        title.clone(),
-        if dictation { "kitt-dictation" } else { "kitt" },
-        mapped,
-    ));
+    let (ready, placement) = if ack.is_none() {
+        let (ready, mapped) = tokio::sync::oneshot::channel();
+        let task = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
+            title.clone(),
+            if dictation { "kitt-dictation" } else { "kitt" },
+            mapped,
+        ));
+        (Some(ready), Some(task))
+    } else {
+        (None, None)
+    };
     let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
@@ -154,7 +191,9 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         ..Default::default()
     };
     let pending = cx.open_window(options, move |window, cx| {
-        crate::kitt::shell_bridge::after_map(window, ready);
+        if let Some(ready) = ready {
+            crate::kitt::shell_bridge::after_map(window, ready);
+        }
         window.set_window_title(&title);
         // El desenfoque de GNOME cubre la ventana entera: con el radio de la tarjeta
         // queda redondeado como ella y no asoman esquinas rectas.
@@ -201,6 +240,9 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let result = pending.await;
+        if let Some(ack) = ack {
+            let _ = ack.send(result.is_ok());
+        }
         cx.update(|cx| {
             let popup = cx.global_mut::<Popup>();
             // Un segundo clic puede llegar mientras el compositor crea la ventana.
@@ -219,7 +261,9 @@ fn toggle_card(dictation: bool, cx: &mut App) {
                 }
             }
         });
-        if let Ok(Err(error)) = placement.await {
+        if let Some(placement) = placement
+            && let Ok(Err(error)) = placement.await
+        {
             tracing::debug!(%error, "No se pudo ubicar el widget bajo el icono");
         }
         cx.update(|cx| {

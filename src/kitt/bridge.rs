@@ -22,6 +22,7 @@ pub enum UiEvent {
     DictationPopup,
     HideDictationPopup,
     PopupToggle,
+    PanelClick(bool, super::gnomekit::Open),
     PopupView(View),
     Hud(HudEvent),
     ConfigureHud(

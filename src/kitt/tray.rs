@@ -467,7 +467,7 @@ async fn bridge_or_sni<T>(connection: impl std::future::Future<Output = Result<T
     }
 }
 
-async fn install_symbolic() -> Result<()> {
+pub(super) async fn install_symbolic() -> Result<()> {
     let root = match env::var_os("XDG_DATA_HOME").filter(|s| !s.is_empty()) {
         Some(root) => PathBuf::from(root),
         None => {
