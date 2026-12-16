@@ -60,7 +60,12 @@ class Kitt(LabTest):
             self.assertEqual(first['y'], area['y'] + area['height'] - first['height'])
             self.assertTrue(hud['above'])
             pump(.4)
-            self.assertEqual(cards(self.lab.state())[0]['positionsAfterShown'], 0)
+            final = cards(self.lab.state())[0]
+            if os.environ.get('KITT_LAB_RESET') == '1':
+                self.assertGreaterEqual(final['positionsAfterShown'], 2)
+            else:
+                self.assertEqual(final['positionsAfterShown'], 0)
+            self.assertEqual(final['rect'], first)
             x, y = first['x'], first['y']
             outside = self.lab.call('Pick', 'dd', x + 2., y + 2.)
             inside = self.lab.call('Pick', 'dd', x + first['width'] / 2, y + first['height'] / 2)

@@ -351,15 +351,19 @@ fn reopen(cx: &mut App) {
         let (ack, conn) = check.await.unwrap_or_default();
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
-        let placing = conn.map(|conn| {
-            runtime.spawn(shell_bridge::place_hud(
-                conn,
-                title.clone(),
-                bottom,
-                monitor,
-                mapped,
-            ))
-        });
+        let (placing, mapped) = match conn {
+            Some(conn) => (
+                Some(runtime.spawn(shell_bridge::place_hud(
+                    conn,
+                    title.clone(),
+                    bottom,
+                    monitor,
+                    mapped,
+                ))),
+                None,
+            ),
+            None => (None, Some(mapped)),
+        };
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 return None;
@@ -394,9 +398,6 @@ fn reopen(cx: &mut App) {
                 return;
             }
         };
-        if let Some(ack) = ack {
-            let _ = ack.send(());
-        }
         let opened = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 let _ = handle.update(cx, |_, w, _| w.remove_window());
@@ -407,6 +408,13 @@ fn reopen(cx: &mut App) {
         });
         if !opened {
             return;
+        }
+        if let (Some(ack), Some(mapped)) = (ack, mapped) {
+            // Let Wayland apply the output scale before confirming the anchor.
+            runtime.spawn(async move {
+                let _ = tokio::time::timeout(std::time::Duration::from_millis(500), mapped).await;
+                let _ = ack.send(());
+            });
         }
         let result = match placing {
             Some(placing) => placing.await,

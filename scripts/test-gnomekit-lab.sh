@@ -13,6 +13,12 @@ cargo build --locked --bin kitt
 cp scripts/gnomekit_cards.py "$tmp/tests/lab/"
 # The lab intentionally clears the environment. Pass only the binary path.
 sed -i 's/env -i PATH/env -i KITT_BIN="$KITT_BIN" PATH/' "$runner"
+if [[ ${KITT_LAB_RESET:-0} == 1 ]]; then
+    # Simulate a one-time frame reset in the disposable compositor only.
+    lab="$tmp/tests/lab/gnomekit-lab@test/extension.js"
+    sed -i '/record.firstShown = {x/a\            if (win.get_title()?.startsWith("kitt-hud-")) win.move_frame(false, 0, 32);' "$lab"
+    sed -i 's/env -i KITT_BIN/env -i KITT_LAB_RESET=1 KITT_BIN/' "$runner"
+fi
 if [[ ${KITT_LAB_SECONDARY:-0} == 1 ]]; then
     sed -i 's/--virtual-monitor 1920x1080/--virtual-monitor 1920x1080 --virtual-monitor 1280x720/' "$runner"
 fi

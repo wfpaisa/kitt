@@ -33,7 +33,11 @@ to use the normal tray from startup. Clipboard, shortcuts and selection remain i
 
 When offered, Kitt requests `windows.overlay` on the panel connection.
 The HUD reserves its top or bottom anchor on the selected monitor before
-opening the GPUI window. The monitor picker receives logical work areas and
+opening the GPUI window. For an explicit monitor, Kitt reapplies the anchor
+once after the first frames to recover from an initial position reset. The
+frame wait is bounded to 500 ms. The active-monitor option skips this step
+so moving the pointer cannot redirect the window during startup.
+The monitor picker receives logical work areas and
 updates. A disconnected monitor falls back to the active display on the next
 placement. Stacking is released when the provider goes away. The HUD keeps
 its native Wayland input region so transparent padding passes clicks through.

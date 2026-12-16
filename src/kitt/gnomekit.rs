@@ -257,7 +257,10 @@ async fn monitors(windows: &Proxy<'_>) -> Result<Vec<Monitor>> {
 
 // Serialize reservations with panel popups on the same connection. If GPUI
 // abandons a generation, cancel before another window can consume the slot.
-async fn reserve_hud(windows: &Proxy<'_>, request: PrepareHud) -> Result<Option<String>> {
+async fn reserve_hud(
+    windows: &Proxy<'_>,
+    request: PrepareHud,
+) -> Result<Option<(String, Options<'static>)>> {
     if request.reply.is_closed() {
         return Ok(None);
     }
@@ -271,7 +274,7 @@ async fn reserve_hud(windows: &Proxy<'_>, request: PrepareHud) -> Result<Option<
     if let IndicatorMonitor::Index(index) = request.monitor {
         options.insert("monitor", Value::from(index));
     }
-    let id: String = windows.call("PrepareOverlay", &(options,)).await?;
+    let id: String = windows.call("PrepareOverlay", &(&options,)).await?;
     let (ack, opened) = oneshot::channel();
     if request.reply.send(ack).is_ok()
         && matches!(
@@ -279,7 +282,7 @@ async fn reserve_hud(windows: &Proxy<'_>, request: PrepareHud) -> Result<Option<
             Ok(Ok(()))
         )
     {
-        return Ok(Some(id));
+        return Ok(Some((id, options)));
     }
     let _: () = windows.call("CancelPlacement", &(id,)).await?;
     Ok(None)
@@ -375,7 +378,7 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
     let (areas, snapshots) = watch::channel(Vec::new());
     let mut area_changes = windows.receive_signal("MonitorsChanged").await?;
     let mut lease = None;
-    let mut hud_pending = std::collections::HashSet::new();
+    let mut hud_pending = HashMap::new();
     if status.get(OVERLAY).is_some_and(|s| s == "allowed") {
         match monitors(&windows).await {
             Ok(list) => {
@@ -397,7 +400,7 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
         tokio::select! {
             Some(request) = hud.recv(), if lease.is_some() => {
                 match reserve_hud(&windows, request).await {
-                    Ok(Some(id)) => { hud_pending.insert(id); }
+                    Ok(Some((id, options))) => { hud_pending.insert(id, options); }
                     Ok(None) => {}
                     Err(error) => tracing::warn!(%error, "GnomeKit HUD reservation failed"),
                 }
@@ -439,11 +442,19 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
             msg = finished.next() => {
                 let (id, outcome, handle): (String, String, String) =
                     msg.context("Placement stream disconnected")?.body().deserialize()?;
-                if hud_pending.remove(&id) {
+                if let Some(options) = hud_pending.remove(&id) {
                     if !matches!(outcome.as_str(), "placed" | "adjusted") {
                         tracing::warn!(%outcome, "GnomeKit HUD placement failed");
                     } else {
-                        tracing::debug!(%outcome, "GnomeKit HUD placement");
+                        tracing::info!(%outcome, ?options, "GnomeKit HUD placement");
+                        // A scale transition can replace the initial frame during mapping.
+                        // Reassert only explicit targets, never resample the active monitor.
+                        if options.contains_key("monitor") {
+                            match windows.call::<_, _, String>("PlaceOverlay", &(handle, options)).await {
+                                Ok(result) => tracing::info!(%result, "GnomeKit HUD after map"),
+                                Err(error) => tracing::warn!(%error, "GnomeKit HUD reanchor failed"),
+                            }
+                        }
                     }
                     continue;
                 }
