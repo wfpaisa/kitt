@@ -30,6 +30,7 @@ destinations! {
         Visible => ("app.showIndicator", None, "app.hidden"),
         Position => ("app.position", None, "app.positions"),
         Monitor => ("app.monitor", None, "app.activeMonitor"),
+        ClickThrough => ("app.clickThrough", None, "app.clickThrough"),
     }
     "app.appearance" => {
         Style => ("app.style", None, "app.styles"),
@@ -444,6 +445,22 @@ impl Render for IndicatorPage {
         ];
         if self.monitors.len() > 1 {
             rows.push(self.monitor_row(s.indicator_monitor, hidden, cx));
+        }
+        if crate::hud::window::supports_click_through(w) {
+            let passive = switch(
+                "indicator-click-through",
+                "",
+                s.indicator_click_through,
+                !hidden,
+                cx.listener(|_, _, _, cx| {
+                    app::save(cx, |s| {
+                        s.indicator_click_through = !s.indicator_click_through
+                    });
+                    cx.notify();
+                }),
+                cx,
+            );
+            rows.push(row(&ITEMS[ClickThrough as usize], passive, cx));
         }
         let location = self.form.section("app.location", rows, cx);
         self.form

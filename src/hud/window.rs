@@ -142,6 +142,7 @@ struct Hud {
     design: Design,
     position: Position,
     monitor: IndicatorMonitor,
+    click_through: bool,
     animation: Animation,
     actions: Sender<HudAction>,
     runtime: Handle,
@@ -173,6 +174,7 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         design: Design::default(),
         position: Position::default(),
         monitor: IndicatorMonitor::default(),
+        click_through: false,
         animation: Animation::default(),
         actions,
         runtime,
@@ -204,22 +206,30 @@ pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>>
     rx
 }
 
+pub use super::region::supported as supports_click_through;
+
 pub fn configure(
     style: Style,
     color: IndicatorColor,
     size: IndicatorSize,
     position: Position,
     monitor: IndicatorMonitor,
+    click_through: bool,
     cx: &mut App,
 ) {
     let hud = cx.global_mut::<Hud>();
     let design = Design(style, color, size);
-    if hud.design == design && hud.position == position && hud.monitor == monitor {
+    if hud.design == design
+        && hud.position == position
+        && hud.monitor == monitor
+        && hud.click_through == click_through
+    {
         return;
     }
     hud.design = design;
     hud.position = position;
     hud.monitor = monitor;
+    hud.click_through = click_through;
     let paused = hud.animation.controls.paused;
     hud.animation.controls = Interaction::default();
     hud.animation.controls.paused = paused;
@@ -364,6 +374,7 @@ fn reopen(cx: &mut App) {
             ),
             None => (None, Some(mapped)),
         };
+        let (lifetime, surface) = tokio::sync::oneshot::channel();
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 return None;
@@ -387,7 +398,11 @@ fn reopen(cx: &mut App) {
             Some(cx.open_window(options, move |w, cx| {
                 shell_bridge::after_map(w, ready);
                 w.set_input_region(Some(&[]));
-                cx.new(|_| Overlay::default())
+                cx.new(|_| Overlay {
+                    _surface: Some(surface),
+                    wayland: region::supported(w),
+                    ..Overlay::default()
+                })
             }))
         });
         let Some(pending) = pending else { return };
@@ -413,7 +428,7 @@ fn reopen(cx: &mut App) {
             // Let Wayland apply the output scale before confirming the anchor.
             runtime.spawn(async move {
                 let _ = tokio::time::timeout(std::time::Duration::from_millis(500), mapped).await;
-                let _ = ack.send(());
+                let _ = ack.send(lifetime);
             });
         }
         let result = match placing {
@@ -444,6 +459,8 @@ fn reopen(cx: &mut App) {
 
 #[derive(Default)]
 struct Overlay {
+    _surface: Option<tokio::sync::oneshot::Receiver<()>>,
+    wayland: bool,
     ready: bool,
     press: Option<(XY, bool)>,
     region: Option<(i32, bool)>,
@@ -503,6 +520,7 @@ impl Render for Overlay {
         let reduce = cx.reduce_motion();
         let hud = cx.global_mut::<Hud>();
         let design = hud.design;
+        let passive = self.wayland && hud.click_through;
         let a = &mut hud.animation;
         a.controls.direction = if hud.position == Position::Bottom {
             1.
@@ -523,7 +541,8 @@ impl Render for Overlay {
             a.controls.offset.round() as i32,
             a.controls.hover_amount > 0.05,
         );
-        if self.region != Some(region) {
+        // Each new surface starts with an empty Wayland input region.
+        if !passive && self.region != Some(region) {
             region::apply(w, design, region.0, region.1);
             self.region = Some(region);
         }
@@ -532,8 +551,11 @@ impl Render for Overlay {
             action(send, cx)
         }
         w.request_animation_frame();
-        root.child(drawing)
-            .cursor_pointer()
+        let root = root.child(drawing);
+        if passive {
+            return root;
+        }
+        root.cursor_pointer()
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, w, cx| {
                 this.motion(pointer(e.position, w), cx)
             }))

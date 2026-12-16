@@ -13,11 +13,13 @@ class Kitt(LabTest):
             audio.write("pcm.!default { type null }\n")
         env = dict(os.environ, KITT_GNOMEKIT='1', XDG_SESSION_TYPE='wayland',
                    XDG_CURRENT_DESKTOP='GNOME')
+        passive = os.environ.get("KITT_LAB_PASSIVE") == "1"
         monitor = len(self.lab.state()['monitors']) - 1
         data = os.path.join(env['XDG_DATA_HOME'], 'kitt')
         os.makedirs(data, exist_ok=True)
         with open(os.path.join(data, 'settings.json'), 'x') as settings:
-            json.dump(dict(indicator_position="bottom", indicator_monitor=monitor), settings)
+            json.dump(dict(indicator_position="bottom", indicator_monitor=monitor,
+                           indicator_click_through=passive), settings)
         p = subprocess.Popen([env['KITT_BIN'], 'app'], env=env, stderr=subprocess.STDOUT)
         def cards(state):
             return [w for w in state['windows']
@@ -70,7 +72,17 @@ class Kitt(LabTest):
             outside = self.lab.call('Pick', 'dd', x + 2., y + 2.)
             inside = self.lab.call('Pick', 'dd', x + first['width'] / 2, y + first['height'] / 2)
             self.assertNotIn('SurfaceActorWayland', outside)
-            self.assertIn('SurfaceActorWayland', inside)
+            if passive:
+                self.assertNotIn('SurfaceActorWayland', inside)
+                self.check_click_through(first)
+            else:
+                self.assertIn('SurfaceActorWayland', inside)
+            if monitor:
+                self.shift_secondary()
+                self.assertTrue(self.lab.wait(lambda s: any(
+                    w['rect']['y'] == first['y'] + 96 and w['rect']['x'] == first['x']
+                    and w['createdAt'] == hud['createdAt'] for w in cards(s)), 2)[0],
+                    'visible HUD did not follow the work area')
             self.lab.call('SetProviderEnabled', 'b', False)
             self.assertTrue(self.lab.wait(lambda s: all(not w['above'] for w in cards(s)))[0])
             self.addCleanup(self.lab.call, 'SetProviderEnabled', 'b', True)
@@ -92,3 +104,45 @@ class Kitt(LabTest):
         finally:
             p.terminate()
             p.wait(timeout=5)
+
+
+    def check_click_through(self, frame):
+        import gi
+        gi.require_version('Gtk', '4.0')
+        from gi.repository import Gtk
+        Gtk.init()
+        window = Gtk.Window(title='Click receiver', decorated=False)
+        window.set_default_size(400, 180)
+        clicks = []
+        gesture = Gtk.GestureClick()
+        gesture.connect('pressed', lambda *args: clicks.append(1))
+        window.add_controller(gesture)
+        try:
+            window.present()
+            pump(.3)
+            self.lab.call('MoveWindow', 'uii', os.getpid(), frame['x'], frame['y'] - 52)
+            pump(.2)
+            self.lab.click_rect(frame)
+            pump(.2)
+            self.assertEqual(clicks, [1])
+        finally:
+            window.destroy()
+
+    def shift_secondary(self):
+        # Only called inside the private two-output compositor.
+        from gi.repository import GLib
+        name = 'org.gnome.Mutter.DisplayConfig'
+
+        def call(method, args=None):
+            return self.lab.bus.call_sync(name, '/org/gnome/Mutter/DisplayConfig', name,
+                                          method, args, None, 0, 3000, None).unpack()
+
+        serial, outputs, logical, _ = call('GetCurrentState')
+        self.assertEqual(len(outputs), 2)
+        modes = {spec[0]: next(m[0] for m in available if m[-1].get('is-current'))
+                 for spec, available, _ in outputs}
+        layout = [(x, y if primary else y + 96, scale, rotation, primary,
+                   [(spec[0], modes[spec[0]], {}) for spec in specs])
+                  for x, y, scale, rotation, primary, specs, _ in logical]
+        call('ApplyMonitorsConfig', GLib.Variant('(uua(iiduba(ssa{sv}))a{sv})',
+                                                 (serial, 1, layout, {})))

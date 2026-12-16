@@ -2,14 +2,18 @@ use super::draw::{Design, close_center};
 use gpui::{Bounds, Window, point, px, size};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
-pub fn apply(window: &Window, design: Design, offset: i32, controls: bool) {
+pub fn supported(window: &Window) -> bool {
     // GPUI ya usa el compositor y la cola de esta misma wl_surface.
     let Ok(handle) = HasWindowHandle::window_handle(window) else {
-        return;
+        return false;
     };
-    let RawWindowHandle::Wayland(_surface) = handle.as_raw() else {
+    matches!(handle.as_raw(), RawWindowHandle::Wayland(_))
+}
+
+pub fn apply(window: &Window, design: Design, offset: i32, controls: bool) {
+    if !supported(window) {
         return;
-    };
+    }
     let (width, height) = design.dimensions();
     let center = window.viewport_size().map(|n| f32::from(n) * 0.5);
     let x0 = (center.width - width / 2.).round();

@@ -195,6 +195,8 @@ pub struct Settings {
     #[serde(default)]
     pub indicator_monitor: IndicatorMonitor,
     #[serde(default)]
+    pub indicator_click_through: bool,
+    #[serde(default)]
     pub indicator_style: IndicatorStyle,
     #[serde(default)]
     pub indicator_color: IndicatorColor,
@@ -319,6 +321,7 @@ impl Default for Settings {
             vulkan_icd: vulkan_icd(),
             indicator_position: IndicatorPosition::Top,
             indicator_monitor: Default::default(),
+            indicator_click_through: false,
             indicator_style: Default::default(),
             indicator_color: Default::default(),
             indicator_size: Default::default(),
@@ -614,6 +617,16 @@ mod tests {
                     .unwrap_or(serde_json::json!("active"))
             );
         }
+    }
+
+    #[test]
+    fn indicator_input_defaults_to_interactive() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.indicator_click_through);
+        settings.indicator_click_through = true;
+        let restored: Settings =
+            serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
+        assert!(restored.indicator_click_through);
     }
 
     #[test]

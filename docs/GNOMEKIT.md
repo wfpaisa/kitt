@@ -37,10 +37,20 @@ opening the GPUI window. For an explicit monitor, Kitt reapplies the anchor
 once after the first frames to recover from an initial position reset. The
 frame wait is bounded to 500 ms. The active-monitor option skips this step
 so moving the pointer cannot redirect the window during startup.
+While the window is open, an explicit anchor follows changes in logical
+work areas, including changes in origin only. Closing the surface or
+revoking overlay access retires that anchor. Monitor numbers are session
+indices and can change when outputs are unplugged.
 The monitor picker receives logical work areas and
 updates. A disconnected monitor falls back to the active display on the next
 placement. Stacking is released when the provider goes away. The HUD keeps
 its native Wayland input region so transparent padding passes clicks through.
+On Wayland, enable **Pass clicks through the indicator** in the indicator
+settings to leave the entire surface input region empty. This disables
+hover, drag and playback buttons on the HUD. The panel menus and shortcuts
+remain available. Turn the switch off to restore the interactive surface.
+This preference defaults to off and does not change keyboard focus policy.
+
 Older providers retain the Shell Bridge path, or compositor placement when
 Shell Bridge is absent.
 
@@ -75,5 +85,9 @@ trusted revision with the isolated system bus. The test runs the actual Kitt
 binary with silent ALSA output, approves the prompt, clicks both indicators,
 checks first-frame coordinates, menu activation and wallpaper dismissal,
 checks HUD placement, stacking and input regions, then restarts the provider.
-Set `KITT_LAB_SECONDARY=1` to target a secondary 1280×720 virtual display. After revocation it restarts the provider again
+Set `KITT_LAB_SECONDARY=1` to shift a secondary 1280×720 display while
+the HUD is visible and check that the same window follows it.
+Set `KITT_LAB_PASSIVE=1` to verify that an underlying GTK window receives
+exactly one click through the HUD center. Both options can be combined.
+After revocation the test restarts the provider again
 and verifies that Kitt stays alive without a new prompt. It does not exercise speech or mixed-scale displays.
