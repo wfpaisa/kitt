@@ -331,6 +331,13 @@ impl Indicator {
                         }
                         handle.update(|tray| tray.view = view);
                     }
+                    // ksni mantiene el servicio D-Bus aunque se suelte el handle.
+                    // Al pasar a Shell Bridge hay que retirar ambos iconos SNI.
+                    let main_shutdown = handle.shutdown();
+                    if let Some(second) = second {
+                        second.shutdown().wait();
+                    }
+                    main_shutdown.wait();
                 }
                 Err(error) => {
                     tracing::warn!(%error,"Sin bandeja: instala la extensión AppIndicator")
@@ -357,7 +364,7 @@ impl Indicator {
         match rx.try_recv() {
             Ok(bridge) => {
                 bridge.update(self.view.clone());
-                // Al soltar la bandeja se cierra su conexión y GNOME quita ese icono.
+                // Al cerrar el canal, el hilo de bandeja retira los iconos SNI.
                 self.tray = Backend::Bridge(bridge);
                 self.upgrade = None;
                 tracing::info!("Shell Bridge disponible; el icono pasa a la barra");

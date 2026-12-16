@@ -451,9 +451,8 @@ pub struct EditorTarget {
 }
 
 // Mutter solo escribe teclas de la distribución activa: «á», «ñ» o «¿» se pierden
-// al simularlas. El dictado se pega siempre con Shift+Insert, que también sirve en
-// terminales, y luego se devuelve el portapapeles anterior.
-async fn paste(proxy: &RawProxy<'_>, text: &str) -> anyhow::Result<()> {
+// al simularlas. Pegamos el dictado y luego restauramos el portapapeles.
+async fn paste(proxy: &RawProxy<'_>, text: &str, shortcut: &str) -> anyhow::Result<()> {
     use crate::kitt::clipboard::{Clip, own, own_text};
     let value = text.to_owned();
     let saved = tokio::task::spawn_blocking(move || {
@@ -464,7 +463,7 @@ async fn paste(proxy: &RawProxy<'_>, text: &str) -> anyhow::Result<()> {
     .ok_or_else(|| anyhow::anyhow!("No se pudo usar el portapapeles"))?;
     // Mutter refleja el dueño X11 en Wayland de forma asíncrona.
     tokio::time::sleep(std::time::Duration::from_millis(60)).await;
-    let pasted = proxy.send_keys("shift+Insert").await;
+    let pasted = proxy.send_keys(shortcut).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     if let Some(saved) = saved {
         tokio::task::spawn_blocking(move || own(saved)).await?;
@@ -474,6 +473,38 @@ async fn paste(proxy: &RawProxy<'_>, text: &str) -> anyhow::Result<()> {
 }
 
 impl EditorTarget {
+    // Electron puede ignorar Shift+Insert. Las aplicaciones empaquetadas
+    // suelen usar su propia clase, pero conservan los recursos de Chromium.
+    fn paste_shortcut(&self) -> &'static str {
+        let chromium = [&self.wm_class, &self.wm_class_instance, &self.app_id]
+            .into_iter()
+            .flatten()
+            .any(|name| {
+                matches!(
+                    name.to_ascii_lowercase().as_str(),
+                    "electron"
+                        | "code"
+                        | "code-oss"
+                        | "code-insiders"
+                        | "com.visualstudio.code"
+                        | "chromium"
+                        | "google-chrome"
+                )
+            });
+        if chromium
+            || std::fs::read_link(format!("/proc/{}/exe", self.pid))
+                .ok()
+                .is_some_and(|exe| {
+                    exe.with_file_name("resources.pak").is_file()
+                        && exe.with_file_name("icudtl.dat").is_file()
+                })
+        {
+            "ctrl+v"
+        } else {
+            "shift+Insert"
+        }
+    }
+
     fn parse(json: &str) -> Option<Self> {
         let target: Self = serde_json::from_str(json).ok()?;
         (target.kind == "normal"
@@ -508,12 +539,26 @@ impl EditorTarget {
             Self::parse(&proxy.get_focused_window().await?).as_ref() == Some(&self),
             "Cambió la ventana de dictado"
         );
-        paste(&proxy, text).await?;
+        paste(&proxy, text, self.paste_shortcut()).await?;
         tracing::debug!(
             elapsed_ms = start.elapsed().as_millis(),
             "Inserción del dictado por Shell Bridge"
         );
         Ok(())
+    }
+}
+
+#[test]
+fn dictation_paste_shortcut() {
+    let mut target =
+        EditorTarget::parse(r#"{"type":"normal","id":2,"pid":99999999,"title":"Editor"}"#).unwrap();
+    for class in ["dev.zed.Zed-Preview", "org.gnome.Terminal"] {
+        target.wm_class = Some(class.into());
+        assert_eq!(target.paste_shortcut(), "shift+Insert");
+    }
+    for class in ["Code", "Electron", "chromium"] {
+        target.wm_class = Some(class.into());
+        assert_eq!(target.paste_shortcut(), "ctrl+v");
     }
 }
 
