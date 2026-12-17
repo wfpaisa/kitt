@@ -19,6 +19,9 @@ pub enum UiEvent {
         /// Copia al portapapeles: `Some(true)` como SRT, `Some(false)` como texto.
         copy: Option<bool>,
     },
+    SniPopup(bool, Option<(i32, i32)>),
+    DictationSettings,
+    CopyDictation(std::path::PathBuf),
     DictationPopup,
     HideDictationPopup,
     PopupToggle,

@@ -75,6 +75,12 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             crate::pages::dictations::reload(cx);
             crate::widget::remember_dictation(text, srt, cx);
         }
+        // kitt: acciones propias de los dos iconos SNI.
+        UiEvent::SniPopup(dictation, point) => {
+            crate::widget::toggle_card(dictation, None, point, cx)
+        }
+        UiEvent::DictationSettings => show_main(cx, Some(crate::pages::Page::Dictation)),
+        UiEvent::CopyDictation(directory) => crate::widget::copy_last(directory, cx),
         UiEvent::HideDictationPopup => crate::widget::hide_dictation(cx),
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),

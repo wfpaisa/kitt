@@ -6,6 +6,16 @@
 //! `translations_are_complete`.
 
 pub const ES: &[(&str, &str)] = &[
+    ("app.sni.leer", "Leer selección"),
+    ("app.sni.ultima", "Leer última"),
+    ("app.sni.carpeta", "Abrir carpeta de audios"),
+    ("app.sni.pausa", "Pausar / Reanudar"),
+    ("app.sni.salir", "Cerrar"),
+    ("app.sni.dictar", "Dictar"),
+    ("app.sni.fin", "Detener dictado"),
+    ("app.sni.copiar", "Copiar último dictado"),
+    ("app.sni.dictados", "Abrir carpeta de dictados"),
+    ("app.sni.voz", "Configuración de voz a texto…"),
     (
         "app.dictation.targetChanged",
         "El destino cambió. Puedes recuperar el dictado en Voz a texto.",
@@ -423,6 +433,16 @@ pub const ES: &[(&str, &str)] = &[
     ),
 ];
 pub const EN: &[(&str, &str)] = &[
+    ("app.sni.leer", "Read selection"),
+    ("app.sni.ultima", "Read last"),
+    ("app.sni.carpeta", "Open audio folder"),
+    ("app.sni.pausa", "Pause / Resume"),
+    ("app.sni.salir", "Quit"),
+    ("app.sni.dictar", "Dictate"),
+    ("app.sni.fin", "Stop dictation"),
+    ("app.sni.copiar", "Copy last dictation"),
+    ("app.sni.dictados", "Open dictation folder"),
+    ("app.sni.voz", "Speech-to-text settings…"),
     (
         "app.dictation.targetChanged",
         "The target changed. Find your dictation in Speech to text.",
@@ -837,6 +857,16 @@ pub const EN: &[(&str, &str)] = &[
     ),
 ];
 pub const ZH: &[(&str, &str)] = &[
+    ("app.sni.leer", "朗读选中内容"),
+    ("app.sni.ultima", "朗读上次内容"),
+    ("app.sni.carpeta", "打开音频文件夹"),
+    ("app.sni.pausa", "暂停 / 继续"),
+    ("app.sni.salir", "退出"),
+    ("app.sni.dictar", "听写"),
+    ("app.sni.fin", "停止听写"),
+    ("app.sni.copiar", "复制上次听写内容"),
+    ("app.sni.dictados", "打开听写文件夹"),
+    ("app.sni.voz", "语音转文字设置…"),
     (
         "app.dictation.targetChanged",
         "目标窗口已更改。可在“语音转文字”中找回听写内容。",
@@ -1209,6 +1239,16 @@ pub const ZH: &[(&str, &str)] = &[
     ),
 ];
 pub const HI: &[(&str, &str)] = &[
+    ("app.sni.leer", "चयन पढ़ें"),
+    ("app.sni.ultima", "पिछला पाठ पढ़ें"),
+    ("app.sni.carpeta", "ऑडियो फ़ोल्डर खोलें"),
+    ("app.sni.pausa", "रोकें / फिर शुरू करें"),
+    ("app.sni.salir", "बंद करें"),
+    ("app.sni.dictar", "बोलकर लिखें"),
+    ("app.sni.fin", "डिक्टेशन रोकें"),
+    ("app.sni.copiar", "पिछला डिक्टेशन कॉपी करें"),
+    ("app.sni.dictados", "डिक्टेशन फ़ोल्डर खोलें"),
+    ("app.sni.voz", "वाणी से पाठ की सेटिंग…"),
     (
         "app.dictation.targetChanged",
         "लक्ष्य बदल गया। अपना डिक्टेशन वाणी से पाठ में देखें।",
@@ -1599,6 +1639,16 @@ pub const HI: &[(&str, &str)] = &[
     ),
 ];
 pub const FR: &[(&str, &str)] = &[
+    ("app.sni.leer", "Lire la sélection"),
+    ("app.sni.ultima", "Relire le dernier texte"),
+    ("app.sni.carpeta", "Ouvrir le dossier audio"),
+    ("app.sni.pausa", "Mettre en pause / Reprendre"),
+    ("app.sni.salir", "Quitter"),
+    ("app.sni.dictar", "Dicter"),
+    ("app.sni.fin", "Arrêter la dictée"),
+    ("app.sni.copiar", "Copier la dernière dictée"),
+    ("app.sni.dictados", "Ouvrir le dossier des dictées"),
+    ("app.sni.voz", "Paramètres de transcription…"),
     (
         "app.dictation.targetChanged",
         "La destination a changé. Retrouvez votre dictée dans Voix en texte.",

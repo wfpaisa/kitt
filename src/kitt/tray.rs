@@ -13,6 +13,10 @@ use tokio::sync::mpsc::Sender;
 pub enum Action {
     DictationOptions,
     Dictate,
+    SniPopup(bool, i32, i32),
+    CopyDictation,
+    DictationFolder,
+    DictationSettings,
     PrimaryClick,
     Leer,
     LeerPrimaria,
@@ -28,7 +32,7 @@ pub enum Action {
     AbrirVoces,
     Salir,
 }
-// El plazo sobrevive a las otras ramas del select del servicio.
+// Shell Bridge conserva el doble clic. El plazo sobrevive a las otras ramas del select del servicio.
 #[derive(Default)]
 pub(super) struct Clicks {
     deadline: Option<tokio::time::Instant>,
@@ -78,23 +82,40 @@ impl View {
         )
     }
     fn menu(&self) -> Vec<TrayItem> {
-        let tr = |s| crate::kitt::i18n::tr(self.language, s);
+        self.menu_in(crate::i18n::current())
+    }
+    fn menu_in(&self, lang: crate::i18n::Lang) -> Vec<TrayItem> {
+        let t = |key| crate::i18n::t_in(lang, key);
         vec![
-            TrayItem::action("widget", tr("Abrir widget")),
-            TrayItem::action("ultima", tr("Leer última")),
-            TrayItem::action("carpeta", tr("Abrir carpeta de audios")),
-            // Mientras habla sale «Pausar»; en pausa, «Reanudar» con el icono de play.
+            TrayItem::action("leer", t("app.sni.leer")),
+            TrayItem::action("ultima", t("app.sni.ultima")),
             match self.state {
-                "hablando" => TrayItem::action("pausa", tr("Pausar")),
-                "en pausa" => TrayItem::action("reanudar", tr("Reanudar")),
-                _ => TrayItem::action("pausa", tr("Pausar / Reanudar")),
+                "hablando" => TrayItem::action("pausa", t("app.pauseNow")),
+                "en pausa" => TrayItem::action("reanudar", t("app.resume")),
+                _ => TrayItem::action("pausa", t("app.sni.pausa")),
             },
-            TrayItem::action("detener", tr("Detener")),
-            TrayItem::action("configuracion", tr("Configuración…")),
+            TrayItem::action("detener", t("app.stop")),
+            TrayItem::action("carpeta", t("app.sni.carpeta")),
             TrayItem::Separator,
-            TrayItem::action("salir", tr("Cerrar")),
+            TrayItem::action("configuracion", t("app.popup.settings")),
+            TrayItem::action("salir", t("app.sni.salir")),
         ]
     }
+}
+fn dictation_menu(active: super::dictation::Capture) -> Vec<TrayItem> {
+    use crate::i18n::t;
+    vec![
+        if active == super::dictation::Capture::Recording {
+            TrayItem::action("fin", t("app.sni.fin"))
+        } else {
+            TrayItem::action("dictar", t("app.sni.dictar"))
+        },
+        TrayItem::action("copiar", t("app.sni.copiar")),
+        TrayItem::action("dictados", t("app.sni.dictados")),
+        TrayItem::Separator,
+        TrayItem::action("voz", t("app.sni.voz")),
+        TrayItem::action("salir", t("app.sni.salir")),
+    ]
 }
 #[derive(Debug, PartialEq)]
 enum TrayItem {
@@ -128,23 +149,14 @@ impl ksni::Tray for DictationTray {
             ..Default::default()
         }
     }
-    fn activate(&mut self, _: i32, _: i32) {
-        let _ = self.tx.try_send(Action::Dictate);
+    fn activate(&mut self, x: i32, y: i32) {
+        let _ = self.tx.try_send(Action::SniPopup(true, x, y));
     }
     fn secondary_activate(&mut self, _: i32, _: i32) {
         let _ = self.tx.try_send(Action::Dictate);
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        vec![
-            ksni::menu::StandardItem {
-                label: "Voz a texto…".into(),
-                activate: Box::new(|tray: &mut Self| {
-                    let _ = tray.tx.try_send(Action::DictationOptions);
-                }),
-                ..Default::default()
-            }
-            .into(),
-        ]
+        sni_menu(dictation_menu(self.active), |tray| &tray.tx)
     }
     fn icon_pixmap(&self) -> Vec<ksni::Icon> {
         use resvg::{tiny_skia, usvg};
@@ -189,8 +201,8 @@ impl ksni::Tray for Tray {
             ..Default::default()
         }
     }
-    fn activate(&mut self, _: i32, _: i32) {
-        let _ = self.tx.try_send(Action::PrimaryClick);
+    fn activate(&mut self, x: i32, y: i32) {
+        let _ = self.tx.try_send(Action::SniPopup(false, x, y));
     }
     fn secondary_activate(&mut self, _: i32, _: i32) {
         let _ = self.tx.try_send(Action::Leer);
@@ -218,25 +230,30 @@ impl ksni::Tray for Tray {
         }]
     }
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
-        self.view
-            .menu()
-            .into_iter()
-            .map(|item| match item {
-                TrayItem::Separator => ksni::MenuItem::Separator,
-                TrayItem::Action { id, label } => ksni::menu::StandardItem {
-                    label,
-                    icon_data: menu_icon(id).unwrap_or_default().to_vec(),
-                    activate: Box::new(move |tray: &mut Self| {
-                        if let Some(action) = menu_action(id) {
-                            let _ = tray.tx.try_send(action);
-                        }
-                    }),
-                    ..Default::default()
-                }
-                .into(),
-            })
-            .collect()
+        sni_menu(self.view.menu(), |tray| &tray.tx)
     }
+}
+fn sni_menu<T: ksni::Tray>(
+    items: Vec<TrayItem>,
+    sender: fn(&T) -> &Sender<Action>,
+) -> Vec<ksni::MenuItem<T>> {
+    items
+        .into_iter()
+        .map(|item| match item {
+            TrayItem::Separator => ksni::MenuItem::Separator,
+            TrayItem::Action { id, label } => ksni::menu::StandardItem {
+                label,
+                icon_data: menu_icon(id).unwrap_or_default().to_vec(),
+                activate: Box::new(move |tray: &mut T| {
+                    if let Some(action) = menu_action(id) {
+                        let _ = sender(tray).try_send(action);
+                    }
+                }),
+                ..Default::default()
+            }
+            .into(),
+        })
+        .collect()
 }
 
 enum Backend {
@@ -262,7 +279,12 @@ fn menu_icon(id: &str) -> Option<&'static [u8]> {
         };
     }
     Some(match id {
-        "widget" => png!("reanudar"),
+        "leer" => png!("reanudar"),
+        "copiar" => png!("copy-01"),
+        "dictar" => png!("microphone"),
+        "fin" => png!("detener"),
+        "voz" => png!("configuracion"),
+        "dictados" => png!("carpeta"),
         "ultima" => png!("ultima"),
         "carpeta" => png!("carpeta"),
         "pausa" => png!("pausa"),
@@ -274,6 +296,7 @@ fn menu_icon(id: &str) -> Option<&'static [u8]> {
     })
 }
 pub struct Indicator {
+    lang: crate::i18n::Lang,
     tray: Backend,
     view: View,
     /// La barra de GNOME llega tarde: al iniciar sesión Kitt arranca antes que las extensiones.
@@ -300,6 +323,7 @@ impl Indicator {
                 crate::kitt::shell_bridge::Bridge::start(tx.clone(), view.clone(), icons.clone());
             if let Some(bridge) = bridge_or_sni(connection).await {
                 return Some(Self {
+                    lang: crate::i18n::current(),
                     tray: Backend::Bridge(bridge),
                     view,
                     upgrade: None,
@@ -350,6 +374,7 @@ impl Indicator {
             .inspect_err(|error| tracing::warn!(%error,"No se pudo iniciar la bandeja"))
             .ok()?;
         Some(Self {
+            lang: crate::i18n::current(),
             tray: Backend::Sni(updates),
             view,
             upgrade,
@@ -379,7 +404,9 @@ impl Indicator {
     }
     pub fn update(&mut self, view: View) {
         self.try_upgrade();
-        if self.view.dictating != view.dictating
+        let lang = crate::i18n::current();
+        if (matches!(self.tray, Backend::Sni(_)) && self.lang != lang)
+            || self.view.dictating != view.dictating
             || self.view.state != view.state
             || self.view.language != view.language
             || self.view.voice != view.voice
@@ -390,13 +417,18 @@ impl Indicator {
                     let _ = tx.send(view.clone());
                 }
             }
+            self.lang = lang;
             self.view = view;
         }
     }
 }
 fn menu_action(id: &str) -> Option<Action> {
     Some(match id {
-        "widget" => Action::Popup,
+        "leer" => Action::Leer,
+        "dictar" | "fin" => Action::Dictate,
+        "voz" => Action::DictationSettings,
+        "copiar" => Action::CopyDictation,
+        "dictados" => Action::DictationFolder,
         "ultima" => Action::Ultima,
         "carpeta" => Action::Carpeta,
         "pausa" | "reanudar" => Action::Pausa,
@@ -583,7 +615,7 @@ mod tests {
         assert!(bridge_or_sni(async { Ok(()) }).await.is_some());
     }
     #[tokio::test]
-    async fn clic_simple_doble_y_derecho() {
+    async fn shell_bridge_clic_simple_doble_y_derecho() {
         let (tx, mut rx) = tokio::sync::mpsc::channel(4);
         let mut clicks = Clicks::default();
         tx.try_send(Action::PrimaryClick).unwrap();
@@ -618,7 +650,20 @@ mod tests {
         let pixels = icons[0].data.as_chunks::<4>().0;
         assert!(pixels.contains(&[255, 0x33, 0xd1, 0x7a]));
         tray.activate(0, 0);
-        assert!(matches!(rx.try_recv(), Ok(Action::PrimaryClick)));
+        assert!(matches!(rx.try_recv(), Ok(Action::SniPopup(false, 0, 0))));
+        tray.secondary_activate(0, 0);
+        assert!(matches!(rx.try_recv(), Ok(Action::Leer)));
+        let mut dictation = DictationTray {
+            tx: tray.tx,
+            active: Default::default(),
+        };
+        dictation.activate(123, 456);
+        assert!(matches!(
+            rx.try_recv(),
+            Ok(Action::SniPopup(true, 123, 456))
+        ));
+        dictation.secondary_activate(0, 0);
+        assert!(matches!(rx.try_recv(), Ok(Action::Dictate)));
     }
 
     #[test]
@@ -637,8 +682,14 @@ mod tests {
     #[test]
     fn cada_elemento_del_menu_tiene_icono() {
         let view = View::new(&Status::Listo, false, false);
-        for item in view.menu() {
+        for item in view
+            .menu()
+            .into_iter()
+            .chain(dictation_menu(Default::default()))
+            .chain(dictation_menu(super::super::dictation::Capture::Recording))
+        {
             if let TrayItem::Action { id, .. } = item {
+                assert!(menu_action(id).is_some());
                 let png = menu_icon(id).unwrap_or_else(|| panic!("{id} sin icono"));
                 assert!(png.starts_with(b"\x89PNG"), "{id}");
             }
@@ -694,14 +745,28 @@ mod tests {
     fn menu_traducido() {
         let view =
             View::new(&Status::Listo, false, false).language(crate::kitt::i18n::Language::En);
-        assert!(
-            view.menu()
-                .contains(&TrayItem::action("configuracion", "Settings…"))
-        );
+        let menu = view.menu_in(crate::i18n::Lang::En);
+        assert_eq!(menu[0], TrayItem::action("leer", "Read selection"));
+        assert!(menu.contains(&TrayItem::action("configuracion", "Settings…")));
         assert_eq!(view.tooltip(), "Kitt · ready · Iker");
     }
     #[test]
     fn menu_states() {
+        assert_eq!(
+            dictation_menu(Default::default()),
+            vec![
+                TrayItem::action("dictar", "Dictar"),
+                TrayItem::action("copiar", "Copiar último dictado"),
+                TrayItem::action("dictados", "Abrir carpeta de dictados"),
+                TrayItem::Separator,
+                TrayItem::action("voz", "Configuración de voz a texto…"),
+                TrayItem::action("salir", "Cerrar")
+            ]
+        );
+        assert_eq!(
+            dictation_menu(super::super::dictation::Capture::Recording)[0],
+            TrayItem::action("fin", "Detener dictado")
+        );
         for (status, busy, last, pause) in [
             (
                 Status::Listo,
@@ -732,13 +797,13 @@ mod tests {
             assert_eq!(
                 view.menu(),
                 vec![
-                    TrayItem::action("widget", "Abrir widget"),
+                    TrayItem::action("leer", "Leer selección"),
                     TrayItem::action("ultima", "Leer última"),
-                    TrayItem::action("carpeta", "Abrir carpeta de audios"),
                     pause,
                     TrayItem::action("detener", "Detener"),
-                    TrayItem::action("configuracion", "Configuración…"),
+                    TrayItem::action("carpeta", "Abrir carpeta de audios"),
                     TrayItem::Separator,
+                    TrayItem::action("configuracion", "Configuración…"),
                     TrayItem::action("salir", "Cerrar"),
                 ]
             );

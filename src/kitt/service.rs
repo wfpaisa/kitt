@@ -468,6 +468,23 @@ pub async fn app(
                             }
                             continue;
                         }
+                        tray::Action::SniPopup(dictation, x, y) => {
+                            let point = ((x, y) != (0, 0)).then_some((x, y));
+                            window.send(UiEvent::SniPopup(dictation, point));
+                            continue;
+                        }
+                        tray::Action::DictationSettings => {
+                            window.send(UiEvent::DictationSettings);
+                            continue;
+                        }
+                        tray::Action::DictationFolder => {
+                            history::open_folder(super::dictations::directory(&paths.data));
+                            continue;
+                        }
+                        tray::Action::CopyDictation => {
+                            window.send(UiEvent::CopyDictation(super::dictations::directory(&paths.data)));
+                            continue;
+                        }
                         tray::Action::DictationOptions => { window.send(UiEvent::DictationPopup); continue; }
                         tray::Action::Dictate => Command::Dictar,
                         tray::Action::Ultima => Command::Ultima,

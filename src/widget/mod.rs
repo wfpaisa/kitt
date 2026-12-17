@@ -124,7 +124,21 @@ pub fn dismiss_panel(generation: u64, cx: &mut App) {
 pub fn panel_click(dictation: bool, request: crate::kitt::gnomekit::Open, cx: &mut App) {
     toggle_card(dictation, Some(request), None, cx);
 }
-fn toggle_card(
+pub fn copy_last(directory: std::path::PathBuf, cx: &App) {
+    let popup = cx.global::<Popup>();
+    let last = popup.last_dictation.clone();
+    popup.runtime.spawn_blocking(move || {
+        if let Some(text) = last.or_else(|| {
+            crate::kitt::dictations::list(&directory)
+                .into_iter()
+                .next()
+                .map(|entry| entry.text)
+        }) {
+            crate::kitt::clipboard::own_text(&text);
+        }
+    });
+}
+pub fn toggle_card(
     dictation: bool,
     request: Option<crate::kitt::gnomekit::Open>,
     point: Option<(i32, i32)>,

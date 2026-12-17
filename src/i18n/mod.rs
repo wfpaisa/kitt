@@ -108,7 +108,11 @@ static TABLES: LazyLock<[Table; 5]> = LazyLock::new(|| {
 });
 
 pub fn t(key: &'static str) -> &'static str {
-    if let Some(value) = TABLES[current() as usize]
+    t_in(current(), key)
+}
+// kitt: la bandeja puede construir un menú sin cambiar el idioma global.
+pub(crate) fn t_in(lang: Lang, key: &'static str) -> &'static str {
+    if let Some(value) = TABLES[lang as usize]
         .get(key)
         .or_else(|| TABLES[Lang::Es as usize].get(key))
     {
