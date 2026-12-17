@@ -32,7 +32,14 @@ pub struct Player {
     gain: Arc<AtomicU32>,
     playback_rate: Arc<AtomicU32>,
     broken: Arc<AtomicBool>,
+    /// Cortes (xrun) desde la última apertura. ALSA los recupera solo, pero si se repiten el
+    /// búfer es demasiado pequeño para este equipo (por ejemplo, una máquina virtual).
+    xruns: Arc<AtomicU32>,
+    /// Multiplicador del búfer de 10 ms. Crece al reabrir por cortes repetidos.
+    buffer_scale: Arc<AtomicU32>,
 }
+/// Tope del multiplicador: 10 ms × 8 = 80 ms.
+const MAX_BUFFER_SCALE: u32 = 8;
 #[derive(Default)]
 struct Levels {
     rms: AtomicU32,
@@ -81,6 +88,8 @@ impl Player {
             gain: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             playback_rate: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             broken: Arc::default(),
+            xruns: Arc::default(),
+            buffer_scale: Arc::new(AtomicU32::new(1)),
         }
     }
 
@@ -105,6 +114,8 @@ impl Player {
             gain: Arc::new(AtomicU32::new(gain.to_bits())),
             playback_rate: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             broken: Arc::default(),
+            xruns: Arc::default(),
+            buffer_scale: Arc::new(AtomicU32::new(1)),
         };
         let stream = player.start(&device, &config)?;
         Ok((player, stream))
@@ -113,7 +124,26 @@ impl Player {
     pub fn reopen(&self) -> Result<cpal::Stream> {
         let (device, config) = output_config(Some(self.rate))?;
         self.broken.store(false, Ordering::Release);
+        self.xruns.store(0, Ordering::Release);
         self.start(&device, &config)
+    }
+    /// Cortes acumulados desde la última apertura.
+    pub fn xruns(&self) -> u32 {
+        self.xruns.load(Ordering::Acquire)
+    }
+    pub fn reset_xruns(&self) {
+        self.xruns.store(0, Ordering::Release);
+    }
+    /// Duplica el búfer para la próxima apertura. Devuelve los milisegundos nuevos, o `None`
+    /// si ya está en el tope.
+    pub fn grow_buffer(&self) -> Option<u32> {
+        let scale = self.buffer_scale.load(Ordering::Acquire);
+        if scale >= MAX_BUFFER_SCALE {
+            return None;
+        }
+        let next = (scale * 2).min(MAX_BUFFER_SCALE);
+        self.buffer_scale.store(next, Ordering::Release);
+        Some(next * 10)
     }
     /// Indica si la salida falló y hay que reabrirla.
     pub fn broken(&self) -> bool {
@@ -126,7 +156,10 @@ impl Player {
     ) -> Result<cpal::Stream> {
         let mut stream_config = config.config();
         stream_config.sample_rate = self.rate;
-        stream_config.buffer_size = output_buffer(self.rate, config.buffer_size());
+        stream_config.buffer_size = output_buffer(
+            self.rate * self.buffer_scale.load(Ordering::Acquire),
+            config.buffer_size(),
+        );
         let stream = match self.build_format(device, &stream_config, config.sample_format()) {
             Ok(stream) => stream,
             Err(error) if stream_config.buffer_size != cpal::BufferSize::Default => {
@@ -170,6 +203,7 @@ impl Player {
     {
         let player = self.clone();
         let broken = self.broken.clone();
+        let xruns = self.xruns.clone();
         let channels = config.channels as usize;
         Ok(device.build_output_stream(
             *config,
@@ -182,6 +216,11 @@ impl Player {
             },
             // ALSA repite el error en cada sondeo; solo se registra el primero.
             move |error| {
+                // cpal ya recupera el corte (prepare + start): solo se cuenta.
+                if error.kind() == cpal::ErrorKind::Xrun {
+                    xruns.fetch_add(1, Ordering::AcqRel);
+                    return;
+                }
                 if !broken.swap(true, Ordering::AcqRel) {
                     tracing::error!(%error, "Falló la salida de audio");
                 }
@@ -435,6 +474,7 @@ fn output_config(rate: Option<u32>) -> Result<(cpal::Device, cpal::SupportedStre
         .context("No se pudo elegir la configuración de audio")?;
     Ok((device, config))
 }
+/// `rate / 100` marcos (10 ms). Para un búfer mayor se pasa la frecuencia multiplicada.
 fn output_buffer(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::BufferSize {
     match *supported {
         cpal::SupportedBufferSize::Range { min, max } => {
@@ -1123,6 +1163,14 @@ mod tests {
         player.begin(Instant::now());
         assert!(!player.is_paused());
         assert!(!player.current(generation));
+    }
+
+    #[test]
+    fn el_bufer_crece_hasta_80_ms() {
+        let player = Player::for_test();
+        let grown: Vec<_> = std::iter::from_fn(|| player.grow_buffer()).collect();
+        assert_eq!(grown, [20, 40, 80]);
+        assert_eq!(player.grow_buffer(), None);
     }
 
     #[test]

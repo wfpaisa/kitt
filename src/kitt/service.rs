@@ -85,15 +85,19 @@ impl Command {
 struct AudioRecovery {
     _stream: Option<cpal::Stream>,
     backoff: Backoff,
+    /// Inicio de la ventana en que se cuentan los cortes.
+    xrun_window: Option<Instant>,
 }
 impl AudioRecovery {
     fn new(stream: cpal::Stream) -> Self {
         Self {
             _stream: Some(stream),
             backoff: Backoff::default(),
+            xrun_window: None,
         }
     }
     fn check(&mut self, player: &Player, now: Instant) {
+        self.check_xruns(player, now);
         if !player.broken() {
             self.backoff.reset();
             return;
@@ -112,6 +116,39 @@ impl AudioRecovery {
                 let wait = self.backoff.failed(now);
                 tracing::warn!(%error, espera = ?wait, "No se pudo reabrir la salida de audio");
             }
+        }
+    }
+}
+impl AudioRecovery {
+    /// Más de `XRUN_LIMIT` cortes en `XRUN_WINDOW` duplican el búfer (hasta 80 ms).
+    const XRUN_LIMIT: u32 = 3;
+    const XRUN_WINDOW: Duration = Duration::from_secs(10);
+    fn check_xruns(&mut self, player: &Player, now: Instant) {
+        if player.xruns() == 0 || self._stream.is_none() {
+            self.xrun_window = None;
+            return;
+        }
+        let started = *self.xrun_window.get_or_insert(now);
+        if player.xruns() <= Self::XRUN_LIMIT {
+            if now.duration_since(started) > Self::XRUN_WINDOW {
+                // Cortes aislados: se cuenta de nuevo desde cero.
+                player.reset_xruns();
+                self.xrun_window = None;
+            }
+            return;
+        }
+        self.xrun_window = None;
+        let Some(ms) = player.grow_buffer() else {
+            player.reset_xruns();
+            return;
+        };
+        // Se abre el flujo nuevo antes de soltar el viejo: si falla, sigue sonando el actual.
+        match player.reopen() {
+            Ok(stream) => {
+                tracing::info!(ms, "Cortes de audio repetidos; se amplía el búfer");
+                self._stream = Some(stream);
+            }
+            Err(error) => tracing::warn!(%error, "No se pudo ampliar el búfer de audio"),
         }
     }
 }
