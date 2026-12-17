@@ -369,9 +369,11 @@ impl Render for IndicatorPage {
         let reset = tool("reset-indicator", Icon::Reset, "app.reset", cx).on_click(cx.listener(
             |_, _, _, cx| {
                 app::save(cx, |s| {
-                    s.indicator_color = Default::default();
-                    s.indicator_size = Default::default();
-                    s.indicator_style = Default::default();
+                    let defaults = crate::kitt::settings::Settings::default();
+                    s.indicator_color = defaults.indicator_color;
+                    s.indicator_size = defaults.indicator_size;
+                    s.indicator_style = defaults.indicator_style;
+                    s.indicator_position = defaults.indicator_position;
                 });
                 cx.notify();
             },

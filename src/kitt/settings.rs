@@ -320,12 +320,12 @@ impl Default for Settings {
             language: Default::default(),
             extra: Default::default(),
             vulkan_icd: vulkan_icd(),
-            indicator_position: IndicatorPosition::Top,
+            indicator_position: IndicatorPosition::Bottom,
             indicator_monitor: Default::default(),
             indicator_click_through: false,
             indicator_style: Default::default(),
-            indicator_color: Default::default(),
-            indicator_size: Default::default(),
+            indicator_color: IndicatorColor::Red,
+            indicator_size: IndicatorSize::Small,
             model_dir: model_dir(),
             voice_file: voice_file(),
             voice_name: voice_name(),
@@ -420,6 +420,13 @@ impl Settings {
                 );
                 return defaults;
             }
+        };
+        // Los archivos anteriores conservan los valores de serde si faltan campos o son inválidos.
+        let defaults = Self {
+            indicator_position: Default::default(),
+            indicator_color: Default::default(),
+            indicator_size: Default::default(),
+            ..defaults
         };
         let Ok(serde_json::Value::Object(default_values)) = serde_json::to_value(&defaults) else {
             return defaults;
@@ -668,7 +675,12 @@ mod tests {
     fn absent() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested/settings.json");
-        assert_eq!(Settings::load(&path).voice_name, "Iker");
+        let new = Settings::load(&path);
+        assert_eq!(new.voice_name, "Iker");
+        assert_eq!(new.indicator_style, IndicatorStyle::Kitt);
+        assert_eq!(new.indicator_position, IndicatorPosition::Bottom);
+        assert_eq!(new.indicator_size, IndicatorSize::Small);
+        assert_eq!(new.indicator_color, IndicatorColor::Red);
         let saved: Settings = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
             serde_json::to_value(saved).unwrap(),
