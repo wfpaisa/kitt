@@ -143,6 +143,7 @@ static void discard(void) {
   cancel();
 }
 static void clicked(void);
+static void copy_mode(void);
 static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
   char c;
   if ((condition & G_IO_HUP) || read(fd, &c, 1) != 1) {
@@ -162,10 +163,11 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
     clicked();
     // Detener el micrófono antes de consultar el foco por AT-SPI.
     if (c == 's' && !editor_bridge && !automatic && !destination_lost) {
-      if (destination)
-        destination_refresh();
-      else
-        destination = insert_on_finish = destination_capture();
+      // Only refresh the original field. Never retarget a different editor.
+      if (destination && !destination_refresh()) {
+        destination_lost = TRUE;
+        copy_mode();
+      }
     }
   }
   return G_SOURCE_CONTINUE;
@@ -666,8 +668,8 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     gtk_widget_set_sensitive(copy_button, pending->len > 0);
     if (srt_button)
       gtk_widget_set_sensitive(srt_button, pending->len > 0);
-    if (requested && (hidden || !destination_lost) && !copy_on_finish &&
-        g_getenv("KITT_PORT_SIGNAL") && (written->len || pending->len)) {
+    gboolean managed = g_getenv("KITT_PORT_SIGNAL") != NULL;
+    if (requested && !copy_on_finish && managed && (written->len || pending->len)) {
       g_print("%s %s%s%s\n", editor_bridge ? "insert" : "last", written->str,
               written->len && pending->len ? " " : "", pending->str);
       fflush(stdout);
@@ -687,6 +689,10 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       gtk_main_quit();
     else if (insert_on_finish)
       deliver();
+    // The widget now owns the transcript, even if focus changed while
+    // waiting for the last segment. Standalone bars keep their copy button.
+    if (requested && managed && destination_lost && !hidden && !copy_on_finish)
+      gtk_main_quit();
     return;
   }
   g_data_input_stream_read_line_async(in, G_PRIORITY_DEFAULT, NULL, event,
