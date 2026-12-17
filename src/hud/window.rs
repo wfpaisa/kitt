@@ -350,7 +350,7 @@ fn reopen(cx: &mut App) {
     let bottom = position == Position::Bottom;
     let check = runtime.spawn(async move {
         if let Some(provider) = provider {
-            match provider.prepare(bottom, monitor).await {
+            match provider.prepare(position, monitor).await {
                 Ok(ack) => return (Some(ack), None),
                 Err(error) => tracing::warn!(%error, "GnomeKit HUD unavailable"),
             }

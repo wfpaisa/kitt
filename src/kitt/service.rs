@@ -346,7 +346,12 @@ pub async fn app(
     let mut clicks = tray::Clicks::default();
     let mut popup_view: Option<View> = None;
     let mut popup_progress_at = Instant::now();
-    let panel = super::gnomekit::start(window.clone(), tray_tx.clone(), settings.language);
+    let panel = super::gnomekit::start(
+        window.clone(),
+        tray_tx.clone(),
+        settings.language,
+        shared.focus.clone(),
+    );
     let mut indicator = if panel.is_some() {
         None
     } else {

@@ -7,6 +7,7 @@ pub enum IndicatorPosition {
     #[default]
     Top,
     Bottom,
+    Cursor,
     Hidden,
 }
 
@@ -774,6 +775,7 @@ pub struct Preview {
 
 #[derive(Clone)]
 pub struct Shared {
+    pub focus: super::gnomekit::FocusGate,
     pub preview: std::sync::Arc<std::sync::Mutex<Preview>>,
     pub translator: std::sync::Arc<crate::kitt::translate::Translator>,
     pub indicator_preview: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -836,6 +838,7 @@ impl Shared {
             )),
             preview: Default::default(),
             indicator_preview: Default::default(),
+            focus: Default::default(),
             voices: std::sync::Arc::new(std::sync::Mutex::new(voices)),
             history: Default::default(),
             history_active: Default::default(),

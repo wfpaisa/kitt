@@ -174,7 +174,10 @@ impl Session {
     pub fn toggle(
         &mut self,
         shared: &Shared,
-        mut editor: Option<super::shell_bridge::EditorTarget>,
+        mut editor: Option<(
+            super::shell_bridge::EditorTarget,
+            super::gnomekit::FocusCheck,
+        )>,
     ) -> Result<&'static str> {
         if let Some(child) = &mut self.child
             && child.try_wait()?.is_none()
@@ -295,11 +298,11 @@ impl Session {
                                 && !text.is_empty()
                             {
                                 if event == "insert"
-                                    && let Some(target) = editor.take()
+                                    && let Some((target, focus)) = editor.take()
                                 {
                                     let value = text.to_owned();
                                     runtime.spawn(async move {
-                                        if let Err(error) = target.insert(&value).await {
+                                        if let Err(error) = target.insert(&value, focus).await {
                                             tracing::warn!(%error, "No se pudo insertar en el editor. Dictado guardado en el widget");
                                         }
                                     });

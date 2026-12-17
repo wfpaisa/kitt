@@ -463,7 +463,12 @@ impl Engine {
             self.stop();
         }
         let editor = if self.dictating() == super::dictation::Capture::Idle {
-            super::shell_bridge::EditorTarget::focused().await
+            match self.shared.focus.capture().await {
+                Some(check) => super::shell_bridge::EditorTarget::focused()
+                    .await
+                    .map(|editor| (editor, check)),
+                None => None,
+            }
         } else {
             None
         };

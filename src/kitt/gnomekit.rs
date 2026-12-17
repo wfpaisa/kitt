@@ -3,13 +3,17 @@ use super::{
     bridge::{UiEvent, UiHandle},
     dictation::Capture,
     i18n::{Language, tr},
-    settings::IndicatorMonitor,
+    settings::{IndicatorMonitor, IndicatorPosition},
     shell_bridge::Monitor,
     tray::{Action, View},
 };
 use anyhow::{Context, Result, bail, ensure};
 use futures_util::StreamExt;
-use std::{collections::HashMap, time::Duration};
+use std::{
+    collections::HashMap,
+    sync::{Arc, Mutex, Weak},
+    time::Duration,
+};
 use tokio::sync::oneshot;
 use tokio::sync::{mpsc, watch};
 use zbus::{
@@ -76,7 +80,61 @@ fn state_icons(view: &View) -> Icons {
     ]
 }
 
+const FOCUS: &str = "windows.focused";
+const POINTER: &str = "windows.pointer-anchor";
+
+// None means a legacy provider. A dead weak reference means permission
+// was denied, revoked, or the original provider disappeared.
+#[derive(Clone, Default)]
+pub struct FocusGate(Arc<Mutex<Option<Weak<Proxy<'static>>>>>);
+
+pub enum FocusCheck {
+    Legacy,
+    Snapshot(Weak<Proxy<'static>>, String),
+}
+
+impl FocusGate {
+    fn publish(&self, proxy: Option<&Arc<Proxy<'static>>>) {
+        *self.0.lock().unwrap_or_else(|e| e.into_inner()) =
+            Some(proxy.map(Arc::downgrade).unwrap_or_default());
+    }
+
+    pub async fn capture(&self) -> Option<FocusCheck> {
+        let current = self.0.lock().ok()?.clone();
+        let Some(weak) = current else {
+            return Some(FocusCheck::Legacy);
+        };
+        let proxy = weak.upgrade()?;
+        let token: String =
+            tokio::time::timeout(Duration::from_millis(250), proxy.call("CaptureFocus", &()))
+                .await
+                .ok()?
+                .ok()?;
+        (!token.is_empty()).then_some(FocusCheck::Snapshot(weak, token))
+    }
+}
+
+impl FocusCheck {
+    pub async fn matches(self) -> bool {
+        let Self::Snapshot(weak, token) = self else {
+            return true;
+        };
+        let Some(proxy) = weak.upgrade() else {
+            return false;
+        };
+        matches!(
+            tokio::time::timeout(
+                Duration::from_millis(250),
+                proxy.call::<_, _, bool>("CheckFocus", &(token,))
+            )
+            .await,
+            Ok(Ok(true))
+        )
+    }
+}
+
 struct Session {
+    focus: FocusGate,
     ui: UiHandle,
     actions: mpsc::Sender<Action>,
     language: Language,
@@ -84,7 +142,12 @@ struct Session {
     icons: watch::Receiver<Icons>,
 }
 
-pub fn start(ui: UiHandle, actions: mpsc::Sender<Action>, language: Language) -> Option<Panel> {
+pub fn start(
+    ui: UiHandle,
+    actions: mpsc::Sender<Action>,
+    language: Language,
+    focus: FocusGate,
+) -> Option<Panel> {
     if std::env::var("KITT_GNOMEKIT").as_deref() != Ok("1")
         || std::env::var("XDG_SESSION_TYPE").as_deref() != Ok("wayland")
     {
@@ -93,6 +156,7 @@ pub fn start(ui: UiHandle, actions: mpsc::Sender<Action>, language: Language) ->
     let (tx, fallback) = watch::channel(false);
     let (icons, rx) = watch::channel(IDLE);
     let session = Session {
+        focus,
         ui,
         actions,
         language,
@@ -221,7 +285,7 @@ impl HudAnchor {
 }
 
 struct PrepareHud {
-    bottom: bool,
+    position: IndicatorPosition,
     monitor: IndicatorMonitor,
     reply: oneshot::Sender<HudMapped>,
 }
@@ -233,11 +297,15 @@ pub struct OverlayProvider {
 }
 
 impl OverlayProvider {
-    pub async fn prepare(&self, bottom: bool, monitor: IndicatorMonitor) -> Result<HudMapped> {
+    pub async fn prepare(
+        &self,
+        position: IndicatorPosition,
+        monitor: IndicatorMonitor,
+    ) -> Result<HudMapped> {
         let (reply, rx) = oneshot::channel();
         self.requests
             .try_send(PrepareHud {
-                bottom,
+                position,
                 monitor,
                 reply,
             })
@@ -287,18 +355,24 @@ fn monitor_choices(areas: &[WorkArea]) -> Vec<Monitor> {
 async fn reserve_hud(
     windows: &Proxy<'_>,
     request: PrepareHud,
+    pointer_allowed: bool,
 ) -> Result<Option<(String, HudAnchor)>> {
     if request.reply.is_closed() {
         return Ok(None);
     }
+    let anchor = match request.position {
+        IndicatorPosition::Cursor if pointer_allowed => "pointer",
+        IndicatorPosition::Bottom => "bottom",
+        _ => "top",
+    };
     let mut options = Options::from([
-        (
-            "anchor",
-            Value::from(if request.bottom { "bottom" } else { "top" }),
-        ),
+        ("anchor", Value::from(anchor)),
         ("above", Value::from(true)),
     ]);
-    if let IndicatorMonitor::Index(index) = request.monitor {
+    if anchor == "pointer" {
+        options.insert("x", Value::from(16_i32));
+        options.insert("y", Value::from(20_i32));
+    } else if let IndicatorMonitor::Index(index) = request.monitor {
         options.insert("monitor", Value::from(index));
     }
     let id: String = windows.call("PrepareOverlay", &(&options,)).await?;
@@ -333,12 +407,17 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
         "Unsupported GnomeKit capabilities"
     );
     let mut wanted = CAPS.to_vec();
-    if caps.iter().any(|c| c == OVERLAY) {
-        wanted.push(OVERLAY);
+    for cap in [OVERLAY, FOCUS, POINTER] {
+        if caps.iter().any(|c| c == cap) {
+            wanted.push(cap);
+        }
+    }
+    if wanted.contains(&FOCUS) {
+        session.focus.publish(None);
     }
     let mut changed = permissions.receive_signal("Changed").await?;
     let mut status: Status = permissions.call("GetStatus", &(&wanted,)).await?;
-    wanted.retain(|cap| *cap != OVERLAY || status.get(OVERLAY).is_some_and(|s| s != "denied"));
+    wanted.retain(|cap| CAPS.contains(cap) || status.get(*cap).is_some_and(|s| s != "denied"));
     ensure!(
         CAPS.iter().all(|c| matches!(
             status.get(*c).map(String::as_str),
@@ -366,6 +445,21 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
                     .all(|c| status.get(*c).is_some_and(|v| v == "allowed")),
             "Consent not granted"
         );
+    }
+    let mut pointer_allowed = status.get(POINTER).is_some_and(|v| v == "allowed");
+    let mut focus_proxy = None;
+    if status.get(FOCUS).is_some_and(|v| v == "allowed") {
+        let proxy = Arc::new(
+            Proxy::new_owned(
+                bus.clone(),
+                owner.to_owned(),
+                PATH,
+                "dev.wfelipe.GnomeKit1.Windows",
+            )
+            .await?,
+        );
+        session.focus.publish(Some(&proxy));
+        focus_proxy = Some(proxy);
     }
     super::tray::install_symbolic().await?;
     let mut finished = windows.receive_signal("PlacementFinished").await?;
@@ -429,7 +523,7 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
     loop {
         tokio::select! {
             Some(request) = hud.recv(), if lease.is_some() => {
-                match reserve_hud(&windows, request).await {
+                match reserve_hud(&windows, request, pointer_allowed).await {
                     Ok(Some((id, anchor))) => {
                         anchored = None;
                         hud_pending.insert(id, anchor);
@@ -506,6 +600,13 @@ async fn serve(bus: &Connection, owner: &str, session: &mut Session) -> Result<(
             }
             msg = changed.next() => {
                 let status: Status = msg.context("Permissions disconnected")?.body().deserialize()?;
+                if status.get(FOCUS).is_some_and(|s| s != "allowed") {
+                    session.focus.publish(None);
+                    drop(focus_proxy.take());
+                }
+                if status.get(POINTER).is_some_and(|s| s != "allowed") {
+                    pointer_allowed = false;
+                }
                 if status.get(OVERLAY).is_some_and(|s| s != "allowed") {
                     anchored = None;
                     hud_pending.clear();
@@ -601,6 +702,7 @@ mod tests {
         let (icons, rx) = watch::channel(IDLE);
         (
             Session {
+                focus: FocusGate::default(),
                 ui,
                 actions: mpsc::channel(2).0,
                 language: Language::Es,
@@ -634,6 +736,7 @@ mod tests {
         let client = Connection::session().await?;
         let sender = client.unique_name().unwrap().to_string();
         let (session, _icons) = test_session(ui);
+        let focus = session.focus.clone();
         let task = tokio::spawn(monitor(client, session));
         for _ in 0..100 {
             if task.is_finished() {
@@ -649,7 +752,15 @@ mod tests {
             bail!("Missing overlay provider")
         };
         assert_eq!(provider.monitors.borrow().len(), 2);
-        let ack = provider.prepare(true, IndicatorMonitor::Index(1)).await?;
+        if matches!(focus.capture().await, Some(FocusCheck::Snapshot(..))) {
+            let old = focus.capture().await.unwrap();
+            let new = focus.capture().await.unwrap();
+            assert!(!old.matches().await);
+            assert!(new.matches().await);
+        }
+        let ack = provider
+            .prepare(IndicatorPosition::Bottom, IndicatorMonitor::Index(1))
+            .await?;
         let id: u32 = mock
             .call("CreateWindow", &(std::process::id(), 300u32, 100u32))
             .await?;

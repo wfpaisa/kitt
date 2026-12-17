@@ -39,7 +39,11 @@ destinations! {
     }
 }
 
-const POSITIONS: [IndicatorPosition; 2] = [IndicatorPosition::Top, IndicatorPosition::Bottom];
+const POSITIONS: [IndicatorPosition; 3] = [
+    IndicatorPosition::Top,
+    IndicatorPosition::Bottom,
+    IndicatorPosition::Cursor,
+];
 const STYLES: &[&str] = &[
     "app.nav.section",
     "app.dots",
@@ -188,7 +192,7 @@ impl IndicatorPage {
         let close = cx.processor(|page, (), w, cx| page.close(w, cx));
         let (summary, body) = match position {
             IndicatorPosition::Hidden => ("app.hiddenNotice", "app.unhide"),
-            IndicatorPosition::Top => ("app.pauseHelp", "app.stopTop"),
+            IndicatorPosition::Top | IndicatorPosition::Cursor => ("app.pauseHelp", "app.stopTop"),
             IndicatorPosition::Bottom => ("app.pauseHelp", "app.stopBottom"),
         };
         dialog(
@@ -282,7 +286,7 @@ impl Render for IndicatorPage {
         );
         let position = segmented(
             "position",
-            &["app.top", "app.bottom"],
+            &["app.top", "app.bottom", "app.cursor"],
             self.last_position as usize,
             cx.processor(move |_, i, _, cx| {
                 if hidden {
@@ -443,7 +447,7 @@ impl Render for IndicatorPage {
             row(&ITEMS[Visible as usize], visible, cx),
             (anchor, position.when(hidden, |d| d.opacity(0.5))),
         ];
-        if self.monitors.len() > 1 {
+        if self.monitors.len() > 1 && self.last_position != IndicatorPosition::Cursor {
             rows.push(self.monitor_row(s.indicator_monitor, hidden, cx));
         }
         if crate::hud::window::supports_click_through(w) {

@@ -452,7 +452,12 @@ pub struct EditorTarget {
 
 // Mutter solo escribe teclas de la distribución activa: «á», «ñ» o «¿» se pierden
 // al simularlas. Pegamos el dictado y luego restauramos el portapapeles.
-async fn paste(proxy: &RawProxy<'_>, text: &str, shortcut: &str) -> anyhow::Result<()> {
+async fn paste(
+    proxy: &RawProxy<'_>,
+    text: &str,
+    shortcut: &str,
+    focus: super::gnomekit::FocusCheck,
+) -> anyhow::Result<()> {
     use crate::kitt::clipboard::{Clip, own, own_text};
     let value = text.to_owned();
     let saved = tokio::task::spawn_blocking(move || {
@@ -463,7 +468,12 @@ async fn paste(proxy: &RawProxy<'_>, text: &str, shortcut: &str) -> anyhow::Resu
     .ok_or_else(|| anyhow::anyhow!("No se pudo usar el portapapeles"))?;
     // Mutter refleja el dueño X11 en Wayland de forma asíncrona.
     tokio::time::sleep(std::time::Duration::from_millis(60)).await;
-    let pasted = proxy.send_keys(shortcut).await;
+    // Check after clipboard propagation. Always restore the previous clipboard.
+    let pasted = if focus.matches().await {
+        proxy.send_keys(shortcut).await.map_err(anyhow::Error::from)
+    } else {
+        Err(anyhow::anyhow!("Dictation focus changed or expired"))
+    };
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     if let Some(saved) = saved {
         tokio::task::spawn_blocking(move || own(saved)).await?;
@@ -525,7 +535,11 @@ impl EditorTarget {
         .flatten()
     }
 
-    pub async fn insert(self, text: &str) -> anyhow::Result<()> {
+    pub async fn insert(
+        self,
+        text: &str,
+        focus: super::gnomekit::FocusCheck,
+    ) -> anyhow::Result<()> {
         anyhow::ensure!(
             !text.chars().any(char::is_control),
             "Texto con teclas de control"
@@ -539,7 +553,7 @@ impl EditorTarget {
             Self::parse(&proxy.get_focused_window().await?).as_ref() == Some(&self),
             "Cambió la ventana de dictado"
         );
-        paste(&proxy, text, self.paste_shortcut()).await?;
+        paste(&proxy, text, self.paste_shortcut(), focus).await?;
         tracing::debug!(
             elapsed_ms = start.elapsed().as_millis(),
             "Inserción del dictado por Shell Bridge"
