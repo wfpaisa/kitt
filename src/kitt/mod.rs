@@ -10,6 +10,7 @@ pub mod history;
 pub mod html;
 pub mod i18n;
 pub mod keyboard;
+mod kwin;
 pub mod media;
 pub mod normalize;
 pub mod notifications;

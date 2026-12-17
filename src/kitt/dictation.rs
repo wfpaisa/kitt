@@ -178,6 +178,7 @@ impl Session {
             super::shell_bridge::EditorTarget,
             super::gnomekit::FocusCheck,
         )>,
+        mut paste: Option<Option<String>>,
     ) -> Result<&'static str> {
         if let Some(child) = &mut self.child
             && child.try_wait()?.is_none()
@@ -201,6 +202,7 @@ impl Session {
             "KITT_EDITOR_BRIDGE",
             if editor.is_some() { "1" } else { "0" },
         );
+        command.env("KITT_PASTE", if paste.is_some() { "1" } else { "0" });
         let prefs = crate::app::prefs::Prefs::saved();
         let color = prefs.accent.color_with(prefs.custom_rgb());
         let byte = |channel: f32| (channel * 255.).round() as u8;
@@ -305,6 +307,14 @@ impl Session {
                                         if let Err(error) = target.insert(&value, focus).await {
                                             tracing::warn!(%error, "No se pudo insertar en el editor. Dictado guardado en el widget");
                                         }
+                                    });
+                                }
+                                if event == "insert"
+                                    && let Some(start) = paste.take()
+                                {
+                                    let value = text.to_owned();
+                                    runtime.spawn(async move {
+                                        paste_transcript(start, value).await;
                                     });
                                 }
                                 let srt = subtitles(&words);
@@ -505,4 +515,40 @@ fn subtitulos_por_pausa_frase_y_longitud() {
         subtitles(&words).unwrap(),
         "1\n00:00:00,125 --> 00:00:00,500\nHola.\n\n2\n00:00:00,600 --> 00:00:01,000\nSí\n\n3\n01:00:02,000 --> 01:00:09,000\n0 1 2 3 4 5 6\n\n4\n01:00:09,000 --> 01:00:10,000\n7\n\n"
     );
+}
+
+async fn paste_transcript(start: Option<String>, text: String) {
+    use super::{data_control, keyboard, kwin};
+    use std::time::Duration;
+    let prepared = tokio::task::spawn_blocking(move || {
+        let saved = data_control::Clip::connect(false)?.snapshot();
+        let lost = super::clipboard::own_text(&text)?;
+        // Crear el teclado puede tardar 800 ms. Comprobar el foco después de esa espera.
+        if start.is_none()
+            || keyboard::prepare().is_err()
+            || !keyboard::wait_release(Duration::from_secs(2))
+        {
+            return None;
+        }
+        Some((saved, lost, start?))
+    })
+    .await;
+    if let Ok(Some((saved, lost, start))) = prepared
+        && data_control::enabled()
+        && kwin::active().await.as_ref() == Some(&start)
+        && matches!(lost.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty))
+        && tokio::task::spawn_blocking(keyboard::paste)
+            .await
+            .is_ok_and(|r| r.is_ok())
+    {
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        let _ = tokio::task::spawn_blocking(move || {
+            if matches!(lost.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)) {
+                data_control::own(saved);
+            }
+        })
+        .await;
+    } else {
+        super::notifications::show(crate::i18n::t("app.dictation.targetChanged").into());
+    }
 }

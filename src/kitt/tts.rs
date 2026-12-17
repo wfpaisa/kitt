@@ -472,10 +472,18 @@ impl Engine {
         } else {
             None
         };
+        let paste = if editor.is_none()
+            && self.dictating() == super::dictation::Capture::Idle
+            && super::data_control::enabled()
+        {
+            Some(super::kwin::active().await)
+        } else {
+            None
+        };
         self.dictation
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .toggle(&self.shared, editor)
+            .toggle(&self.shared, editor, paste)
     }
     pub fn language(&self) -> crate::kitt::i18n::Language {
         self.shared.get().language

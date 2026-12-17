@@ -6,6 +6,10 @@
 //! `translations_are_complete`.
 
 pub const ES: &[(&str, &str)] = &[
+    (
+        "app.dictation.targetChanged",
+        "El destino cambió. Puedes recuperar el dictado en Voz a texto.",
+    ),
     ("app.popup.reading", "Leyendo"),
     ("app.popup.paused", "En pausa"),
     ("app.popup.repeat", "Repetir"),
@@ -419,6 +423,10 @@ pub const ES: &[(&str, &str)] = &[
     ),
 ];
 pub const EN: &[(&str, &str)] = &[
+    (
+        "app.dictation.targetChanged",
+        "The target changed. Find your dictation in Speech to text.",
+    ),
     ("app.popup.reading", "Reading"),
     ("app.popup.paused", "Paused"),
     ("app.popup.repeat", "Repeat"),
@@ -829,6 +837,10 @@ pub const EN: &[(&str, &str)] = &[
     ),
 ];
 pub const ZH: &[(&str, &str)] = &[
+    (
+        "app.dictation.targetChanged",
+        "目标窗口已更改。可在“语音转文字”中找回听写内容。",
+    ),
     ("app.popup.reading", "正在朗读"),
     ("app.popup.paused", "已暂停"),
     ("app.popup.repeat", "重读"),
@@ -1197,6 +1209,10 @@ pub const ZH: &[(&str, &str)] = &[
     ),
 ];
 pub const HI: &[(&str, &str)] = &[
+    (
+        "app.dictation.targetChanged",
+        "लक्ष्य बदल गया। अपना डिक्टेशन वाणी से पाठ में देखें।",
+    ),
     ("app.popup.reading", "पढ़ रहा है"),
     ("app.popup.paused", "रुका हुआ"),
     ("app.popup.repeat", "दोहराएँ"),
@@ -1583,6 +1599,10 @@ pub const HI: &[(&str, &str)] = &[
     ),
 ];
 pub const FR: &[(&str, &str)] = &[
+    (
+        "app.dictation.targetChanged",
+        "La destination a changé. Retrouvez votre dictée dans Voix en texte.",
+    ),
     ("app.popup.reading", "Lecture"),
     ("app.popup.paused", "En pause"),
     ("app.popup.repeat", "Relire"),

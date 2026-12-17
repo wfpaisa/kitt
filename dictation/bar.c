@@ -16,6 +16,7 @@ static GString *pending, *written;
 static gboolean receiving, model_ready;
 static GtkWidget *spinner;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish, copy_srt;
+static gboolean paste;
 static gboolean editor_bridge, automatic, hidden, destination, delivered, destination_lost;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
@@ -673,7 +674,7 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     if (requested && !copy_on_finish && managed && (written->len || pending->len))
       transcript = g_strconcat(written->str, written->len && pending->len ? " " : "",
                                pending->str, NULL);
-    if (insert_on_finish)
+    if (insert_on_finish && !paste)
       deliver();
     gboolean switched = destination_lost && destination_inactive();
     if (transcript) {
@@ -866,6 +867,10 @@ int main(int argc, char **argv) {
   editor_bridge = g_getenv("KITT_PORT_SIGNAL") &&
                   !g_strcmp0(g_getenv("KITT_EDITOR_BRIDGE"), "1") &&
                   destination_needs_bridge();
+  paste = !destination && g_getenv("KITT_PORT_SIGNAL") &&
+          !g_strcmp0(g_getenv("KITT_PASTE"), "1") && destination_needs_bridge();
+  if (paste)
+    editor_bridge = TRUE;
   destination = editor_bridge || destination;
   hidden = argc > 1 && !strcmp(argv[1], "--auto");
   automatic = hidden && !editor_bridge;

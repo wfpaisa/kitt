@@ -10,6 +10,7 @@ use std::{
 
 const EV_SYN: u16 = 0;
 const EV_KEY: u16 = 1;
+const KEY_LEFTSHIFT: u16 = 42;
 const KEY_LEFTCTRL: u16 = 29;
 const KEY_INSERT: u16 = 110;
 // _IOW('U', 100/101, int), _IOW('U', 3, struct uinput_setup), _IO('U', 1).
@@ -52,6 +53,7 @@ fn create() -> std::io::Result<File> {
     let ok = unsafe {
         libc::ioctl(fd, UI_SET_EVBIT, libc::c_int::from(EV_KEY)) >= 0
             && libc::ioctl(fd, UI_SET_KEYBIT, libc::c_int::from(KEY_LEFTCTRL)) >= 0
+            && libc::ioctl(fd, UI_SET_KEYBIT, libc::c_int::from(KEY_LEFTSHIFT)) >= 0
             && libc::ioctl(fd, UI_SET_KEYBIT, libc::c_int::from(KEY_INSERT)) >= 0
             && libc::ioctl(fd, UI_DEV_SETUP, &setup as *const Setup) >= 0
             && libc::ioctl(fd, UI_DEV_CREATE) >= 0
@@ -67,14 +69,18 @@ fn create() -> std::io::Result<File> {
 /// Crea el teclado virtual por adelantado para que la primera lectura no espere.
 pub fn warm_up() {
     std::thread::spawn(|| {
-        let mut device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
-        if device.is_none() {
-            match create() {
-                Ok(file) => *device = Some(file),
-                Err(error) => tracing::warn!(%error, "No se pudo crear el teclado virtual"),
-            }
+        if let Err(error) = prepare() {
+            tracing::warn!(%error,"No se pudo crear el teclado virtual");
         }
     });
+}
+
+pub fn prepare() -> std::io::Result<()> {
+    let mut device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
+    if device.is_none() {
+        *device = Some(create()?);
+    }
+    Ok(())
 }
 
 fn event(kind: u16, code: u16, value: i32) -> [u8; 24] {
@@ -87,18 +93,22 @@ fn event(kind: u16, code: u16, value: i32) -> [u8; 24] {
 
 /// Pulsa Ctrl+Insert con el teclado virtual.
 pub fn copy() -> std::io::Result<()> {
+    prepare()?;
+    insert(KEY_LEFTCTRL)
+}
+pub fn paste() -> std::io::Result<()> {
+    insert(KEY_LEFTSHIFT)
+}
+fn insert(modifier: u16) -> std::io::Result<()> {
     let mut device = DEVICE.lock().unwrap_or_else(|e| e.into_inner());
-    if device.is_none() {
-        *device = Some(create()?);
-    }
-    let Some(file) = device.as_mut() else {
-        return Ok(());
-    };
+    let file = device
+        .as_mut()
+        .ok_or_else(|| std::io::Error::other("Teclado virtual no disponible"))?;
     for (code, value) in [
-        (KEY_LEFTCTRL, 1),
+        (modifier, 1),
         (KEY_INSERT, 1),
         (KEY_INSERT, 0),
-        (KEY_LEFTCTRL, 0),
+        (modifier, 0),
     ] {
         file.write_all(&event(EV_KEY, code, value))?;
         file.write_all(&event(EV_SYN, 0, 0))?;
@@ -109,7 +119,7 @@ pub fn copy() -> std::io::Result<()> {
 
 /// Espera a que no haya teclas pulsadas en ningún teclado (hasta `limit`). Si el atajo sigue
 /// pulsado, Ctrl+Insert llegaría como Ctrl+Alt+Insert y la app no copiaría.
-pub fn wait_release(limit: Duration) {
+pub fn wait_release(limit: Duration) -> bool {
     let devices: Vec<File> = std::fs::read_dir("/dev/input")
         .into_iter()
         .flatten()
@@ -125,7 +135,7 @@ pub fn wait_release(limit: Duration) {
         .collect();
     if devices.is_empty() {
         std::thread::sleep(Duration::from_millis(150));
-        return;
+        return true;
     }
     let started = Instant::now();
     while started.elapsed() < limit {
@@ -137,9 +147,10 @@ pub fn wait_release(limit: Duration) {
             read >= 0 && keys[..32].iter().any(|b| *b != 0)
         });
         if !pressed {
-            return;
+            return true;
         }
         std::thread::sleep(Duration::from_millis(10));
     }
-    tracing::info!("El atajo seguía pulsado; se copia igual");
+    tracing::info!("El atajo seguía pulsado");
+    false
 }
