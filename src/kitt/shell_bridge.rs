@@ -36,6 +36,8 @@ trait Raw {
     #[zbus(signal)]
     fn monitors_changed(&self, json: String) -> zbus::Result<()>;
     fn get_focused_window(&self) -> zbus::Result<String>;
+    fn get_window(&self, id: u64) -> zbus::Result<String>;
+    fn activate(&self, id: u64) -> zbus::Result<()>;
     fn send_keys(&self, combo: &str) -> zbus::Result<()>;
     fn list_monitors(&self) -> zbus::Result<String>;
     fn place_mine(&self, filter: &str, options: &str, timeout_ms: u32) -> zbus::Result<u64>;
@@ -455,7 +457,7 @@ pub struct EditorTarget {
 async fn paste(
     proxy: &RawProxy<'_>,
     text: &str,
-    shortcut: &str,
+    target: &EditorTarget,
     focus: super::gnomekit::FocusCheck,
 ) -> anyhow::Result<()> {
     use crate::kitt::clipboard::{Clip, own, own_text};
@@ -469,16 +471,16 @@ async fn paste(
     // Mutter refleja el dueño X11 en Wayland de forma asíncrona.
     tokio::time::sleep(std::time::Duration::from_millis(60)).await;
     // Keep the transcript available if the window changed during propagation.
-    if !focus.matches().await {
+    if !focus.matches().await || !target.is_focused(proxy).await {
         tracing::info!("Dictation focus unavailable, transcript left on clipboard");
         return Ok(());
     }
-    let pasted = proxy.send_keys(shortcut).await;
+    proxy.send_keys(target.paste_shortcut()).await?;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     if let Some(saved) = saved {
         tokio::task::spawn_blocking(move || own(saved)).await?;
     }
-    pasted?;
+
     Ok(())
 }
 
@@ -535,6 +537,34 @@ impl EditorTarget {
         .flatten()
     }
 
+    async fn is_focused(&self, proxy: &RawProxy<'_>) -> bool {
+        proxy
+            .get_focused_window()
+            .await
+            .is_ok_and(|json| Self::parse(&json).as_ref() == Some(self))
+    }
+
+    async fn return_to_editor(&self, proxy: &RawProxy<'_>) -> zbus::Result<bool> {
+        let current = Self::parse(&proxy.get_focused_window().await?);
+        if current.as_ref() == Some(self) {
+            return Ok(true);
+        }
+        // A different document in the same window is not the original target.
+        if current.is_some_and(|w| w.id == self.id)
+            || Self::parse(&proxy.get_window(self.id).await?).as_ref() != Some(self)
+        {
+            return Ok(false);
+        }
+        proxy.activate(self.id).await?;
+        for _ in 0..10 {
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+            if self.is_focused(proxy).await {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub async fn insert(
         self,
         text: &str,
@@ -546,18 +576,24 @@ impl EditorTarget {
         );
         // Dar tiempo a soltar los modificadores del atajo antes de escribir.
         tokio::time::sleep(std::time::Duration::from_millis(150)).await;
-        let conn = hud_connection().await?;
-        let proxy = RawProxy::new(&conn).await?;
         let start = std::time::Instant::now();
-        if Self::parse(&proxy.get_focused_window().await?).as_ref() != Some(&self) {
+        let ready = tokio::time::timeout(std::time::Duration::from_millis(650), async {
+            let conn = hud_connection().await.ok()?;
+            let proxy = RawProxy::new(&conn).await.ok()?;
+            self.return_to_editor(&proxy).await.ok()?.then_some(proxy)
+        })
+        .await
+        .ok()
+        .flatten();
+        let Some(proxy) = ready else {
             let value = text.to_owned();
             tokio::task::spawn_blocking(move || super::clipboard::own_text(&value))
                 .await?
                 .ok_or_else(|| anyhow::anyhow!("No se pudo copiar el dictado"))?;
             tracing::info!("Dictation target changed, transcript copied");
             return Ok(());
-        }
-        paste(&proxy, text, self.paste_shortcut(), focus).await?;
+        };
+        paste(&proxy, text, &self, focus).await?;
         tracing::debug!(
             elapsed_ms = start.elapsed().as_millis(),
             "Inserción del dictado por Shell Bridge"
@@ -665,6 +701,73 @@ pub async fn place_hud(
 mod tests {
     use super::*;
     use serde_json::json;
+    #[tokio::test]
+    #[ignore = "Requires xvfb-run and dbus-run-session"]
+    async fn dictation_returns_to_original_or_copies() {
+        use crate::kitt::{clipboard::Clip, gnomekit::FocusCheck};
+        const ORIGINAL: &str = r#"{"type":"normal","id":2,"pid":470001,"title":"a.rs"}"#;
+        const OTHER: &str = r#"{"type":"normal","id":3,"pid":470001,"title":"b.rs"}"#;
+        #[derive(Default)]
+        struct Bridge {
+            activated: bool,
+            pasted: bool,
+        }
+        #[zbus::interface(name = "com.wfelipe.ShellBridge")]
+        impl Bridge {
+            fn get_focused_window(&self) -> String {
+                if self.activated { ORIGINAL } else { OTHER }.into()
+            }
+            fn get_window(&self, id: u64) -> zbus::fdo::Result<String> {
+                if id == 2 {
+                    Ok(ORIGINAL.into())
+                } else {
+                    Err(zbus::fdo::Error::Failed("Closed".into()))
+                }
+            }
+            fn activate(&mut self, id: u64) {
+                assert_eq!(id, 2);
+                self.activated = true;
+            }
+            fn send_keys(&mut self, _combo: &str) {
+                assert!(self.activated && !self.pasted);
+                self.pasted = true;
+            }
+        }
+        let path = "/com/wfelipe/ShellBridge";
+        let server = zbus::connection::Builder::session()
+            .unwrap()
+            .name(SERVICE)
+            .unwrap()
+            .serve_at(path, Bridge::default())
+            .unwrap()
+            .build()
+            .await
+            .unwrap();
+        let bridge = server
+            .object_server()
+            .interface::<_, Bridge>(path)
+            .await
+            .unwrap();
+        EditorTarget::parse(ORIGINAL)
+            .unwrap()
+            .insert("first", FocusCheck::Legacy)
+            .await
+            .unwrap();
+        assert!(bridge.get().await.pasted);
+        let closed = ORIGINAL.replace(":2,", ":4,");
+        EditorTarget::parse(&closed)
+            .unwrap()
+            .insert("second", FocusCheck::Legacy)
+            .await
+            .unwrap();
+        let clip = Clip::connect("CLIPBOARD").unwrap();
+        assert_eq!(
+            clip.get("UTF8_STRING", std::time::Duration::from_secs(1))
+                .unwrap(),
+            b"second"
+        );
+    }
+
     #[tokio::test]
     async fn placement_waits_for_frame_and_moves_once() {
         let (ready, mapped) = tokio::sync::oneshot::channel();
