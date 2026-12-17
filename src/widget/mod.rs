@@ -99,17 +99,17 @@ fn close(window: &mut Window, cx: &mut App) {
 }
 
 pub fn toggle(cx: &mut App) {
-    toggle_card(false, None, cx);
+    toggle_card(false, None, None, cx);
 }
 pub fn hide_dictation(cx: &mut App) {
     let popup = cx.global::<Popup>();
     if popup.dictation && popup.visibility.visible {
-        toggle_card(true, None, cx);
+        toggle_card(true, None, None, cx);
     }
 }
 
 pub fn toggle_dictation(cx: &mut App) {
-    toggle_card(true, None, cx);
+    toggle_card(true, None, None, cx);
 }
 pub fn dismiss_panel(generation: u64, cx: &mut App) {
     let popup = cx.global_mut::<Popup>();
@@ -122,9 +122,14 @@ pub fn dismiss_panel(generation: u64, cx: &mut App) {
 }
 
 pub fn panel_click(dictation: bool, request: crate::kitt::gnomekit::Open, cx: &mut App) {
-    toggle_card(dictation, Some(request), cx);
+    toggle_card(dictation, Some(request), None, cx);
 }
-fn toggle_card(dictation: bool, request: Option<crate::kitt::gnomekit::Open>, cx: &mut App) {
+fn toggle_card(
+    dictation: bool,
+    request: Option<crate::kitt::gnomekit::Open>,
+    point: Option<(i32, i32)>,
+    cx: &mut App,
+) {
     if cx.global::<Popup>().dictation != dictation {
         let popup = cx.global_mut::<Popup>();
         popup.dictation = dictation;
@@ -154,7 +159,7 @@ fn toggle_card(dictation: bool, request: Option<crate::kitt::gnomekit::Open>, cx
                     return;
                 }
                 if let Some(ack) = ack.filter(|a| !a.is_closed()) {
-                    open_card(dictation, generation, Some(ack), cx);
+                    open_card(dictation, generation, Some(ack), None, false, cx);
                 } else {
                     popup.visibility.hide(Instant::now());
                 }
@@ -163,18 +168,27 @@ fn toggle_card(dictation: bool, request: Option<crate::kitt::gnomekit::Open>, cx
         .detach();
         return;
     }
-    open_card(dictation, generation, None, cx);
+    open_card(
+        dictation,
+        generation,
+        None,
+        point,
+        crate::kitt::data_control::layer_shell(),
+        cx,
+    );
 }
 fn open_card(
     dictation: bool,
     generation: u64,
     ack: Option<crate::kitt::gnomekit::WindowCreated>,
+    click: Option<(i32, i32)>,
+    layer: bool,
     cx: &mut App,
 ) {
     let popup = cx.global::<Popup>();
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
-    let (ready, placement) = if ack.is_none() {
+    let (ready, placement) = if ack.is_none() && !layer {
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let task = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
             title.clone(),
@@ -186,7 +200,7 @@ fn open_card(
         (None, None)
     };
     let size = size(scaled(WIDTH), scaled(HEIGHT));
-    let options = WindowOptions {
+    let mut options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
         window_min_size: Some(size),
         window_decorations: Some(WindowDecorations::Client),
@@ -200,6 +214,33 @@ fn open_card(
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
+    if layer {
+        use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
+        let mut right = px(8.);
+        if let Some((x, y)) = click {
+            let pos = point(px(x as f32), px(y as f32));
+            if let Some(display) = cx
+                .displays()
+                .into_iter()
+                .find(|d| d.bounds().contains(&pos))
+            {
+                options.display_id = Some(display.id());
+                let bounds = display.bounds();
+                right = (bounds.right() - pos.x - size.width / 2.).clamp(
+                    px(8.),
+                    (bounds.size.width - size.width - px(8.)).max(px(8.)),
+                );
+            }
+        }
+        options.kind = WindowKind::LayerShell(LayerShellOptions {
+            namespace: "kitt-popup".into(),
+            layer: Layer::Top,
+            anchor: Anchor::BOTTOM | Anchor::RIGHT,
+            keyboard_interactivity: KeyboardInteractivity::OnDemand,
+            margin: Some((px(0.), right, px(8.), px(0.))),
+            ..Default::default()
+        });
+    }
     let pending = cx.open_window(options, move |window, cx| {
         if let Some(ready) = ready {
             crate::kitt::shell_bridge::after_map(window, ready);
@@ -250,6 +291,15 @@ fn open_card(
     });
     cx.spawn(async move |cx| {
         let result = pending.await;
+        if layer && result.is_err() {
+            cx.update(|cx| {
+                let p = cx.global::<Popup>();
+                if p.generation == generation && p.visibility.visible {
+                    open_card(dictation, generation, None, None, false, cx);
+                }
+            });
+            return;
+        }
         if let Some(ack) = ack {
             let _ = ack.send(result.is_ok().then_some(generation));
         }

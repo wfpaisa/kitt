@@ -200,6 +200,23 @@ pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>>
     let hud = cx.global::<Hud>();
     if let Some(provider) = hud.provider.clone() {
         hud.runtime.spawn(provider.watch(tx));
+    } else if crate::kitt::data_control::layer_shell() {
+        let primary = cx.primary_display().map(|d| d.id());
+        let _ = tx.try_send(
+            cx.displays()
+                .iter()
+                .enumerate()
+                .map(|(index, d)| {
+                    let size = d.bounds().size;
+                    shell_bridge::Monitor {
+                        index: index as u32,
+                        width: f32::from(size.width) as u32,
+                        height: f32::from(size.height) as u32,
+                        primary: Some(d.id()) == primary,
+                    }
+                })
+                .collect(),
+        );
     } else {
         hud.runtime.spawn(shell_bridge::watch_monitors(tx));
     }
@@ -329,6 +346,9 @@ fn redraw(cx: &mut App) {
     }
 }
 fn reopen(cx: &mut App) {
+    open_overlay(cx, true);
+}
+fn open_overlay(cx: &mut App, allow_layer: bool) {
     let hud = cx.global_mut::<Hud>();
     hud.generation += 1;
     let generation = hud.generation;
@@ -359,6 +379,10 @@ fn reopen(cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let (ack, conn) = check.await.unwrap_or_default();
+        let layer = allow_layer
+            && ack.is_none()
+            && conn.is_none()
+            && crate::kitt::data_control::layer_shell();
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
         let (placing, mapped) = match conn {
@@ -380,7 +404,7 @@ fn reopen(cx: &mut App) {
                 return None;
             }
             let size = window_size(design);
-            let options = WindowOptions {
+            let mut options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
                 window_min_size: Some(size),
                 window_decorations: Some(WindowDecorations::Client),
@@ -395,6 +419,19 @@ fn reopen(cx: &mut App) {
                 window_background: WindowBackgroundAppearance::Transparent,
                 ..Default::default()
             };
+            if layer {
+                use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
+                if let IndicatorMonitor::Index(index) = monitor {
+                    options.display_id = cx.displays().get(index as usize).map(|d| d.id());
+                }
+                options.kind = WindowKind::LayerShell(LayerShellOptions {
+                    namespace: "kitt-hud".into(),
+                    layer: Layer::Overlay,
+                    anchor: if bottom { Anchor::BOTTOM } else { Anchor::TOP },
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    ..Default::default()
+                });
+            }
             Some(cx.open_window(options, move |w, cx| {
                 shell_bridge::after_map(w, ready);
                 w.set_input_region(Some(&[]));
@@ -409,6 +446,14 @@ fn reopen(cx: &mut App) {
         let handle = match pending.await {
             Ok(handle) => handle,
             Err(error) => {
+                if layer {
+                    cx.update(|cx| {
+                        if cx.global::<Hud>().generation == generation {
+                            open_overlay(cx, false);
+                        }
+                    });
+                    return;
+                }
                 tracing::warn!(%error,"No se pudo abrir el indicador");
                 return;
             }

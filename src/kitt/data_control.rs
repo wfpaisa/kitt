@@ -29,6 +29,23 @@ pub fn set_integrated(value: bool) {
 pub fn integrated() -> bool {
     INTEGRATED.load(Ordering::Acquire)
 }
+pub fn layer_shell() -> bool {
+    static CACHE: OnceLock<bool> = OnceLock::new();
+    !integrated()
+        && *CACHE.get_or_init(|| {
+            std::env::var_os("WAYLAND_DISPLAY").is_some()
+                && Connection::connect_to_env()
+                    .ok()
+                    .and_then(|c| registry_queue_init::<State>(&c).ok())
+                    .is_some_and(|(globals, _)| {
+                        globals
+                            .contents()
+                            .clone_list()
+                            .iter()
+                            .any(|g| g.interface == "zwlr_layer_shell_v1")
+                    })
+        })
+}
 pub fn enabled() -> bool {
     !integrated() && available()
 }
