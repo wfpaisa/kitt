@@ -468,12 +468,12 @@ async fn paste(
     .ok_or_else(|| anyhow::anyhow!("No se pudo usar el portapapeles"))?;
     // Mutter refleja el dueño X11 en Wayland de forma asíncrona.
     tokio::time::sleep(std::time::Duration::from_millis(60)).await;
-    // Check after clipboard propagation. Always restore the previous clipboard.
-    let pasted = if focus.matches().await {
-        proxy.send_keys(shortcut).await.map_err(anyhow::Error::from)
-    } else {
-        Err(anyhow::anyhow!("Dictation focus changed or expired"))
-    };
+    // Keep the transcript available if the window changed during propagation.
+    if !focus.matches().await {
+        tracing::info!("Dictation focus unavailable, transcript left on clipboard");
+        return Ok(());
+    }
+    let pasted = proxy.send_keys(shortcut).await;
     tokio::time::sleep(std::time::Duration::from_millis(500)).await;
     if let Some(saved) = saved {
         tokio::task::spawn_blocking(move || own(saved)).await?;
@@ -549,10 +549,14 @@ impl EditorTarget {
         let conn = hud_connection().await?;
         let proxy = RawProxy::new(&conn).await?;
         let start = std::time::Instant::now();
-        anyhow::ensure!(
-            Self::parse(&proxy.get_focused_window().await?).as_ref() == Some(&self),
-            "Cambió la ventana de dictado"
-        );
+        if Self::parse(&proxy.get_focused_window().await?).as_ref() != Some(&self) {
+            let value = text.to_owned();
+            tokio::task::spawn_blocking(move || super::clipboard::own_text(&value))
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("No se pudo copiar el dictado"))?;
+            tracing::info!("Dictation target changed, transcript copied");
+            return Ok(());
+        }
         paste(&proxy, text, self.paste_shortcut(), focus).await?;
         tracing::debug!(
             elapsed_ms = start.elapsed().as_millis(),

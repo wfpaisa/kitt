@@ -133,7 +133,7 @@ for mode in switched long multiline selection selected-all bridge bridge-hidden 
     if [[ $mode == auto || $mode == shortcut || $mode == long || $mode == selected-all || $mode == multiline || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
     sleep .8
     if [[ $mode == switched ]]; then
-        grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"
+        grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
         test "$(grep -Ec '^(insert|last|copy) ' "$tmp/events")" = 1
         test ! -s "$tmp/result"
         if kill -0 "$job" 2>/dev/null; then

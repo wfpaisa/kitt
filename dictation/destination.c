@@ -117,6 +117,9 @@ static gboolean position(gboolean capture) {
   return pos == caret && size == length && start == selection_start;
 }
 // El usuario puede recolocar el cursor en el mismo campo antes de confirmar.
+gboolean destination_inactive(void) {
+  return window && !state(window, ATSPI_STATE_ACTIVE);
+}
 gboolean destination_refresh(void) {
   return position(TRUE);
 }

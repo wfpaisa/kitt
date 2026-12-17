@@ -669,16 +669,21 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     if (srt_button)
       gtk_widget_set_sensitive(srt_button, pending->len > 0);
     gboolean managed = g_getenv("KITT_PORT_SIGNAL") != NULL;
-    if (requested && !copy_on_finish && managed && (written->len || pending->len)) {
-      g_print("%s %s%s%s\n", editor_bridge ? "insert" : "last", written->str,
-              written->len && pending->len ? " " : "", pending->str);
+    g_autofree char *transcript = NULL;
+    if (requested && !copy_on_finish && managed && (written->len || pending->len))
+      transcript = g_strconcat(written->str, written->len && pending->len ? " " : "",
+                               pending->str, NULL);
+    if (insert_on_finish)
+      deliver();
+    gboolean switched = destination_lost && destination_inactive();
+    if (transcript) {
+      const char *event = editor_bridge ? "insert" : switched ? "copy" : "last";
+      g_print("%s %s\n", event, transcript);
       fflush(stdout);
     }
     if (editor_bridge && requested && !copy_on_finish) {
       gtk_main_quit();
     } else if (hidden) {
-      if (insert_on_finish)
-        deliver();
       if (destination_lost || (!destination && pending->len))
         notify_user(
             "El destino cambió. Puedes recuperar el dictado en Voz a texto.");
@@ -687,8 +692,6 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       copy_text();
     else if (requested && !destination_lost && !pending->len)
       gtk_main_quit();
-    else if (insert_on_finish)
-      deliver();
     // The widget now owns the transcript, even if focus changed while
     // waiting for the last segment. Standalone bars keep their copy button.
     if (requested && managed && destination_lost && !hidden && !copy_on_finish)
