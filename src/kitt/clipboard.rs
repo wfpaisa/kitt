@@ -211,6 +211,9 @@ fn atom(conn: &RustConnection, name: &str) -> Option<Atom> {
 /// Se adueña del portapapeles y sirve `data` desde un hilo hasta que otro programa copie.
 /// Devuelve un canal que avisa cuando eso pasa.
 pub fn own(data: Snapshot) -> Option<mpsc::Receiver<()>> {
+    if super::data_control::enabled() {
+        return super::data_control::own(data);
+    }
     let clip = Clip::connect("CLIPBOARD")?;
     let offered: Vec<(Atom, Vec<u8>)> = data
         .into_iter()

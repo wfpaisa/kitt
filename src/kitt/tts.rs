@@ -638,6 +638,7 @@ fn ensure_loaded<'a>(
     prepared.as_mut()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
     mut prepared: Option<Prepared>,
     rx: Receiver<Command>,

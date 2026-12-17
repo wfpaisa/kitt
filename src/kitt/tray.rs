@@ -281,6 +281,9 @@ pub struct Indicator {
     upgrade: Option<tokio::sync::oneshot::Receiver<crate::kitt::shell_bridge::Bridge>>,
 }
 impl Indicator {
+    pub fn uses_bridge(&self) -> bool {
+        matches!(self.tray, Backend::Bridge(_))
+    }
     pub async fn start(tx: Sender<Action>, view: View) -> Option<Self> {
         let mut upgrade = None;
         let installed = install_symbolic()

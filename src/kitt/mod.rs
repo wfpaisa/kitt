@@ -1,6 +1,7 @@
 pub mod autostart;
 pub mod bridge;
 pub mod clipboard;
+pub mod data_control;
 pub mod dictation;
 pub mod dictations;
 pub mod gnomekit;

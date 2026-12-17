@@ -1,4 +1,9 @@
 extern crate self as kitt;
+// Sustituto del proveedor de foco para compilar los ajustes sin el escritorio.
+mod gnomekit {
+    #[derive(Clone, Default)]
+    pub struct FocusGate;
+}
 #[allow(dead_code)]
 #[path = "../src/kitt/history.rs"]
 mod history;

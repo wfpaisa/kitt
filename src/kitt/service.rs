@@ -363,6 +363,9 @@ pub async fn app(
         )
         .await
     };
+    super::data_control::set_integrated(
+        panel.is_some() || indicator.as_ref().is_some_and(Indicator::uses_bridge),
+    );
     let mut feeder = crate::hud::feeder::Feeder::default();
     let mut meter_refresh = tokio::time::interval(Duration::from_millis(25));
     meter_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -592,6 +595,7 @@ pub async fn app(
                 }
             }
             if let Some(indicator) = indicator.as_mut() { indicator.update(view.clone()); }
+            super::data_control::set_integrated(panel.as_ref().is_some_and(|p| !p.fallback()) || indicator.as_ref().is_some_and(Indicator::uses_bridge));
             if popup_progress_at.elapsed() >= Duration::from_millis(100) || popup_view.as_ref().is_none_or(|old| old.busy != view.busy || old.paused != view.paused) {
                 view.reading = engine.reading();
                 popup_progress_at = Instant::now();
