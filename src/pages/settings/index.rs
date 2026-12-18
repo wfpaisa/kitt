@@ -13,6 +13,7 @@ destinations! {
         Blur => ("settings.appearance.blur.title", Some("settings.appearance.blur.help"), "blur"),
     }
     "settings.launcher.section" => {
+        GnomeKit => ("gnomekit.title", None, "gnomekit"),
         Bridge => ("bridge.title", None, "bridge"),
         Launcher => ("settings.launcher.title", None, "launcher"),
     }

@@ -2168,6 +2168,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "gnomekit"
+version = "0.1.0"
+source = "git+https://github.com/wfpaisa/GnomeKit?rev=b85872f6295d7f498f58f776bf73d81514c4566e#b85872f6295d7f498f58f776bf73d81514c4566e"
+dependencies = [
+ "futures-util",
+ "zbus 6.6.0",
+]
+
+[[package]]
 name = "gpu-allocator"
 version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3253,6 +3262,7 @@ dependencies = [
  "fs2",
  "futures-util",
  "fxtranslate",
+ "gnomekit",
  "gpui",
  "gpui_platform",
  "hound",

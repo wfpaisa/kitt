@@ -463,7 +463,7 @@ impl Engine {
             self.stop();
         }
         let editor = if self.dictating() == super::dictation::Capture::Idle {
-            super::shell_bridge::EditorTarget::focused().await
+            super::gnomekit::InsertTarget::capture(self.language()).await
         } else {
             None
         };

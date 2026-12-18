@@ -3,6 +3,14 @@ static ID: AtomicU32 = AtomicU32::new(0);
 static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 static SEQUENCE: AtomicU32 = AtomicU32::new(0);
 pub fn voice(name: String, language: crate::kitt::i18n::Language) {
+    // GnomeKit shows a short notice that does not pile up in the notification list.
+    if crate::kitt::gnomekit::with(&gnomekit::Capability::ShellOsd).is_some() {
+        crate::kitt::gnomekit::notice(
+            "audio-speakers-symbolic",
+            format!("{}: {name}", crate::kitt::i18n::tr(language, "Voz")),
+        );
+        return;
+    }
     let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
     tokio::spawn(async move {
         let _serial = SERIAL.lock().await;

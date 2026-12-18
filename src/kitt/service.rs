@@ -408,6 +408,8 @@ pub async fn app(
     let sigterm = signal_hook::flag::register(signal_hook::consts::SIGTERM, stop.clone())?;
     let mut settings = shared.get();
     let mut changes = shared.subscribe();
+    // GnomeKit first: its icons and placements are preferred when it runs.
+    crate::kitt::gnomekit::start(settings.gnomekit);
     let media = crate::kitt::media::Media::start()?;
     let mut media_active = false;
     let (player, stream) = match Player::open(settings.gain) {
@@ -495,6 +497,7 @@ pub async fn app(
                     });
                 }
                 Some((command,started,reply)) = requests_rx.recv() => {
+                    crate::kitt::gnomekit::user_action();
                     if command == Command::Abrir { window.send(UiEvent::OpenWindow); }
                     if command == Command::Widget { window.send(UiEvent::PopupToggle); let _ = reply.send("widget".into()); continue; }
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
@@ -506,12 +509,14 @@ pub async fn app(
                     if command == Command::Salir { break; }
                 }
                 Some(command) = shortcut_rx.recv() => {
+                    crate::kitt::gnomekit::user_action();
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
                     if plays_audio(&command) { audio.resume(); audio.check(&player, Instant::now()); }
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute(&engine,paths,command.clone(),Instant::now()).await;
                     settle_hud(hud.as_ref(), prepared, &response); }
                 Some(action) = clicks.next(&mut tray_rx) => {
+                    if !matches!(action, tray::Action::DismissPopup | tray::Action::DismissDictationPopup) { crate::kitt::gnomekit::user_action(); }
                     let command = match action {
                         tray::Action::PrimaryClick if engine.busy() => Command::Pausa,
                         tray::Action::PrimaryClick => Command::Leer,
@@ -533,6 +538,8 @@ pub async fn app(
                         tray::Action::Salir => Command::Salir,
                         tray::Action::Leer | tray::Action::LeerPrimaria => Command::Leer,
                         tray::Action::Popup => { window.send(UiEvent::PopupToggle); continue; }
+                        tray::Action::DismissPopup => { window.send(UiEvent::PopupHide); continue; }
+                        tray::Action::DismissDictationPopup => { window.send(UiEvent::HideDictationPopup); continue; }
                         tray::Action::AbrirVoces => {
                             window.send(UiEvent::OpenVoices);
                             continue;
@@ -561,6 +568,9 @@ pub async fn app(
                     let _ = execute(&engine,paths,command,Instant::now()).await;
                 }
                 Some(_) = connections.join_next(), if !connections.is_empty() => {}
+                () = async { match indicator.as_mut() { Some(i) => i.kit_changed().await, None => std::future::pending().await } } => {
+                    if let Some(indicator) = indicator.as_mut() { indicator.switch().await; }
+                }
                 _ = meter_refresh.tick(), if hud.as_ref().is_some_and(crate::hud::HudSender::enabled) && (player.is_playing() || feeder.active()) => {
                     if let Some(hud) = &hud {
                         feeder.update(player.sounding(), player.level(), Instant::now(), |event| hud.send(event));

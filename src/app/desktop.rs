@@ -78,6 +78,7 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
         UiEvent::HideDictationPopup => crate::widget::hide_dictation(cx),
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
+        UiEvent::PopupHide => crate::widget::hide(cx),
         UiEvent::PopupView(view) => crate::widget::receive(view, cx),
         UiEvent::OpenWindow => open_main_window(cx),
         UiEvent::OpenVoices => show_main(cx, Some(crate::pages::Page::Voices)),

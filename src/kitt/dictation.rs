@@ -172,7 +172,7 @@ impl Session {
     pub fn toggle(
         &mut self,
         shared: &Shared,
-        mut editor: Option<super::shell_bridge::EditorTarget>,
+        mut editor: Option<super::gnomekit::InsertTarget>,
     ) -> Result<&'static str> {
         if let Some(child) = &mut self.child
             && child.try_wait()?.is_none()

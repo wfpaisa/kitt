@@ -183,9 +183,15 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
 }
 pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>> {
     let (tx, rx) = async_channel::bounded(1);
-    cx.global::<Hud>()
-        .runtime
-        .spawn(shell_bridge::watch_monitors(tx));
+    cx.global::<Hud>().runtime.spawn(async move {
+        // GnomeKit's monitor list when it allows overlays, else Shell Bridge's.
+        if crate::kitt::gnomekit::watch_monitors(tx.clone())
+            .await
+            .is_err()
+        {
+            let _ = shell_bridge::watch_monitors(tx).await;
+        }
+    });
     rx
 }
 
@@ -321,13 +327,46 @@ fn reopen(cx: &mut App) {
     if !visible {
         return;
     }
-    let check = runtime.spawn(shell_bridge::hud_connection());
+    // GnomeKit reserves the HUD's place before the window exists, so it never shows
+    // anywhere else, never takes focus and never animates. Shell Bridge is the fallback.
+    let kit = crate::kitt::gnomekit::with(&gnomekit::Capability::WindowsOverlay);
     cx.spawn(async move |cx| {
+        let bottom = position == Position::Bottom;
+        let reserved = match kit {
+            Some(session) => match runtime
+                .spawn(crate::kitt::gnomekit::prepare_hud(session, bottom, monitor))
+                .await
+            {
+                Ok(Ok(placement)) => Some(placement),
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "GnomeKit did not reserve the HUD; using Shell Bridge");
+                    None
+                }
+                Err(_) => None,
+            },
+            None => None,
+        };
+        let cancel = reserved.as_ref().map(gnomekit::Placement::canceller);
+        let canceller_runtime = runtime.clone();
+        let cancel_reservation = move || {
+            if let Some(cancel) = cancel.clone() {
+                canceller_runtime.spawn(async move {
+                    let _ = cancel.cancel().await;
+                });
+            }
+        };
         // Sin Shell Bridge el indicador se abre igual y GNOME decide dónde ponerlo.
-        let conn = check.await.ok().and_then(Result::ok);
+        let conn = if reserved.is_some() {
+            None
+        } else {
+            runtime
+                .spawn(shell_bridge::hud_connection())
+                .await
+                .ok()
+                .and_then(Result::ok)
+        };
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
-        let bottom = position == Position::Bottom;
         let placing = conn.map(|conn| {
             runtime.spawn(shell_bridge::place_hud(
                 conn,
@@ -363,10 +402,14 @@ fn reopen(cx: &mut App) {
                 cx.new(|_| Overlay::default())
             }))
         });
-        let Some(pending) = pending else { return };
+        let Some(pending) = pending else {
+            cancel_reservation();
+            return;
+        };
         let handle = match pending.await {
             Ok(handle) => handle,
             Err(error) => {
+                cancel_reservation();
                 tracing::warn!(%error,"No se pudo abrir el indicador");
                 return;
             }
@@ -380,11 +423,23 @@ fn reopen(cx: &mut App) {
             true
         });
         if !opened {
+            cancel_reservation();
             return;
         }
-        let result = match placing {
-            Some(placing) => placing.await,
-            None => Ok(Ok(())),
+        let result = match (reserved, placing) {
+            (Some(placement), _) => {
+                let placed = runtime
+                    .spawn(crate::kitt::gnomekit::hud_placed(placement))
+                    .await
+                    .unwrap_or(false);
+                Ok(if placed {
+                    Ok(())
+                } else {
+                    Err(anyhow::anyhow!("GnomeKit did not place the HUD"))
+                })
+            }
+            (None, Some(placing)) => placing.await,
+            (None, None) => Ok(Ok(())),
         };
         cx.update(|cx| {
             let hud = cx.global_mut::<Hud>();

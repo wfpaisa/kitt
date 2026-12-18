@@ -22,6 +22,8 @@ pub enum UiEvent {
     DictationPopup,
     HideDictationPopup,
     PopupToggle,
+    /// Closes the reading widget if it is open.
+    PopupHide,
     PopupView(View),
     Hud(HudEvent),
     ConfigureHud(

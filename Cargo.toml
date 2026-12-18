@@ -26,6 +26,10 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 xn = "0.2.14"
 whatlang = "0.18"
 zbus = { version = "5.19", default-features = false, features = ["tokio"] }
+# Shared GNOME Shell integration (top bar indicators, window placement, notices).
+# Pinned to a GnomeKit commit until the SDK is published; Kitt falls back to its
+# own Shell Bridge and the StatusNotifierItem tray when GnomeKit is not running.
+gnomekit = { git = "https://github.com/wfpaisa/GnomeKit", rev = "b85872f6295d7f498f58f776bf73d81514c4566e" }
 
 resvg = { version = "0.49", default-features = false }
 serde = { version = "1", features = ["derive"] }

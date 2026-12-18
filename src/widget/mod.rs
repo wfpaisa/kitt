@@ -101,6 +101,13 @@ fn close(window: &mut Window, cx: &mut App) {
 pub fn toggle(cx: &mut App) {
     toggle_card(false, cx);
 }
+/// Closes the reading widget if it is open (GnomeKit saw a click outside it).
+pub fn hide(cx: &mut App) {
+    let popup = cx.global::<Popup>();
+    if !popup.dictation && popup.visibility.visible {
+        toggle_card(false, cx);
+    }
+}
 pub fn hide_dictation(cx: &mut App) {
     let popup = cx.global::<Popup>();
     if popup.dictation && popup.visibility.visible {
@@ -123,6 +130,7 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     }
     let popup = cx.global_mut::<Popup>();
     if !popup.visibility.toggle(Instant::now()) {
+        crate::kitt::gnomekit::cancel_popup(&popup.runtime);
         if let Some(handle) = popup.handle.take() {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
         }
@@ -133,11 +141,19 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
     let (ready, mapped) = tokio::sync::oneshot::channel();
-    let placement = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
-        title.clone(),
-        if dictation { "kitt-dictation" } else { "kitt" },
-        mapped,
-    ));
+    // Opened from GnomeKit's menu: GnomeKit already reserved the place below its icon
+    // and places the next window. Otherwise Shell Bridge finds the window by title.
+    let placement = match crate::kitt::gnomekit::take_popup(dictation) {
+        Some(reserved) => popup.runtime.spawn(async move {
+            crate::kitt::gnomekit::popup_placed(reserved, dictation).await;
+            anyhow::Ok(())
+        }),
+        None => popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
+            title.clone(),
+            if dictation { "kitt-dictation" } else { "kitt" },
+            mapped,
+        )),
+    };
     let size = size(scaled(WIDTH), scaled(HEIGHT));
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),

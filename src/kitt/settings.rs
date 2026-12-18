@@ -190,6 +190,13 @@ pub struct Settings {
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
     #[serde(default = "vulkan_icd")]
     pub vulkan_icd: String,
+    /// Use GnomeKit (the shared GNOME Shell extension) for the top bar icons, window
+    /// placement, focus checks and notices. When `true`, the first Kitt command after
+    /// GnomeKit starts shows its consent dialog for what is still undecided. `false`
+    /// never asks on its own (the settings page still can); what was already allowed
+    /// keeps working.
+    #[serde(default = "enabled")]
+    pub gnomekit: bool,
     #[serde(default)]
     pub indicator_position: IndicatorPosition,
     #[serde(default)]
@@ -317,6 +324,7 @@ impl Default for Settings {
             language: Default::default(),
             extra: Default::default(),
             vulkan_icd: vulkan_icd(),
+            gnomekit: true,
             indicator_position: IndicatorPosition::Top,
             indicator_monitor: Default::default(),
             indicator_style: Default::default(),
