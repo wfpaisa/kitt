@@ -1,0 +1,12 @@
+{
+  "uuid": "kitt@wfelipe.com",
+  "name": "Kitt",
+  "description": "Iconos de Kitt en la barra superior y ubicación de sus ventanas (widget e indicador de lectura).",
+  "shell-version": [
+    "49",
+    "50",
+    "51"
+  ],
+  "url": "https://github.com/wfpaisa/kitt",
+  "version": 1
+}
