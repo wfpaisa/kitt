@@ -19,14 +19,15 @@ command -v dconf >/dev/null 2>&1 || warn 'Falta dconf.'
 if ! command -v gtk-update-icon-cache >/dev/null 2>&1 && ! command -v gtk4-update-icon-cache >/dev/null 2>&1; then
     warn 'Falta gtk-update-icon-cache o gtk4-update-icon-cache.'
 fi
+# En GNOME, Kitt trae su propia extensión: iconos en la barra, widget bajo el icono
+# e indicador flotante. En KDE y otros escritorios usa la bandeja SNI y layer-shell.
 case ${XDG_CURRENT_DESKTOP:-} in
     *GNOME*|*gnome*)
-        extensions=$(gnome-extensions list 2>/dev/null || true)
-        if ! printf '%s\n' "$extensions" | grep -Fxq 'shell-bridge@wfelipe.com'; then
-            warn 'Falta Shell Bridge para el widget de la barra y el indicador flotante.'
-            if ! printf '%s\n' "$extensions" | grep -qi appindicator; then
-                warn 'Instala AppIndicator para mostrar la bandeja en GNOME sin Shell Bridge.'
-            fi
+        ext_dir="${XDG_DATA_HOME:-$HOME/.local/share}/gnome-shell/extensions/kitt@wfelipe.com"
+        mkdir -p "$ext_dir"
+        cp "$ROOT"/extension/kitt@wfelipe.com/* "$ext_dir"/
+        if ! gnome-extensions enable kitt@wfelipe.com 2>/dev/null; then
+            warn 'Extensión de Kitt copiada. Cierra sesión, vuelve a entrar y actívala en Ajustes de Kitt.'
         fi ;;
 esac
 if [ "$profile" = dev ]; then

@@ -57,7 +57,8 @@ La interfaz está en español, inglés, chino, hindi y francés. La síntesis y 
 - Linux x86_64 con GNOME en Wayland y el portal de atajos globales.
 - XWayland, GTK 3, AT-SPI y PulseAudio o PipeWire (con `pipewire-pulse`).
 - `wl-clipboard` (`wl-paste`) y `dconf`.
-- Recomendada: la extensión [Shell Bridge](https://github.com/wfpaisa/shell-bridge) (`shell-bridge@wfelipe.com`). Con ella aparecen el widget de la barra y el indicador flotante, y Kitt puede pegar el dictado. Sin ella, AppIndicator muestra el menú de bandeja y la lectura sigue funcionando.
+- En GNOME, la extensión de Kitt (`kitt@wfelipe.com`, en [`extension/`](extension/kitt@wfelipe.com)). Pone los iconos en la barra, abre el widget bajo el icono, mantiene el indicador flotante y pega el dictado. Solo mueve ventanas de Kitt. Sin ella, AppIndicator muestra el menú de bandeja y la lectura sigue funcionando.
+- En KDE y otros escritorios no hace falta extensión: Kitt usa la bandeja SNI y layer-shell para el widget y el indicador.
 
 ## Instalar
 
@@ -68,13 +69,13 @@ chmod +x Kitt-x86_64.AppImage
 ./Kitt-x86_64.AppImage app
 ```
 
-Desde **Ajustes → Lanzador** puedes crear la entrada **Kitt** del menú de aplicaciones, y desde **General** activar el autoarranque. Si falta Shell Bridge, Kitt ofrece instalarla; después permite a `kitt` usarla en sus ajustes.
+Desde **Ajustes → Lanzador** puedes crear la entrada **Kitt** del menú de aplicaciones, y desde **General** activar el autoarranque. En GNOME, si falta su extensión, Kitt ofrece instalarla desde **Ajustes**.
 
 ## Uso
 
 1. Arranca **Kitt** desde el menú de aplicaciones o con `kitt app`.
 2. Selecciona texto y pulsa **Ctrl+Alt+L**. La primera vez GNOME pide permiso para el atajo. Pulsa de nuevo para detener.
-3. En el ícono de la bandeja, un clic lee la selección, la pausa o la reanuda, y un doble clic la detiene. Con Shell Bridge, el clic derecho abre el widget; en otras bandejas, elige «Abrir widget» en el menú.
+3. En GNOME, con la extensión de Kitt: el clic izquierdo en el icono lee la selección, la pausa o la reanuda, y un doble clic la detiene; el clic medio lee de nuevo; el clic derecho abre el widget bajo el icono. En KDE y otras bandejas SNI, el clic izquierdo abre el widget, el clic medio lee y el clic derecho muestra el menú.
 4. Sobre el indicador, pulsa el centro para pausar o arrástralo hacia el borde de la pantalla para detener.
 5. La ventana reúne General, Voces, Phonon, Lectura, Historial, Indicador, Voz a texto y Ajustes. Cada grupo empieza con **Cómo funciona**, que explica los pasos y los modelos sin términos técnicos.
 
@@ -129,7 +130,7 @@ Las preferencias de la interfaz están en `$XDG_CONFIG_HOME/dev.kitt.Kitt/prefs.
 ## Solución de problemas
 
 - **El atajo no responde:** revisa GNOME → Configuración → Teclado → Atajos de aplicaciones.
-- **No hay ícono ni indicador:** activa Shell Bridge o AppIndicator y comprueba que `kitt` tenga permiso en Shell Bridge. Si acabas de instalar, cierra sesión y vuelve a entrar.
+- **No hay ícono ni indicador:** en GNOME activa la extensión de Kitt (o AppIndicator). Si acabas de instalar, cierra sesión y vuelve a entrar.
 - **No lee la selección:** comprueba `wl-paste --primary` en la misma sesión.
 - **El dictado no escribe:** el campo debe aceptar texto y seguir enfocado. Si no se pudo escribir, el texto queda en el widget.
 - **Diagnóstico del dictado:** arranca Kitt con `KITT_DICTATION_DEBUG=1`. Con `KITT_DICTATION_SHARED=0` cada dictado carga su propio modelo.
