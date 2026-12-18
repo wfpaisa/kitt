@@ -16,6 +16,8 @@ pub const ES: &[(&str, &str)] = &[
     ("app.sni.copiar", "Copiar último dictado"),
     ("app.sni.dictados", "Abrir carpeta de dictados"),
     ("app.sni.voz", "Configuración de voz a texto…"),
+    ("app.sni.widget", "Abrir widget"),
+    ("app.sni.dictationWidget", "Abrir widget de dictado"),
     (
         "app.dictation.targetChanged",
         "El destino cambió. Puedes recuperar el dictado en Voz a texto.",
@@ -467,6 +469,8 @@ pub const EN: &[(&str, &str)] = &[
     ("app.sni.copiar", "Copy last dictation"),
     ("app.sni.dictados", "Open dictation folder"),
     ("app.sni.voz", "Speech-to-text settings…"),
+    ("app.sni.widget", "Open widget"),
+    ("app.sni.dictationWidget", "Open dictation widget"),
     (
         "app.dictation.targetChanged",
         "The target changed. Find your dictation in Speech to text.",
@@ -915,6 +919,8 @@ pub const ZH: &[(&str, &str)] = &[
     ("app.sni.copiar", "复制上次听写内容"),
     ("app.sni.dictados", "打开听写文件夹"),
     ("app.sni.voz", "语音转文字设置…"),
+    ("app.sni.widget", "打开小组件"),
+    ("app.sni.dictationWidget", "打开听写小组件"),
     (
         "app.dictation.targetChanged",
         "目标窗口已更改。可在“语音转文字”中找回听写内容。",
@@ -1321,6 +1327,8 @@ pub const HI: &[(&str, &str)] = &[
     ("app.sni.copiar", "पिछला डिक्टेशन कॉपी करें"),
     ("app.sni.dictados", "डिक्टेशन फ़ोल्डर खोलें"),
     ("app.sni.voz", "वाणी से पाठ की सेटिंग…"),
+    ("app.sni.widget", "विजेट खोलें"),
+    ("app.sni.dictationWidget", "डिक्टेशन विजेट खोलें"),
     (
         "app.dictation.targetChanged",
         "लक्ष्य बदल गया। अपना डिक्टेशन वाणी से पाठ में देखें।",
@@ -1745,6 +1753,8 @@ pub const FR: &[(&str, &str)] = &[
     ("app.sni.copiar", "Copier la dernière dictée"),
     ("app.sni.dictados", "Ouvrir le dossier des dictées"),
     ("app.sni.voz", "Paramètres de transcription…"),
+    ("app.sni.widget", "Ouvrir le widget"),
+    ("app.sni.dictationWidget", "Ouvrir le widget de dictée"),
     (
         "app.dictation.targetChanged",
         "La destination a changé. Retrouvez votre dictée dans Voix en texte.",

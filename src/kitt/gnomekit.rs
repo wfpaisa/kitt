@@ -349,16 +349,34 @@ fn no_effects(features: &Features) -> WindowEffects {
 
 const MAIN: &str = "kitt";
 const DICTATION: &str = "kitt-dictation";
-/// Menu of the main indicator, by id; the labels are translated when registering.
-const MENU: [(&str, &str); 6] = [
-    ("widget", "Abrir widget"),
-    ("ultima", "Leer última"),
-    ("pausa", "Pausar / Reanudar"),
-    ("detener", "Detener"),
-    ("carpeta", "Abrir carpeta de audios"),
-    ("configuracion", "Configuración…"),
+/// Menú del ícono principal: id y clave de traducción. Son las mismas opciones que la
+/// bandeja SNI más la que abre el widget bajo el ícono. GnomeKit fija las etiquetas al
+/// registrar el ícono y admite hasta ocho, sin separadores: por eso las que cambian con
+/// el estado en la bandeja (pausar o reanudar, dictar o detener) usan aquí un texto fijo.
+const MENU: [(&str, &str); 8] = [
+    ("widget", "app.sni.widget"),
+    ("leer", "app.sni.leer"),
+    ("ultima", "app.sni.ultima"),
+    ("pausa", "app.sni.pausa"),
+    ("detener", "app.stop"),
+    ("carpeta", "app.sni.carpeta"),
+    ("configuracion", "app.popup.settings"),
+    ("salir", "app.sni.salir"),
 ];
-const DICTATION_MENU: [(&str, &str); 1] = [("dictado", "Voz a texto…")];
+const DICTATION_MENU: [(&str, &str); 6] = [
+    ("dictado", "app.sni.dictationWidget"),
+    ("dictar", "app.sni.dictar"),
+    ("copiar", "app.sni.copiar"),
+    ("dictados", "app.sni.dictados"),
+    ("voz", "app.sni.voz"),
+    ("salir", "app.sni.salir"),
+];
+/// Etiquetas del menú en el idioma de la interfaz, como la bandeja SNI.
+fn menu_labels(menu: &[(&str, &'static str)], lang: crate::i18n::Lang) -> Vec<String> {
+    menu.iter()
+        .map(|(_, key)| crate::i18n::t_in(lang, key).to_owned())
+        .collect()
+}
 
 /// Kitt's icons in the GNOME top bar, while GnomeKit allows them.
 pub struct Indicators {
@@ -416,12 +434,15 @@ struct Registered {
     main: gnomekit::Indicator,
     dictation: Option<gnomekit::Indicator>,
     language: crate::kitt::i18n::Language,
+    /// Idioma de la interfaz con que se tradujeron los menús.
+    lang: crate::i18n::Lang,
     look: ((IndicatorEmphasis, bool), (IndicatorEmphasis, bool)),
     tooltip: String,
 }
 
 async fn register(session: &Session, view: &View) -> Result<Registered> {
     let tr = |s| crate::kitt::i18n::tr(view.language, s).to_owned();
+    let lang = crate::i18n::current();
     let emphasis = session.has("indicator-emphasis");
     let actions = session.has("indicator-actions");
     let (main_emphasis, main_pulse) = main_look(view);
@@ -433,7 +454,7 @@ async fn register(session: &Session, view: &View) -> Result<Registered> {
     }
     let main_actions = if actions {
         IndicatorActions {
-            menu: MENU.iter().map(|(_, label)| tr(label)).collect(),
+            menu: menu_labels(&MENU, lang),
             middle: true,
             scroll: false,
         }
@@ -457,7 +478,7 @@ async fn register(session: &Session, view: &View) -> Result<Registered> {
     }
     let dictation_actions = if actions {
         IndicatorActions {
-            menu: DICTATION_MENU.iter().map(|(_, label)| tr(label)).collect(),
+            menu: menu_labels(&DICTATION_MENU, lang),
             middle: false,
             scroll: false,
         }
@@ -475,6 +496,7 @@ async fn register(session: &Session, view: &View) -> Result<Registered> {
         main,
         dictation,
         language: view.language,
+        lang,
         look: (main_look(view), dictation_look(view)),
         tooltip: view.tooltip(),
     })
@@ -564,7 +586,9 @@ async fn indicators(
                         break;
                     }
                     let current = view.borrow_and_update().clone();
-                    if current.language != registered.language {
+                    if current.language != registered.language
+                        || crate::i18n::current() != registered.lang
+                    {
                         // Menu labels are fixed at registration: register again.
                         break;
                     }
@@ -918,11 +942,14 @@ mod tests {
 
     #[test]
     fn every_menu_entry_has_an_action() {
-        for (id, _) in MENU {
+        for (id, key) in MENU.into_iter().chain(DICTATION_MENU) {
             assert!(
-                id == "widget" || crate::kitt::tray::menu_action(id).is_some(),
+                matches!(id, "widget" | "dictado") || crate::kitt::tray::menu_action(id).is_some(),
                 "{id}"
             );
+            for lang in crate::i18n::Lang::ALL {
+                assert_ne!(crate::i18n::t_in(lang, key), key, "{key} sin traducir");
+            }
         }
     }
 
