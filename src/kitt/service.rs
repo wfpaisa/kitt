@@ -77,40 +77,117 @@ impl Command {
         .to_owned()
     }
 }
-/// Reabre la salida de audio cuando el dispositivo falla, esperando cada vez más entre
-/// intentos para no saturar la CPU ni el log.
-struct AudioRecovery {
-    _stream: Option<cpal::Stream>,
-    backoff: Backoff,
+/// What the audio recovery needs from the output, so it can be tested without a device.
+trait AudioOutput {
+    type Stream;
+    fn broken(&self) -> bool;
+    fn reopen(&self) -> Result<Self::Stream>;
+    fn grow_buffer(&self) -> bool;
 }
-impl AudioRecovery {
-    fn new(stream: cpal::Stream) -> Self {
+impl AudioOutput for Player {
+    type Stream = cpal::Stream;
+    fn broken(&self) -> bool {
+        Player::broken(self)
+    }
+    fn reopen(&self) -> Result<cpal::Stream> {
+        Player::reopen(self)
+    }
+    fn grow_buffer(&self) -> bool {
+        Player::grow_buffer(self)
+    }
+}
+/// Reopens the audio output when the device fails, waiting longer between attempts so
+/// that neither the CPU nor the log fill up.
+///
+/// A reopen that breaks again before [`AudioRecovery::STABLE`] counts as a failure: the
+/// wait grows and the next attempt uses a larger buffer. After
+/// [`AudioRecovery::MAX_FAILURES`] failures in a row the recovery parks until the next
+/// playback command, so a dead device never turns into an endless loop.
+struct AudioRecovery<S> {
+    stream: Option<S>,
+    backoff: Backoff,
+    opened: Option<Instant>,
+    failures: u32,
+    parked: bool,
+}
+impl<S> AudioRecovery<S> {
+    const STABLE: Duration = Duration::from_secs(10);
+    const MAX_FAILURES: u32 = 8;
+    fn new(stream: Option<S>) -> Self {
         Self {
-            _stream: Some(stream),
+            stream,
             backoff: Backoff::default(),
+            opened: None,
+            failures: 0,
+            parked: false,
         }
     }
-    fn check(&mut self, player: &Player, now: Instant) {
-        if !player.broken() {
-            self.backoff.reset();
+    fn check(&mut self, output: &impl AudioOutput<Stream = S>, now: Instant) {
+        if !output.broken() {
+            if self
+                .opened
+                .is_some_and(|at| now.duration_since(at) >= Self::STABLE)
+            {
+                if self.failures > 0 {
+                    tracing::info!("Audio output is stable again");
+                }
+                self.opened = None;
+                self.failures = 0;
+                self.backoff.reset();
+            }
             return;
         }
-        // Soltar el flujo dañado detiene el hilo de ALSA que repetía el error.
-        self._stream = None;
-        if !self.backoff.due(now) {
+        // Dropping the broken stream stops the ALSA thread that repeated the error.
+        self.stream = None;
+        if self.parked {
             return;
         }
-        match player.reopen() {
+        if self.opened.take().is_some() {
+            let grew = output.grow_buffer();
+            let wait = self.fail(now);
+            tracing::warn!(espera = ?wait, buffer_mayor = grew, "Audio output broke again right after reopening");
+        }
+        if self.parked || !self.backoff.due(now) {
+            return;
+        }
+        match output.reopen() {
             Ok(stream) => {
                 tracing::info!("Salida de audio recuperada");
-                self._stream = Some(stream);
+                self.stream = Some(stream);
+                self.opened = Some(now);
             }
             Err(error) => {
-                let wait = self.backoff.failed(now);
+                let wait = self.fail(now);
                 tracing::warn!(%error, espera = ?wait, "No se pudo reabrir la salida de audio");
             }
         }
     }
+    fn fail(&mut self, now: Instant) -> Duration {
+        self.failures += 1;
+        if self.failures >= Self::MAX_FAILURES {
+            self.parked = true;
+            tracing::error!(
+                intentos = self.failures,
+                "Audio output keeps failing; retrying on the next playback command"
+            );
+        }
+        self.backoff.failed(now)
+    }
+    /// A playback command asks for sound: try again right away, even if parked.
+    fn resume(&mut self) {
+        if self.parked || self.failures > 0 {
+            self.parked = false;
+            self.failures = 0;
+            self.backoff.reset();
+        }
+    }
+}
+/// Commands that play audio and therefore wake a parked audio recovery.
+fn plays_audio(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::Leer | Command::Ultima | Command::Reproducir(_)
+    )
 }
 #[derive(Default)]
 struct Backoff {
@@ -333,7 +410,14 @@ pub async fn app(
     let mut changes = shared.subscribe();
     let media = crate::kitt::media::Media::start()?;
     let mut media_active = false;
-    let (player, stream) = Player::open(settings.gain)?;
+    let (player, stream) = match Player::open(settings.gain) {
+        Ok((player, stream)) => (player, Some(stream)),
+        Err(error) => {
+            // Kitt still offers dictation, history and settings without a speaker.
+            tracing::error!(%error, "No audio output at startup; it will be retried");
+            (Player::detached(settings.gain), None)
+        }
+    };
     let mut audio = AudioRecovery::new(stream);
     let monitor = history::Monitor::start(paths.audios.clone(), shared.clone())?;
     let engine = Engine::start(shared.clone(), player.clone(), paths.audios.clone())?;
@@ -414,6 +498,7 @@ pub async fn app(
                     if command == Command::Abrir { window.send(UiEvent::OpenWindow); }
                     if command == Command::Widget { window.send(UiEvent::PopupToggle); let _ = reply.send("widget".into()); continue; }
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
+                    if plays_audio(&command) { audio.resume(); audio.check(&player, Instant::now()); }
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute(&engine,paths,command.clone(),started).await;
                     settle_hud(hud.as_ref(), prepared, &response);
@@ -422,6 +507,7 @@ pub async fn app(
                 }
                 Some(command) = shortcut_rx.recv() => {
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
+                    if plays_audio(&command) { audio.resume(); audio.check(&player, Instant::now()); }
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute(&engine,paths,command.clone(),Instant::now()).await;
                     settle_hud(hud.as_ref(), prepared, &response); }
@@ -462,6 +548,7 @@ pub async fn app(
                         }
                     };
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
+                    if plays_audio(&command) { audio.resume(); audio.check(&player, Instant::now()); }
                     let prepared = prepare_hud(hud.as_ref(), &engine, &command);
                     let response = execute_selection(&engine,paths,command.clone(),Instant::now(),matches!(action, tray::Action::LeerPrimaria | tray::Action::PrimaryClick)).await;
                     settle_hud(hud.as_ref(), prepared, &response);
@@ -489,6 +576,7 @@ pub async fn app(
                         if engine.busy() { let mut ready = Vec::new(); actions.retain(|a| { if matches!(a, crate::kitt::tts::VoiceAction::Sample(_) | crate::kitt::tts::VoiceAction::Preview(_) | crate::kitt::tts::VoiceAction::Parar | crate::kitt::tts::VoiceAction::Pausa) { ready.push(a.clone()); false } else { true } }); ready }
                         else { std::mem::take(&mut *actions) }
                     };
+                    if actions.iter().any(|a| matches!(a, crate::kitt::tts::VoiceAction::Sample(_) | crate::kitt::tts::VoiceAction::Preview(_))) { audio.resume(); }
                     for action in actions { if let Err(error) = engine.action(action) { tracing::warn!(%error, "No se pudo atender la petición de voces"); } }
                     let current_voice_view = (shared.voices.lock().unwrap_or_else(|e| e.into_inner()).len(), shared.voice_message.lock().unwrap_or_else(|e| e.into_inner()).clone(), shared.translator.state());
                     if std::mem::take(&mut shared.preview.lock().unwrap_or_else(|e| e.into_inner()).changed) {
@@ -608,6 +696,113 @@ mod tests {
         backoff.reset();
         assert!(backoff.due(now));
         assert_eq!(backoff.failed(now), Duration::from_secs(1));
+    }
+    /// A fake output whose reopen succeeds but breaks again unless the buffer is big
+    /// enough, like an overloaded device.
+    struct FlakyOutput {
+        broken: std::cell::Cell<bool>,
+        reopens: std::cell::Cell<u32>,
+        scale: std::cell::Cell<u32>,
+        works_from_scale: Option<u32>,
+        open_fails: bool,
+    }
+    impl FlakyOutput {
+        fn new(works_from_scale: Option<u32>, open_fails: bool) -> Self {
+            Self {
+                broken: std::cell::Cell::new(true),
+                reopens: std::cell::Cell::new(0),
+                scale: std::cell::Cell::new(1),
+                works_from_scale,
+                open_fails,
+            }
+        }
+        /// The device thread runs: the stream breaks again unless the buffer is enough.
+        fn run(&self) {
+            if self.works_from_scale.is_none_or(|w| self.scale.get() < w) {
+                self.broken.set(true);
+            }
+        }
+    }
+    impl AudioOutput for FlakyOutput {
+        type Stream = ();
+        fn broken(&self) -> bool {
+            self.broken.get()
+        }
+        fn reopen(&self) -> Result<()> {
+            self.reopens.set(self.reopens.get() + 1);
+            if self.open_fails {
+                bail!("no device");
+            }
+            self.broken.set(false);
+            Ok(())
+        }
+        fn grow_buffer(&self) -> bool {
+            let next = (self.scale.get() * 2).min(16);
+            let grew = next != self.scale.get();
+            self.scale.set(next);
+            grew
+        }
+    }
+    #[test]
+    fn audio_recovery_does_not_loop_when_reopen_breaks_again() {
+        let output = FlakyOutput::new(None, false);
+        let mut audio = AudioRecovery::<()>::new(None);
+        let start = Instant::now();
+        // Ten minutes of 50 ms ticks.
+        for tick in 0..12_000u32 {
+            audio.check(&output, start + Duration::from_millis(50) * tick);
+            output.run();
+        }
+        assert_eq!(
+            output.reopens.get(),
+            AudioRecovery::<()>::MAX_FAILURES,
+            "parks after the limit instead of reopening every tick"
+        );
+        assert!(audio.parked);
+        assert!(
+            output.scale.get() > 1,
+            "each unstable recovery grows the buffer"
+        );
+        // A playback command tries again once.
+        audio.resume();
+        audio.check(&output, start + Duration::from_secs(601));
+        assert_eq!(output.reopens.get(), AudioRecovery::<()>::MAX_FAILURES + 1);
+    }
+    #[test]
+    fn audio_recovery_settles_with_a_bigger_buffer() {
+        let output = FlakyOutput::new(Some(4), false);
+        let mut audio = AudioRecovery::<()>::new(None);
+        let start = Instant::now();
+        for tick in 0..2_000u32 {
+            audio.check(&output, start + Duration::from_millis(50) * tick);
+            output.run();
+        }
+        assert!(!output.broken());
+        assert_eq!(output.scale.get(), 4);
+        assert_eq!(output.reopens.get(), 3);
+        assert!(!audio.parked);
+        assert_eq!(
+            audio.failures, 0,
+            "a stable output clears the failure count"
+        );
+    }
+    #[test]
+    fn audio_recovery_waits_between_failed_opens() {
+        let output = FlakyOutput::new(None, true);
+        let mut audio = AudioRecovery::<()>::new(None);
+        let start = Instant::now();
+        for tick in 0..200u32 {
+            audio.check(&output, start + Duration::from_millis(50) * tick);
+        }
+        // Ten seconds: attempts at 0 s, 1 s, 3 s and 7 s.
+        assert_eq!(output.reopens.get(), 4);
+    }
+    #[test]
+    fn only_playback_commands_wake_the_audio() {
+        assert!(plays_audio(&Command::Leer));
+        assert!(plays_audio(&Command::Reproducir("x".into())));
+        assert!(!plays_audio(&Command::Dictar));
+        assert!(!plays_audio(&Command::Parar));
     }
     #[test]
     fn protocol() {

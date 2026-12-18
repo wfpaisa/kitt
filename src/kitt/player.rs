@@ -32,6 +32,9 @@ pub struct Player {
     gain: Arc<AtomicU32>,
     playback_rate: Arc<AtomicU32>,
     broken: Arc<AtomicBool>,
+    /// Multiplier for the output buffer; 0 means the device default. Grows after
+    /// each recovery that breaks again right away.
+    buffer_scale: Arc<AtomicU32>,
 }
 #[derive(Default)]
 struct Levels {
@@ -81,15 +84,29 @@ impl Player {
             gain: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             playback_rate: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             broken: Arc::default(),
+            buffer_scale: Arc::new(AtomicU32::new(1)),
         }
     }
 
     pub fn open(gain: f32) -> Result<(Self, cpal::Stream)> {
         let (device, config) = output_config(None)?;
-        let player = Self {
+        let player = Self::with_rate(gain, config.sample_rate());
+        let stream = player.start(&device, &config)?;
+        Ok((player, stream))
+    }
+    /// A player with no output yet, marked broken so that the audio recovery opens
+    /// it as soon as a device appears. Used when no device works at startup, so Kitt
+    /// keeps its tray, dictation and settings instead of exiting.
+    pub fn detached(gain: f32) -> Self {
+        let player = Self::with_rate(gain, 24_000);
+        player.broken.store(true, Ordering::Release);
+        player
+    }
+    fn with_rate(gain: f32, rate: u32) -> Self {
+        Self {
             queue: Arc::new(Mutex::new(Queue {
-                samples: VecDeque::with_capacity(config.sample_rate() as usize * 10),
-                stretch: Wsola::new(config.sample_rate()),
+                samples: VecDeque::with_capacity(rate as usize * 10),
+                stretch: Wsola::new(rate),
                 generation: 0,
                 rendered: 0,
                 generating: false,
@@ -101,13 +118,21 @@ impl Player {
             first_sound: Arc::new(AtomicU64::new(0)),
             levels: Arc::default(),
             sounded: Arc::default(),
-            rate: config.sample_rate(),
+            rate,
             gain: Arc::new(AtomicU32::new(gain.to_bits())),
             playback_rate: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             broken: Arc::default(),
-        };
-        let stream = player.start(&device, &config)?;
-        Ok((player, stream))
+            buffer_scale: Arc::new(AtomicU32::new(1)),
+        }
+    }
+    /// Uses a larger output buffer on the next reopen: doubles it up to
+    /// [`MAX_BUFFER_SCALE`], then hands the choice to the device. Returns `false` when
+    /// the buffer cannot grow any more.
+    pub fn grow_buffer(&self) -> bool {
+        let scale = self.buffer_scale.load(Ordering::Acquire);
+        let next = next_buffer_scale(scale);
+        self.buffer_scale.store(next, Ordering::Release);
+        next != scale
     }
     /// Abre de nuevo la salida tras un fallo del dispositivo, con la misma frecuencia.
     pub fn reopen(&self) -> Result<cpal::Stream> {
@@ -126,7 +151,11 @@ impl Player {
     ) -> Result<cpal::Stream> {
         let mut stream_config = config.config();
         stream_config.sample_rate = self.rate;
-        stream_config.buffer_size = output_buffer(self.rate, config.buffer_size());
+        stream_config.buffer_size = output_buffer(
+            self.rate,
+            config.buffer_size(),
+            self.buffer_scale.load(Ordering::Acquire),
+        );
         let stream = match self.build_format(device, &stream_config, config.sample_format()) {
             Ok(stream) => stream,
             Err(error) if stream_config.buffer_size != cpal::BufferSize::Default => {
@@ -435,10 +464,22 @@ fn output_config(rate: Option<u32>) -> Result<(cpal::Device, cpal::SupportedStre
         .context("No se pudo elegir la configuración de audio")?;
     Ok((device, config))
 }
-fn output_buffer(rate: u32, supported: &cpal::SupportedBufferSize) -> cpal::BufferSize {
+/// Largest multiple of the 10 ms buffer tried before falling back to the device default.
+pub const MAX_BUFFER_SCALE: u32 = 8;
+/// 1 → 2 → 4 → 8 → 0 (device default), which stays.
+fn next_buffer_scale(scale: u32) -> u32 {
+    match scale {
+        0 => 0,
+        s if s >= MAX_BUFFER_SCALE => 0,
+        s => s * 2,
+    }
+}
+/// A 10 ms buffer times `scale`, inside the device limits; `scale` 0 is the default.
+fn output_buffer(rate: u32, supported: &cpal::SupportedBufferSize, scale: u32) -> cpal::BufferSize {
     match *supported {
+        _ if scale == 0 => cpal::BufferSize::Default,
         cpal::SupportedBufferSize::Range { min, max } => {
-            cpal::BufferSize::Fixed((rate / 100).max(1).clamp(min, max))
+            cpal::BufferSize::Fixed((rate / 100).max(1).saturating_mul(scale).clamp(min, max))
         }
         cpal::SupportedBufferSize::Unknown => cpal::BufferSize::Default,
     }
@@ -1129,7 +1170,11 @@ mod tests {
     fn small_output_buffer_respects_device_limits() {
         use cpal::{BufferSize, SupportedBufferSize};
         assert_eq!(
-            output_buffer(48_000, &SupportedBufferSize::Range { min: 64, max: 4096 }),
+            output_buffer(
+                48_000,
+                &SupportedBufferSize::Range { min: 64, max: 4096 },
+                1
+            ),
             BufferSize::Fixed(480)
         );
         assert_eq!(
@@ -1138,18 +1183,43 @@ mod tests {
                 &SupportedBufferSize::Range {
                     min: 512,
                     max: 1024
-                }
+                },
+                1
             ),
             BufferSize::Fixed(512)
         );
         assert_eq!(
-            output_buffer(48_000, &SupportedBufferSize::Range { min: 64, max: 256 }),
+            output_buffer(48_000, &SupportedBufferSize::Range { min: 64, max: 256 }, 1),
             BufferSize::Fixed(256)
         );
         assert_eq!(
-            output_buffer(24_000, &SupportedBufferSize::Unknown),
+            output_buffer(24_000, &SupportedBufferSize::Unknown, 1),
             BufferSize::Default
         );
+    }
+    #[test]
+    fn output_buffer_grows_after_unstable_recoveries() {
+        use cpal::{BufferSize, SupportedBufferSize};
+        let range = SupportedBufferSize::Range { min: 64, max: 4096 };
+        assert_eq!(output_buffer(48_000, &range, 4), BufferSize::Fixed(1920));
+        assert_eq!(output_buffer(48_000, &range, 0), BufferSize::Default);
+        let small = SupportedBufferSize::Range { min: 64, max: 1024 };
+        assert_eq!(output_buffer(48_000, &small, 8), BufferSize::Fixed(1024));
+        let scales: Vec<_> = std::iter::successors(Some(1), |&s| Some(next_buffer_scale(s)))
+            .take(6)
+            .collect();
+        assert_eq!(scales, [1, 2, 4, 8, 0, 0]);
+        let player = Player::for_test();
+        assert!(player.grow_buffer());
+        assert!(player.grow_buffer());
+        assert!(player.grow_buffer());
+        assert!(player.grow_buffer());
+        assert!(!player.grow_buffer(), "the device default is the last step");
+    }
+    #[test]
+    fn detached_player_waits_for_recovery() {
+        let player = Player::detached(1.0);
+        assert!(player.broken());
     }
 
     #[test]
