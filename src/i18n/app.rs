@@ -431,6 +431,30 @@ pub const ES: &[(&str, &str)] = &[
         "app.translateHelp",
         "Kitt descarga los modelos de Firefox cuando los necesita (unos 35 MB por idioma). Los textos muy cortos pueden confundirse. Las voces de Phonon tienen acento español en otros idiomas.",
     ),
+    ("gnomekit.title", "GnomeKit"),
+    (
+        "gnomekit.absent",
+        "GnomeKit no está activo. Kitt usa Shell Bridge o el icono de bandeja.",
+    ),
+    (
+        "gnomekit.undecided",
+        "Kitt aún no tiene permiso para usar GnomeKit en la barra superior, las ventanas y los avisos.",
+    ),
+    (
+        "gnomekit.partial",
+        "GnomeKit permite una parte. Lo que falta sigue usando Shell Bridge.",
+    ),
+    (
+        "gnomekit.limited",
+        "Parte de GnomeKit fue denegada. Lo demás sigue usando Shell Bridge.",
+    ),
+    ("gnomekit.manage", "Gestionar permisos"),
+    ("search.keywords.gnomekit", "gnome shell extensión barra superior permisos gnomekit"),
+    (
+        "gnomekit.allowed",
+        "Kitt usa GnomeKit para la barra superior, el widget, el HUD, el dictado y los avisos.",
+    ),
+    ("gnomekit.allow", "Permitir"),
 ];
 pub const EN: &[(&str, &str)] = &[
     ("app.sni.leer", "Read selection"),
@@ -855,6 +879,30 @@ pub const EN: &[(&str, &str)] = &[
         "app.translateHelp",
         "Kitt downloads Firefox models as needed (about 35 MB per language). Very short texts may be misidentified. Phonon voices speak other languages with a Spanish accent.",
     ),
+    ("gnomekit.title", "GnomeKit"),
+    (
+        "gnomekit.absent",
+        "GnomeKit is not running. Kitt uses Shell Bridge or the tray icon.",
+    ),
+    (
+        "gnomekit.undecided",
+        "Kitt is not allowed to use GnomeKit for the top bar, windows and notices yet.",
+    ),
+    (
+        "gnomekit.partial",
+        "GnomeKit allows part of it. The rest still uses Shell Bridge.",
+    ),
+    (
+        "gnomekit.limited",
+        "Part of GnomeKit was denied. The rest still uses Shell Bridge.",
+    ),
+    ("gnomekit.manage", "Manage permissions"),
+    ("search.keywords.gnomekit", "gnome shell extension top bar permissions gnomekit"),
+    (
+        "gnomekit.allowed",
+        "Kitt uses GnomeKit for the top bar, the widget, the HUD, dictation and notices.",
+    ),
+    ("gnomekit.allow", "Allow"),
 ];
 pub const ZH: &[(&str, &str)] = &[
     ("app.sni.leer", "朗读选中内容"),
@@ -1237,6 +1285,30 @@ pub const ZH: &[(&str, &str)] = &[
         "app.translateHelp",
         "Kitt 按需下载 Firefox 模型（每种语言约 35 MB）。短文本可能识别错误。Phonon 朗读其他语言时带有西班牙口音。",
     ),
+    ("gnomekit.title", "GnomeKit"),
+    (
+        "gnomekit.absent",
+        "GnomeKit 未运行。Kitt 使用 Shell Bridge 或托盘图标。",
+    ),
+    (
+        "gnomekit.undecided",
+        "Kitt 尚未获准在顶栏、窗口和通知中使用 GnomeKit。",
+    ),
+    (
+        "gnomekit.partial",
+        "GnomeKit 只允许了一部分。其余部分仍使用 Shell Bridge。",
+    ),
+    (
+        "gnomekit.limited",
+        "GnomeKit 的部分权限被拒绝。其余部分仍使用 Shell Bridge。",
+    ),
+    ("gnomekit.manage", "管理权限"),
+    ("search.keywords.gnomekit", "gnome shell 扩展 顶栏 权限 gnomekit"),
+    (
+        "gnomekit.allowed",
+        "Kitt 使用 GnomeKit 显示顶栏、小部件、HUD、听写和通知。",
+    ),
+    ("gnomekit.allow", "允许"),
 ];
 pub const HI: &[(&str, &str)] = &[
     ("app.sni.leer", "चयन पढ़ें"),
@@ -1637,6 +1709,30 @@ pub const HI: &[(&str, &str)] = &[
         "app.translateHelp",
         "Kitt ज़रूरत पर Firefox मॉडल डाउनलोड करता है (लगभग 35 MB प्रति भाषा)। छोटे पाठ की भाषा गलत पहचानी जा सकती है। Phonon अन्य भाषाएँ स्पेनिश लहजे में पढ़ता है।",
     ),
+    ("gnomekit.title", "GnomeKit"),
+    (
+        "gnomekit.absent",
+        "GnomeKit नहीं चल रहा है। Kitt Shell Bridge या ट्रे आइकन का उपयोग करता है।",
+    ),
+    (
+        "gnomekit.undecided",
+        "Kitt को अभी टॉप बार, विंडो और सूचनाओं के लिए GnomeKit उपयोग करने की अनुमति नहीं है।",
+    ),
+    (
+        "gnomekit.partial",
+        "GnomeKit ने कुछ हिस्से की अनुमति दी है। बाकी अभी भी Shell Bridge का उपयोग करता है।",
+    ),
+    (
+        "gnomekit.limited",
+        "GnomeKit का कुछ हिस्सा अस्वीकार किया गया। बाकी अभी भी Shell Bridge का उपयोग करता है।",
+    ),
+    ("gnomekit.manage", "अनुमतियाँ प्रबंधित करें"),
+    ("search.keywords.gnomekit", "gnome shell एक्सटेंशन टॉप बार अनुमति gnomekit"),
+    (
+        "gnomekit.allowed",
+        "Kitt टॉप बार, विजेट, HUD, डिक्टेशन और सूचनाओं के लिए GnomeKit का उपयोग करता है।",
+    ),
+    ("gnomekit.allow", "अनुमति दें"),
 ];
 pub const FR: &[(&str, &str)] = &[
     ("app.sni.leer", "Lire la sélection"),
@@ -2094,4 +2190,28 @@ pub const FR: &[(&str, &str)] = &[
         "app.translateHelp",
         "Kitt télécharge les modèles Firefox au besoin (environ 35 Mo par langue). La détection peut échouer sur les textes courts. Les voix Phonon ont un accent espagnol dans les autres langues.",
     ),
+    ("gnomekit.title", "GnomeKit"),
+    (
+        "gnomekit.absent",
+        "GnomeKit n’est pas actif. Kitt utilise Shell Bridge ou l’icône de la zone de notification.",
+    ),
+    (
+        "gnomekit.undecided",
+        "Kitt n’a pas encore le droit d’utiliser GnomeKit pour la barre supérieure, les fenêtres et les avis.",
+    ),
+    (
+        "gnomekit.partial",
+        "GnomeKit en autorise une partie. Le reste utilise toujours Shell Bridge.",
+    ),
+    (
+        "gnomekit.limited",
+        "Une partie de GnomeKit a été refusée. Le reste utilise toujours Shell Bridge.",
+    ),
+    ("gnomekit.manage", "Gérer les autorisations"),
+    ("search.keywords.gnomekit", "gnome shell extension barre supérieure autorisations gnomekit"),
+    (
+        "gnomekit.allowed",
+        "Kitt utilise GnomeKit pour la barre supérieure, le widget, le HUD, la dictée et les avis.",
+    ),
+    ("gnomekit.allow", "Autoriser"),
 ];

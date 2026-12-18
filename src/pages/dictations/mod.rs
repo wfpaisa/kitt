@@ -410,9 +410,9 @@ impl Render for DictationHistoryPage {
                         cx.background_executor()
                             .spawn(async move {
                                 let _ = std::fs::create_dir_all(&directory);
-                                if let Err(error) =
-                                    std::process::Command::new("xdg-open").arg(&directory).status()
-                                {
+                                let mut command = std::process::Command::new("xdg-open");
+                                crate::kitt::gpu::scrub(&mut command);
+                                if let Err(error) = command.arg(&directory).status() {
                                     tracing::warn!(%error, "No se pudo abrir la carpeta de dictados");
                                 }
                             })

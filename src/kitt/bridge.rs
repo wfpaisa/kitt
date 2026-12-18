@@ -25,9 +25,8 @@ pub enum UiEvent {
     DictationPopup,
     HideDictationPopup,
     PopupToggle,
-    PanelDismiss(u64),
-    OverlayProvider(Option<super::gnomekit::OverlayProvider>),
-    PanelClick(bool, super::gnomekit::Open),
+    /// Closes the reading widget if it is open.
+    PopupHide,
     PopupView(View),
     Hud(HudEvent),
     ConfigureHud(

@@ -58,6 +58,7 @@ La interfaz está en español, inglés, chino, hindi y francés. La síntesis y 
 - XWayland, GTK 3, AT-SPI y PulseAudio o PipeWire (con `pipewire-pulse`).
 - `wl-clipboard` (`wl-paste`) y `dconf`.
 - Recomendada: la extensión [Shell Bridge](https://github.com/wfpaisa/shell-bridge) (`shell-bridge@wfelipe.com`). Con ella aparecen el widget de la barra y el indicador flotante, y Kitt puede pegar el dictado. Sin ella, AppIndicator muestra el menú de bandeja y la lectura sigue funcionando.
+- Optional: [GnomeKit](https://github.com/wfpaisa/GnomeKit). When it runs, Kitt uses it for the top bar icons, the widget, the HUD, the dictation focus check and notices, and keeps Shell Bridge for the rest. See [docs/GNOMEKIT.md](docs/GNOMEKIT.md).
 
 ## Instalar
 

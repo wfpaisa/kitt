@@ -7,7 +7,6 @@ use super::{
     region,
 };
 use crate::kitt::{
-    gnomekit::OverlayProvider,
     settings::{
         IndicatorColor, IndicatorMonitor, IndicatorPosition as Position, IndicatorSize,
         IndicatorStyle as Style, Settings,
@@ -138,7 +137,6 @@ impl Animation {
 }
 
 struct Hud {
-    provider: Option<OverlayProvider>,
     design: Design,
     position: Position,
     monitor: IndicatorMonitor,
@@ -170,7 +168,6 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
     })
     .detach();
     cx.set_global(Hud {
-        provider: None,
         design: Design::default(),
         position: Position::default(),
         monitor: IndicatorMonitor::default(),
@@ -186,21 +183,13 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         paused: false,
     });
 }
-pub fn set_provider(provider: Option<OverlayProvider>, cx: &mut App) {
-    let hud = cx.global_mut::<Hud>();
-    let reposition = provider.is_some() && hud.window.is_some();
-    hud.provider = provider;
-    if reposition {
-        reopen(cx);
-    }
-}
 
 pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>> {
     let (tx, rx) = async_channel::bounded(1);
     let hud = cx.global::<Hud>();
-    if let Some(provider) = hud.provider.clone() {
-        hud.runtime.spawn(provider.watch(tx));
-    } else if crate::kitt::data_control::layer_shell() {
+    if crate::kitt::gnomekit::with(&gnomekit::Capability::WindowsOverlay).is_none()
+        && crate::kitt::data_control::layer_shell()
+    {
         let primary = cx.primary_display().map(|d| d.id());
         let _ = tx.try_send(
             cx.displays()
@@ -218,7 +207,15 @@ pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>>
                 .collect(),
         );
     } else {
-        hud.runtime.spawn(shell_bridge::watch_monitors(tx));
+        hud.runtime.spawn(async move {
+            // GnomeKit's monitor list when it allows overlays, else Shell Bridge's.
+            if crate::kitt::gnomekit::watch_monitors(tx.clone())
+                .await
+                .is_err()
+            {
+                let _ = shell_bridge::watch_monitors(tx).await;
+            }
+        });
     }
     rx
 }
@@ -366,39 +363,62 @@ fn open_overlay(cx: &mut App, allow_layer: bool) {
     if !visible {
         return;
     }
-    let provider = cx.global::<Hud>().provider.clone();
+    // GnomeKit reserves the HUD's place before the window exists, so it never shows
+    // anywhere else, never takes focus and never animates. Shell Bridge is the fallback,
+    // and layer-shell outside GNOME.
+    let kit = crate::kitt::gnomekit::with(&gnomekit::Capability::WindowsOverlay);
     let bottom = position == Position::Bottom;
-    let check = runtime.spawn(async move {
-        if let Some(provider) = provider {
-            match provider.prepare(position, monitor).await {
-                Ok(ack) => return (Some(ack), None),
-                Err(error) => tracing::warn!(%error, "GnomeKit HUD unavailable"),
-            }
-        }
-        (None, shell_bridge::hud_connection().await.ok())
-    });
     cx.spawn(async move |cx| {
-        let (ack, conn) = check.await.unwrap_or_default();
+        let reserved = match kit {
+            Some(session) => match runtime
+                .spawn(crate::kitt::gnomekit::prepare_hud(session, position, monitor))
+                .await
+            {
+                Ok(Ok(placement)) => Some(placement),
+                Ok(Err(error)) => {
+                    tracing::warn!(%error, "GnomeKit did not reserve the HUD; using Shell Bridge");
+                    None
+                }
+                Err(_) => None,
+            },
+            None => None,
+        };
+        let cancel = reserved.as_ref().map(gnomekit::Placement::canceller);
+        let canceller_runtime = runtime.clone();
+        let cancel_reservation = move || {
+            if let Some(cancel) = cancel.clone() {
+                canceller_runtime.spawn(async move {
+                    let _ = cancel.cancel().await;
+                });
+            }
+        };
+        // Sin Shell Bridge el indicador se abre igual y GNOME decide dónde ponerlo.
+        let conn = if reserved.is_some() {
+            None
+        } else {
+            runtime
+                .spawn(shell_bridge::hud_connection())
+                .await
+                .ok()
+                .and_then(Result::ok)
+        };
         let layer = allow_layer
-            && ack.is_none()
+            && reserved.is_none()
             && conn.is_none()
             && crate::kitt::data_control::layer_shell();
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
-        let (placing, mapped) = match conn {
-            Some(conn) => (
-                Some(runtime.spawn(shell_bridge::place_hud(
-                    conn,
-                    title.clone(),
-                    bottom,
-                    monitor,
-                    mapped,
-                ))),
-                None,
-            ),
-            None => (None, Some(mapped)),
-        };
-        let (lifetime, surface) = tokio::sync::oneshot::channel();
+        let placing = conn.map(|conn| {
+            runtime.spawn(shell_bridge::place_hud(
+                conn,
+                title.clone(),
+                bottom,
+                monitor,
+                mapped,
+            ))
+        });
+        // La superficie vive lo que la ventana; nadie más espera su cierre.
+        let (_lifetime, surface) = tokio::sync::oneshot::channel::<()>();
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 return None;
@@ -442,7 +462,10 @@ fn open_overlay(cx: &mut App, allow_layer: bool) {
                 })
             }))
         });
-        let Some(pending) = pending else { return };
+        let Some(pending) = pending else {
+            cancel_reservation();
+            return;
+        };
         let handle = match pending.await {
             Ok(handle) => handle,
             Err(error) => {
@@ -454,6 +477,7 @@ fn open_overlay(cx: &mut App, allow_layer: bool) {
                     });
                     return;
                 }
+                cancel_reservation();
                 tracing::warn!(%error,"No se pudo abrir el indicador");
                 return;
             }
@@ -467,18 +491,23 @@ fn open_overlay(cx: &mut App, allow_layer: bool) {
             true
         });
         if !opened {
+            cancel_reservation();
             return;
         }
-        if let (Some(ack), Some(mapped)) = (ack, mapped) {
-            // Let Wayland apply the output scale before confirming the anchor.
-            runtime.spawn(async move {
-                let _ = tokio::time::timeout(std::time::Duration::from_millis(500), mapped).await;
-                let _ = ack.send(lifetime);
-            });
-        }
-        let result = match placing {
-            Some(placing) => placing.await,
-            None => Ok(Ok(())),
+        let result = match (reserved, placing) {
+            (Some(placement), _) => {
+                let placed = runtime
+                    .spawn(crate::kitt::gnomekit::hud_placed(placement))
+                    .await
+                    .unwrap_or(false);
+                Ok(if placed {
+                    Ok(())
+                } else {
+                    Err(anyhow::anyhow!("GnomeKit did not place the HUD"))
+                })
+            }
+            (None, Some(placing)) => placing.await,
+            (None, None) => Ok(Ok(())),
         };
         cx.update(|cx| {
             let hud = cx.global_mut::<Hud>();

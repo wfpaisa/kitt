@@ -35,9 +35,7 @@ pub fn helper() -> Result<std::path::PathBuf> {
 // El controlador elegido por Kitt para la interfaz no debe ocultar las demás
 // tarjetas al dictado. Se respeta VK_DRIVER_FILES si lo definió el usuario.
 fn dictation_drivers(command: &mut Command) {
-    if super::gpu::CONFIGURED_BY_KITT.load(Ordering::Relaxed) {
-        command.env_remove("VK_DRIVER_FILES");
-    }
+    super::gpu::scrub(command);
 }
 
 pub fn accelerators() -> Vec<(String, String)> {
