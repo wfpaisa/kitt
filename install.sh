@@ -97,6 +97,7 @@ if [ -n "${dictation:-}" ]; then
 fi
 rm -f "$THEME/scalable/apps/$APP_ID.svg"
 cp "$ROOT/assets/kitt-symbolic.svg" "$THEME/scalable/apps/kitt-symbolic.svg"
+cp "$ROOT/assets/icons/text-square.svg" "$THEME/scalable/apps/kitt-dictation-symbolic.svg"
 cp "$ROOT/assets/kitt-512.png" "$THEME/512x512/apps/$APP_ID.png"
 if command -v magick >/dev/null 2>&1; then
     for size in 16 24 32 48 64 128 256; do

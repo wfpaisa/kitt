@@ -430,6 +430,15 @@ fn dictation_look(view: &View) -> (IndicatorEmphasis, bool) {
     }
 }
 
+/// El ícono de dictado propio de Kitt; el micrófono del tema si no se pudo instalar.
+fn dictation_icon(installed: bool) -> &'static str {
+    if installed {
+        "kitt-dictation-symbolic"
+    } else {
+        "audio-input-microphone-symbolic"
+    }
+}
+
 struct Registered {
     main: gnomekit::Indicator,
     dictation: Option<gnomekit::Indicator>,
@@ -441,6 +450,12 @@ struct Registered {
 }
 
 async fn register(session: &Session, view: &View) -> Result<Registered> {
+    // Los mismos íconos que la bandeja SNI y Shell Bridge. GnomeKit solo acepta
+    // íconos del tema, así que se instalan antes de registrar.
+    let own_icons = super::tray::install_symbolic()
+        .await
+        .inspect_err(|error| tracing::warn!(%error, "No se pudo instalar el icono simbólico"))
+        .is_ok();
     let tr = |s| crate::kitt::i18n::tr(view.language, s).to_owned();
     let lang = crate::i18n::current();
     let emphasis = session.has("indicator-emphasis");
@@ -467,10 +482,8 @@ async fn register(session: &Session, view: &View) -> Result<Registered> {
         .await
         .context("main indicator")?;
     let (dictation_emphasis, dictation_pulse) = dictation_look(view);
-    let mut properties = IndicatorProperties::new(
-        "audio-input-microphone-symbolic",
-        tr(view.dictating.title()),
-    );
+    let mut properties =
+        IndicatorProperties::new(dictation_icon(own_icons), tr(view.dictating.title()));
     if emphasis {
         properties = properties
             .with_emphasis(dictation_emphasis)
