@@ -142,7 +142,7 @@ impl SettingsPage {
                 .flex_col()
                 .gap(u(5.))
                 .child(description("bridge-status", state.label(), cx))
-                .when(matches!(state, State::Active | State::Unauthorized), |d| {
+                .when(state == State::Active, |d| {
                     d.child(path_text(
                         "bridge-exe",
                         std::env::current_exe()
@@ -155,16 +155,11 @@ impl SettingsPage {
                 .child(super::bridge_link(cx));
             let action = match state {
                 State::Missing => Some("settings.launcher.install"),
-                State::Unauthorized => Some("bridge.authorize"),
-                State::Active => Some("bridge.permissions"),
                 State::Disabled => Some("bridge.enable"),
                 _ => None,
             };
             let buttons = div().when_some(action, |d, label| {
-                let mut button = Button::new("bridge-action", label);
-                if state != State::Active {
-                    button = button.primary();
-                }
+                let mut button = Button::new("bridge-action", label).primary();
                 if self.bridge_busy {
                     button = button.disabled();
                 }

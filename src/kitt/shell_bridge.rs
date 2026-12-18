@@ -4,8 +4,8 @@ use futures_util::StreamExt;
 use serde::Serialize;
 use tokio::sync::{mpsc, watch};
 
-/// Nombre de la extensión en el bus de sesión.
-pub const SERVICE: &str = "com.wfelipe.ShellBridge";
+/// Nombre de la extensión de Kitt (`extension/kitt@wfelipe.com`) en el bus de sesión.
+pub const SERVICE: &str = "dev.kitt.Kitt.Shell";
 
 /// Espera, sin preguntar en bucle, a que la extensión tome su nombre en el bus.
 /// Al iniciar sesión Kitt arranca antes que las extensiones de GNOME.
@@ -28,9 +28,9 @@ pub async fn wait_for_service() -> anyhow::Result<()> {
 }
 
 #[zbus::proxy(
-    interface = "com.wfelipe.ShellBridge",
-    default_service = "com.wfelipe.ShellBridge",
-    default_path = "/com/wfelipe/ShellBridge"
+    interface = "dev.kitt.Kitt.Shell",
+    default_service = "dev.kitt.Kitt.Shell",
+    default_path = "/dev/kitt/Kitt/Shell"
 )]
 trait Raw {
     #[zbus(signal)]
@@ -433,7 +433,7 @@ pub async fn hud_connection() -> anyhow::Result<zbus::Connection> {
     let bus = zbus::fdo::DBusProxy::new(&conn).await?;
     anyhow::ensure!(
         bus.name_has_owner(SERVICE.try_into()?).await?,
-        "Shell Bridge no está activo"
+        "la extensión de Kitt no está activa"
     );
     Ok(conn)
 }
@@ -712,7 +712,7 @@ mod tests {
             activated: bool,
             pasted: bool,
         }
-        #[zbus::interface(name = "com.wfelipe.ShellBridge")]
+        #[zbus::interface(name = "dev.kitt.Kitt.Shell")]
         impl Bridge {
             fn get_focused_window(&self) -> String {
                 if self.activated { ORIGINAL } else { OTHER }.into()
@@ -733,7 +733,7 @@ mod tests {
                 self.pasted = true;
             }
         }
-        let path = "/com/wfelipe/ShellBridge";
+        let path = "/dev/kitt/Kitt/Shell";
         let server = zbus::connection::Builder::session()
             .unwrap()
             .name(SERVICE)

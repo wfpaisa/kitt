@@ -1,17 +1,24 @@
-//! Instalación por usuario. Solo se autoriza el ejecutable actual al confirmar la instalación o activación.
+//! Instalación por usuario de la extensión de Kitt para GNOME Shell.
 use anyhow::{Context, Result, ensure};
 use std::{env, process::Command};
 
-pub const REPO: &str = "https://github.com/wfpaisa/shell-bridge";
-const UUID: &str = "shell-bridge@wfelipe.com";
-const ZIP: &[u8] = include_bytes!("../../assets/extensions/shell-bridge.zip");
+pub const REPO: &str = "https://github.com/wfpaisa/kitt/tree/main/extension/kitt@wfelipe.com";
+const UUID: &str = "kitt@wfelipe.com";
+/// Archivos de la extensión, copiados tal cual en la carpeta de extensiones del usuario.
+const FILES: &[(&str, &str)] = &[
+    ("metadata.json", include_str!("../../extension/kitt@wfelipe.com/metadata.json")),
+    ("extension.js", include_str!("../../extension/kitt@wfelipe.com/extension.js")),
+    ("service.js", include_str!("../../extension/kitt@wfelipe.com/service.js")),
+    ("indicators.js", include_str!("../../extension/kitt@wfelipe.com/indicators.js")),
+    ("windows.js", include_str!("../../extension/kitt@wfelipe.com/windows.js")),
+    ("switcher.js", include_str!("../../extension/kitt@wfelipe.com/switcher.js")),
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum State {
     Missing,
     Restart,
     Disabled,
-    Unauthorized,
     Active,
     Unsupported,
 }
@@ -26,7 +33,6 @@ impl State {
             Self::Missing => "bridge.missing",
             Self::Restart => "bridge.restart",
             Self::Disabled => "bridge.disabled",
-            Self::Unauthorized => "bridge.unauthorized",
             Self::Active => "bridge.active",
             Self::Unsupported => "bridge.unsupported",
         }
@@ -70,47 +76,6 @@ fn extension_dir() -> Option<std::path::PathBuf> {
         .find(|dir| dir.join("metadata.json").is_file())
 }
 
-// Pasar la ruta como argumento evita interpolarla en código o en un GVariant.
-fn permission(operation: &str) -> Result<bool> {
-    let exe = env::current_exe()?;
-    ensure!(
-        exe.is_absolute() && exe.to_str().is_some() && exe.is_file(),
-        "{}",
-        exe.display()
-    );
-    let mut cmd = Command::new("gjs");
-    if let Some(dir) = extension_dir() {
-        let schemas = dir.join("schemas");
-        if schemas.join("gschemas.compiled").is_file() {
-            cmd.env("GSETTINGS_SCHEMA_DIR", schemas);
-        }
-    }
-    let out = cmd
-        .args(["-c", include_str!("bridge_permissions.js"), operation])
-        .arg(exe)
-        .output()
-        .context("gjs")?;
-    ensure!(
-        out.status.success(),
-        "Shell Bridge: {}",
-        String::from_utf8_lossy(&out.stderr).trim()
-    );
-    match out.stdout.trim_ascii() {
-        b"allowed" => Ok(true),
-        b"missing" => Ok(false),
-        _ => anyhow::bail!("Shell Bridge: allowed-clients"),
-    }
-}
-
-fn authorize() -> Result<()> {
-    // Verificar desde otro proceso: el backend puede rechazar la escritura.
-    ensure!(
-        permission("grant")? || permission("check")?,
-        "Shell Bridge: allowed-clients"
-    );
-    Ok(())
-}
-
 fn supported(version: &str) -> bool {
     version
         .split_whitespace()
@@ -123,11 +88,7 @@ pub fn detect() -> Option<State> {
         return None;
     }
     if owns_name(crate::kitt::shell_bridge::SERVICE)? {
-        return Some(if permission("check").unwrap_or(false) {
-            State::Active
-        } else {
-            State::Unauthorized
-        });
+        return Some(State::Active);
     }
     let out = Command::new("gnome-shell").arg("--version").output().ok()?;
     if !supported(&String::from_utf8_lossy(&out.stdout)) {
@@ -160,6 +121,21 @@ fn run(operation: &str, arg: &std::ffi::OsStr) -> Result<()> {
     Ok(())
 }
 
+/// Copia la extensión en la carpeta de extensiones del usuario.
+fn install() -> Result<()> {
+    let base = env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| env::home_dir().map(|p| p.join(".local/share")))
+        .context("HOME")?;
+    let dir = base.join("gnome-shell/extensions").join(UUID);
+    std::fs::create_dir_all(&dir)?;
+    for (name, text) in FILES {
+        std::fs::write(dir.join(name), text)?;
+    }
+    Ok(())
+}
+
 pub fn change(expected: State) -> Result<State> {
     let current = detect().context("GNOME Shell")?;
     if current != expected {
@@ -167,27 +143,15 @@ pub fn change(expected: State) -> Result<State> {
     }
     match current {
         State::Missing => {
-            let tmp = tempfile::tempdir()?;
-            let file = tmp.path().join("shell-bridge.zip");
-            std::fs::write(&file, ZIP)?;
-            run("install", file.as_os_str())?;
-            authorize()?;
+            install()?;
             let after = detect();
             if after != Some(State::Disabled) {
                 return after
                     .filter(|s| *s != State::Missing)
-                    .context("Shell Bridge");
+                    .context("extensión de Kitt");
             }
         }
-        State::Disabled => authorize()?,
-        State::Unauthorized => {
-            authorize()?;
-            return detect().context("Shell Bridge");
-        }
-        State::Active => {
-            run("prefs", UUID.as_ref())?;
-            return Ok(current);
-        }
+        State::Disabled => {}
         _ => return Ok(current),
     }
     run("enable", UUID.as_ref())?;
@@ -212,7 +176,6 @@ mod tests {
             None,
             Some(State::Active),
             Some(State::Disabled),
-            Some(State::Unauthorized),
             Some(State::Restart),
             Some(State::Unsupported),
         ] {

@@ -1,45 +1,21 @@
 pub const STRINGS: &[(&str, &str)] = &[
-    ("bridge.preview", "Probar modal de Shell Bridge"),
-    (
-        "bridge.unauthorized",
-        "Shell Bridge está activa. Autoriza a Kitt para mostrar el indicador. El permiso incluye control de ventanas, selección, portapapeles, teclado y capturas de pantalla.",
-    ),
-    ("bridge.authorize", "Autorizar a Kitt"),
-    ("bridge.title", "Shell Bridge"),
-    (
-        "bridge.summary",
-        "El indicador de lectura necesita esta extensión de GNOME Shell.",
-    ),
-    (
-        "bridge.body",
-        "En Wayland, GNOME decide dónde colocar las ventanas. Shell Bridge mantiene el indicador sobre las demás. Al instalarla, Kitt podrá controlar ventanas, leer la selección y el portapapeles, simular teclas y tomar capturas. Puedes seguir leyendo sin instalarla.",
-    ),
+    ("bridge.preview", "Probar aviso de la extensión"),
+    ("bridge.title", "Extensión de Kitt para GNOME"),
+    ("bridge.summary", "Los iconos de la barra y el indicador de lectura necesitan esta extensión de GNOME Shell."),
+    ("bridge.body", "En Wayland, GNOME decide dónde van las ventanas. La extensión de Kitt pone sus iconos en la barra, abre el widget debajo del icono y mantiene el indicador sobre las demás ventanas. Solo mueve ventanas de Kitt. Puedes seguir leyendo sin instalarla."),
     ("bridge.never", "No volver a notificar"),
     ("bridge.close", "Cerrar"),
-    ("bridge.link", "Ver código e instalación manual en GitHub ↗"),
-    (
-        "bridge.missing",
-        "Instala Shell Bridge y autoriza a Kitt para mostrar el indicador. El permiso incluye control de ventanas, selección, portapapeles, teclado y capturas de pantalla.",
-    ),
-    (
-        "bridge.active",
-        "Shell Bridge está activa y Kitt tiene permiso para mostrar el indicador.",
-    ),
-    (
-        "bridge.disabled",
-        "Activa Shell Bridge y autoriza a Kitt para mostrar el indicador. El permiso incluye control de ventanas, selección, portapapeles, teclado y capturas de pantalla.",
-    ),
-    (
-        "bridge.restart",
-        "Cierra sesión y vuelve a entrar. Luego activa Shell Bridge en Ajustes.",
-    ),
+    ("bridge.link", "Ver el código de la extensión en GitHub ↗"),
+    ("bridge.missing", "Instala la extensión para ver los iconos en la barra y el indicador de lectura."),
+    ("bridge.active", "La extensión de Kitt está activa."),
+    ("bridge.disabled", "Activa la extensión de Kitt para ver los iconos en la barra y el indicador de lectura."),
+    ("bridge.restart", "Cierra sesión y vuelve a entrar. Luego actívala aquí."),
     (
         "bridge.unsupported",
         "La versión incluida requiere GNOME Shell 49, 50 o 51.",
     ),
-    ("bridge.permissions", "Permisos"),
     ("bridge.enable", "Activar"),
-    ("bridge.error", "No se pudo configurar Shell Bridge"),
+    ("bridge.error", "No se pudo configurar la extensión de Kitt"),
     (
         "search.keywords.bridge",
         "GNOME extensión indicador instalar Wayland permisos",

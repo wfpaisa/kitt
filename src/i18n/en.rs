@@ -1,48 +1,21 @@
 pub const STRINGS: &[(&str, &str)] = &[
-    ("bridge.preview", "Preview Shell Bridge dialog"),
-    (
-        "bridge.unauthorized",
-        "Shell Bridge is active. Authorize Kitt to show the indicator. Access includes window control, selection, clipboard, keyboard and screenshots.",
-    ),
-    ("bridge.authorize", "Authorize Kitt"),
-    ("bridge.title", "Shell Bridge"),
-    (
-        "bridge.summary",
-        "The reading indicator needs this GNOME Shell extension.",
-    ),
-    (
-        "bridge.body",
-        "On Wayland, GNOME places windows. Shell Bridge keeps the indicator on top. Installing it lets Kitt control windows, read selected text and the clipboard, simulate keystrokes and take screenshots. You can keep listening without it.",
-    ),
+    ("bridge.preview", "Preview extension notice"),
+    ("bridge.title", "Kitt extension for GNOME"),
+    ("bridge.summary", "The top bar icons and the reading indicator need this GNOME Shell extension."),
+    ("bridge.body", "On Wayland, GNOME places windows. Kitt's extension puts its icons in the top bar, opens the widget below the icon and keeps the indicator above other windows. It only moves Kitt's windows. You can keep listening without it."),
     ("bridge.never", "Don’t notify me again"),
     ("bridge.close", "Close"),
-    (
-        "bridge.link",
-        "View source and manual installation on GitHub ↗",
-    ),
-    (
-        "bridge.missing",
-        "Install Shell Bridge and authorize Kitt to show the indicator. Access includes window control, selection, clipboard, keyboard and screenshots.",
-    ),
-    (
-        "bridge.active",
-        "Shell Bridge is active and Kitt can show the indicator.",
-    ),
-    (
-        "bridge.disabled",
-        "Enable Shell Bridge and authorize Kitt to show the indicator. Access includes window control, selection, clipboard, keyboard and screenshots.",
-    ),
-    (
-        "bridge.restart",
-        "Sign out and back in, then enable Shell Bridge in Settings.",
-    ),
+    ("bridge.link", "View the extension's source on GitHub ↗"),
+    ("bridge.missing", "Install the extension to see the top bar icons and the reading indicator."),
+    ("bridge.active", "Kitt's extension is active."),
+    ("bridge.disabled", "Enable Kitt's extension to see the top bar icons and the reading indicator."),
+    ("bridge.restart", "Sign out and back in, then enable it here."),
     (
         "bridge.unsupported",
         "The bundled version requires GNOME Shell 49, 50 or 51.",
     ),
-    ("bridge.permissions", "Permissions"),
     ("bridge.enable", "Enable"),
-    ("bridge.error", "Could not configure Shell Bridge"),
+    ("bridge.error", "Could not configure Kitt's extension"),
     (
         "search.keywords.bridge",
         "GNOME extension indicator install Wayland permissions",
