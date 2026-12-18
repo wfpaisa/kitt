@@ -1,41 +1,93 @@
-# GnomeKit integration
+# Experimental GnomeKit1 panel
 
-[GnomeKit](https://github.com/wfpaisa/GnomeKit) is a GNOME Shell extension shared by several apps. When it runs, Kitt uses it before its own Shell Bridge extension. Nothing is required: without GnomeKit, Kitt works exactly as before.
+Start a fresh Kitt process on GNOME Wayland with the GnomeKit provider running.
+An existing Kitt process keeps its original environment.
 
-## What Kitt uses
+```sh
+KITT_GNOMEKIT=1 cargo run --locked --bin kitt -- app
+```
 
-| Feature | GnomeKit capability (permission group) | Without it |
-| --- | --- | --- |
-| Top bar icons for reading and dictation, with their menus, middle click and a state colour (speaking, paused, recording, loading) | `panel.indicators` (desktop) | Shell Bridge indicator, or the StatusNotifierItem tray on KDE and other desktops |
-| Widget opened right below the icon that opened it, closed when the user clicks outside | `windows.own` (windows) | Shell Bridge placement |
-| Reading HUD at the top or bottom of the chosen monitor, above other windows, on every workspace, without taking focus and without open or close animations | `windows.overlay` (windows) | Shell Bridge placement |
-| Reading HUD next to the pointer (indicator position **Cursor**) | `windows.pointer-anchor` (windows) | HUD at the top |
-| Dictation inserts text only if the window where it started still has focus; otherwise the text stays in the widget and on the clipboard | `windows.focused` (windows) | Only Shell Bridge's own window check |
-| Short notices (voice changed, focus changed) | `shell.osd` (screen) | Desktop notification |
+Kitt checks for `panel.indicators` and `windows.own` and requests consent once
+per provider session. The reader and dictation icons open separate cards. Each
+opening creates a new GPUI window. Kitt reserves the next top-level window
+before creating it and skips Shell Bridge placement for that click. Closing a
+card needs no reservation. Other windows created concurrently by the same
+process can interfere with this API. Check the first frame on a real desktop.
 
-Typing the dictated text, reading the selection and the clipboard still go through Shell Bridge, AT-SPI and the clipboard tools, because GnomeKit does not offer them.
+The reader and dictation icons follow playback and recording state. The idle
+dictation icon uses Kitt's text-square artwork. With the optional
+`indicator-actions` feature, secondary click opens the application's menu
+above Shell's revocation item. Middle click toggles pause on the reader or
+dictation on the dictation indicator. Scrolling over the reader moves one
+sentence back or forward during playback. With `dismiss-outside`, clicking
+the wallpaper closes the current popup. Older providers keep primary clicks
+and focus-loss dismissal.
 
-Outside GNOME (KDE and other wlroots desktops) none of this applies: the widget and the HUD use Wayland layer-shell, the selection goes through ext-data-control and dictation pastes with Shift+Insert after KWin confirms the original window. **Pass clicks through the indicator** in the indicator settings empties the HUD's input region on any Wayland desktop.
+When the provider disappears, Kitt uses Shell Bridge or StatusNotifierItem.
+On a new owner it checks permissions again, shows a fresh prompt if needed,
+then retires the fallback. Denial, revocation and placement timeout stop
+automatic retries for this process. Restart without the environment variable
+to use the normal tray from startup. Clipboard, shortcuts and selection remain independent.
 
-Each group is independent. If the user revokes one group (for example `screen`), only the features of that group fall back; the others keep using GnomeKit. If GNOME Shell or GnomeKit restarts, Kitt reconnects, reads the remembered permissions again and re-creates its icons. While GnomeKit is not running, Kitt uses Shell Bridge or the tray, so there is never more than one Kitt icon.
+## Floating indicator
 
-## Permissions
+When offered, Kitt requests `windows.overlay` on the panel connection.
+The HUD reserves its top or bottom anchor on the selected monitor before
+opening the GPUI window. For an explicit monitor, Kitt reapplies the anchor
+once after the first frames to recover from an initial position reset. The
+frame wait is bounded to 500 ms. The active-monitor option skips this step
+so moving the pointer cannot redirect the window during startup.
+While the window is open, an explicit anchor follows changes in logical
+work areas, including changes in origin only. Closing the surface or
+revoking overlay access retires that anchor. Monitor numbers are session
+indices and can change when outputs are unplugged.
+The monitor picker receives logical work areas and
+updates. A disconnected monitor falls back to the active display on the next
+placement. Stacking is released when the provider goes away. The HUD keeps
+its native Wayland input region so transparent padding passes clicks through.
+On Wayland, enable **Pass clicks through the indicator** in the indicator
+settings to leave the entire surface input region empty. This disables
+hover, drag and playback buttons on the HUD. The panel menus and shortcuts
+remain available. Turn the switch off to restore the interactive surface.
+This preference defaults to off and does not change keyboard focus policy.
 
-Kitt never shows GnomeKit's consent dialog on its own at startup. It asks:
+Older providers retain the Shell Bridge path, or compositor placement when
+Shell Bridge is absent.
 
-- after the first Kitt command of each GnomeKit start (reading, dictation, the widget, a tray click), for what is still undecided, unless `"gnomekit": false` is set in `settings.json`;
-- when the user presses **Allow** in **Settings → Desktop integration → GnomeKit**.
+With Kitt running and idle, run `./target/debug/kitt indicador` to preview
+the configured HUD for six seconds without starting speech or recording.
+The preview respects the hidden setting.
 
-A denial is never asked again on the same connection. GnomeKit remembers decisions for apps it can verify (Flatpak or installed by the system package manager). A local build installed in `~/.local` is "not verified": its decisions last until Kitt or GNOME Shell restarts, unless the user marks it as trusted in GNOME Settings. **Manage permissions** opens that page when GNOME Settings has GnomeKit support.
+## Private bus test
 
-## Manual test
+With the Rust dependencies cached, GJS and D-Bus installed, run from Kitt's root.
 
-1. Install GnomeKit and Kitt, log out and back in.
-2. Press the reading shortcut: the consent dialog appears once. Allow everything. The Kitt icon moves from Shell Bridge to GnomeKit without a duplicate.
-3. Read a text: the HUD appears without animation, does not take focus, and follows you to other workspaces.
-4. Open the widget from the icon menu: it opens below the icon; click outside to close it.
-5. Start dictation, switch to another window, stop dictation: a notice says the text stayed in the widget.
-6. Revoke only the `screen` group from GNOME Settings (or the icon's secondary menu): notices fall back to desktop notifications; the icon and HUD keep working.
-7. Restart GNOME Shell (log out and in) or disable and enable GnomeKit: Kitt goes back to Shell Bridge while it is off and returns to GnomeKit when it is on.
-8. Set `"gnomekit": false`: no dialog appears on commands; what was allowed before keeps working.
-9. On KDE: the tray icon and everything else work as before.
+```sh
+bash scripts/test-gnomekit.sh /path/to/GnomeKit
+```
+
+The checkout must include the mock provider and API XML. The test checks
+denial, both clicks, simulated window placement and revocation. It replaces
+GPUI with a test receiver. On a patched desktop also verify opening, closing,
+rapid clicks, mixed monitor scales and recovery after disabling the provider.
+
+## Headless GPUI integration
+
+On GNOME Shell 51 with the GnomeKit lab dependencies, a working GPU and the
+pinned GnomeKit revision available locally, run from the Kitt root:
+
+```sh
+bash scripts/test-gnomekit-lab.sh /path/to/GnomeKit
+```
+
+The optional second argument overrides the pinned Git revision. Use only a
+trusted revision with the isolated system bus. The test runs the actual Kitt
+binary with silent ALSA output, approves the prompt, clicks both indicators,
+checks first-frame coordinates, menu activation and wallpaper dismissal,
+checks HUD placement, stacking and input regions, then restarts the provider.
+Set `KITT_LAB_SECONDARY=1` to shift a secondary 1280×720 display while
+the HUD is visible and check that the same window follows it.
+Set `KITT_LAB_PASSIVE=1` to verify that an underlying GTK window receives
+exactly one click through the HUD center. Both options can be combined.
+After revocation the test restarts the provider again
+and verifies that Kitt stays alive without a new prompt. It does not exercise speech or mixed-scale displays.

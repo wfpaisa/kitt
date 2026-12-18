@@ -1,7 +1,9 @@
 extern crate self as kitt;
-#[allow(dead_code)]
-#[path = "../src/kitt/gpu.rs"]
-mod gpu;
+// Sustituto del proveedor de foco para compilar los ajustes sin el escritorio.
+mod gnomekit {
+    #[derive(Clone, Default)]
+    pub struct FocusGate;
+}
 #[allow(dead_code)]
 #[path = "../src/kitt/history.rs"]
 mod history;

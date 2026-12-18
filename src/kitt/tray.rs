@@ -31,9 +31,6 @@ pub enum Action {
     AbrirConfiguracion,
     AbrirVoces,
     Salir,
-    /// GnomeKit asks to close the widget after a click outside it.
-    DismissPopup,
-    DismissDictationPopup,
 }
 // Shell Bridge conserva el doble clic. El plazo sobrevive a las otras ramas del select del servicio.
 #[derive(Default)]
@@ -300,90 +297,91 @@ fn menu_icon(id: &str) -> Option<&'static [u8]> {
 }
 pub struct Indicator {
     lang: crate::i18n::Lang,
-    /// `None` while GnomeKit shows Kitt's icons in the top bar.
-    tray: Option<Backend>,
+    tray: Backend,
     view: View,
-    tx: Sender<Action>,
     /// La barra de GNOME llega tarde: al iniciar sesión Kitt arranca antes que las extensiones.
     /// Mientras tanto se usa la bandeja y, cuando Shell Bridge responde, se cambia a la barra.
     upgrade: Option<tokio::sync::oneshot::Receiver<crate::kitt::shell_bridge::Bridge>>,
-    /// GnomeKit's icons, preferred over Shell Bridge and the tray when allowed.
-    kit: Option<crate::kitt::gnomekit::Indicators>,
-    kit_changes: Option<tokio::sync::watch::Receiver<bool>>,
 }
 impl Indicator {
     pub fn uses_bridge(&self) -> bool {
-        matches!(self.tray, Some(Backend::Bridge(_)))
-    }
-    /// GnomeKit or Shell Bridge integrate Kitt into GNOME Shell.
-    pub fn integrated(&self) -> bool {
-        self.kit_active() || self.uses_bridge()
+        matches!(self.tray, Backend::Bridge(_))
     }
     pub async fn start(tx: Sender<Action>, view: View) -> Option<Self> {
-        let kit = crate::kitt::gnomekit::Indicators::start(tx.clone(), view.clone());
-        let mut kit_changes = kit.as_ref().map(crate::kitt::gnomekit::Indicators::changed);
-        // When GnomeKit already allows the icons, wait for them briefly so that the
-        // fallback icon does not flash in the meantime.
-        if crate::kitt::gnomekit::with(&gnomekit::Capability::PanelIndicators).is_some()
-            && let Some(changes) = kit_changes.as_mut()
+        let mut upgrade = None;
+        let installed = install_symbolic()
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "No se pudo instalar el icono simbólico"))
+            .is_ok();
+        if installed
+            && let Some(path) = symbolic_path()
+            && let Ok(icons) = crate::kitt::shell_bridge::Icons::write(&path).inspect_err(
+                |error| tracing::warn!(%error, "No se pudieron escribir los iconos de la barra"),
+            )
         {
-            let _ =
-                tokio::time::timeout(Duration::from_millis(1500), changes.wait_for(|a| *a)).await;
+            let connection =
+                crate::kitt::shell_bridge::Bridge::start(tx.clone(), view.clone(), icons.clone());
+            if let Some(bridge) = bridge_or_sni(connection).await {
+                return Some(Self {
+                    lang: crate::i18n::current(),
+                    tray: Backend::Bridge(bridge),
+                    view,
+                    upgrade: None,
+                });
+            }
+            upgrade = Some(await_bridge(tx.clone(), view.clone(), icons));
         }
-        let mut indicator = Self {
-            lang: crate::i18n::current(),
-            tray: None,
-            view,
-            tx,
-            upgrade: None,
-            kit,
-            kit_changes,
+        let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+        let dictation = DictationTray {
+            tx: tx.clone(),
+            active: Default::default(),
         };
-        if !indicator.kit_active() {
-            let (tray, upgrade) = fallback(indicator.tx.clone(), indicator.view.clone()).await?;
-            indicator.tray = Some(tray);
-            indicator.upgrade = upgrade;
-        }
-        Some(indicator)
-    }
-    fn kit_active(&self) -> bool {
-        self.kit
-            .as_ref()
-            .is_some_and(crate::kitt::gnomekit::Indicators::active)
-    }
-    /// Waits until GnomeKit's icons appear or go away. Never returns without GnomeKit.
-    pub async fn kit_changed(&mut self) {
-        match self.kit_changes.as_mut() {
-            Some(changes) => {
-                if changes.changed().await.is_err() {
-                    self.kit_changes = None;
+        let tray = Tray {
+            tx,
+            view: view.clone(),
+            icon: tray_icon_name(&desktop, installed),
+        };
+        // ksni usa su propio runtime. No ejecutar sus llamadas bloqueantes dentro de Tokio.
+        let (updates, rx) = std::sync::mpsc::channel::<View>();
+        std::thread::Builder::new()
+            .name("bandeja-kitt".into())
+            .spawn(move || match tray.assume_sni_available(true).spawn() {
+                Ok(handle) => {
+                    let second = dictation
+                        .disable_dbus_name(true)
+                        .assume_sni_available(true)
+                        .spawn()
+                        .inspect_err(|error| tracing::warn!(%error,"Sin icono de dictado"))
+                        .ok();
+                    while let Ok(view) = rx.recv() {
+                        if let Some(second) = &second {
+                            second.update(|d| d.active = view.dictating);
+                        }
+                        handle.update(|tray| tray.view = view);
+                    }
+                    // ksni mantiene el servicio D-Bus aunque se suelte el handle.
+                    // Al pasar a Shell Bridge hay que retirar ambos iconos SNI.
+                    let main_shutdown = handle.shutdown();
+                    if let Some(second) = second {
+                        second.shutdown().wait();
+                    }
+                    main_shutdown.wait();
                 }
-            }
-            None => std::future::pending().await,
-        }
-    }
-    /// Uses GnomeKit's icons while they are shown and the fallback otherwise, so the
-    /// top bar never shows Kitt twice.
-    pub async fn switch(&mut self) {
-        let active = self.kit_active();
-        if active && self.tray.is_some() {
-            if let Some(Backend::Bridge(bridge)) = &self.tray {
-                bridge.shutdown().await;
-            }
-            // Dropping the SNI channel makes the tray thread withdraw its icons.
-            self.tray = None;
-            self.upgrade = None;
-            tracing::info!("GnomeKit shows Kitt's icons; the fallback icon is withdrawn");
-        } else if !active && self.tray.is_none() {
-            tracing::info!("GnomeKit icons gone; Kitt goes back to its own icon");
-            if let Some((tray, upgrade)) = fallback(self.tx.clone(), self.view.clone()).await {
-                self.tray = Some(tray);
-                self.upgrade = upgrade;
-            }
-        }
+                Err(error) => {
+                    tracing::warn!(%error,"Sin bandeja: instala la extensión AppIndicator")
+                }
+            })
+            .inspect_err(|error| tracing::warn!(%error,"No se pudo iniciar la bandeja"))
+            .ok()?;
+        Some(Self {
+            lang: crate::i18n::current(),
+            tray: Backend::Sni(updates),
+            view,
+            upgrade,
+        })
     }
     pub async fn shutdown(&self) {
-        if let Some(Backend::Bridge(bridge)) = &self.tray {
+        if let Backend::Bridge(bridge) = &self.tray {
             bridge.shutdown().await;
         }
     }
@@ -396,7 +394,7 @@ impl Indicator {
             Ok(bridge) => {
                 bridge.update(self.view.clone());
                 // Al cerrar el canal, el hilo de bandeja retira los iconos SNI.
-                self.tray = Some(Backend::Bridge(bridge));
+                self.tray = Backend::Bridge(bridge);
                 self.upgrade = None;
                 tracing::info!("Shell Bridge disponible; el icono pasa a la barra");
             }
@@ -406,95 +404,25 @@ impl Indicator {
     }
     pub fn update(&mut self, view: View) {
         self.try_upgrade();
-        if let Some(kit) = &self.kit {
-            kit.update(view.clone());
-        }
         let lang = crate::i18n::current();
-        if (matches!(self.tray, Some(Backend::Sni(_))) && self.lang != lang)
+        if (matches!(self.tray, Backend::Sni(_)) && self.lang != lang)
             || self.view.dictating != view.dictating
             || self.view.state != view.state
             || self.view.language != view.language
             || self.view.voice != view.voice
         {
             match &self.tray {
-                Some(Backend::Bridge(bridge)) => bridge.update(view.clone()),
-                Some(Backend::Sni(tx)) => {
+                Backend::Bridge(bridge) => bridge.update(view.clone()),
+                Backend::Sni(tx) => {
                     let _ = tx.send(view.clone());
                 }
-                None => {}
             }
             self.lang = lang;
             self.view = view;
         }
     }
 }
-type Upgrade = tokio::sync::oneshot::Receiver<crate::kitt::shell_bridge::Bridge>;
-/// Kitt's own icon when GnomeKit does not show it: Shell Bridge on GNOME, or a
-/// StatusNotifierItem tray (KDE and other desktops, or GNOME with AppIndicator).
-async fn fallback(tx: Sender<Action>, view: View) -> Option<(Backend, Option<Upgrade>)> {
-    let mut upgrade = None;
-    let installed = install_symbolic()
-        .await
-        .inspect_err(|error| tracing::warn!(%error, "No se pudo instalar el icono simbólico"))
-        .is_ok();
-    if installed
-        && let Some(path) = symbolic_path()
-        && let Ok(icons) = crate::kitt::shell_bridge::Icons::write(&path).inspect_err(
-            |error| tracing::warn!(%error, "No se pudieron escribir los iconos de la barra"),
-        )
-    {
-        let connection =
-            crate::kitt::shell_bridge::Bridge::start(tx.clone(), view.clone(), icons.clone());
-        if let Some(bridge) = bridge_or_sni(connection).await {
-            return Some((Backend::Bridge(bridge), None));
-        }
-        upgrade = Some(await_bridge(tx.clone(), view.clone(), icons));
-    }
-    let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    let dictation = DictationTray {
-        tx: tx.clone(),
-        active: Default::default(),
-    };
-    let tray = Tray {
-        tx,
-        view: view.clone(),
-        icon: tray_icon_name(&desktop, installed),
-    };
-    // ksni usa su propio runtime. No ejecutar sus llamadas bloqueantes dentro de Tokio.
-    let (updates, rx) = std::sync::mpsc::channel::<View>();
-    std::thread::Builder::new()
-        .name("bandeja-kitt".into())
-        .spawn(move || match tray.assume_sni_available(true).spawn() {
-            Ok(handle) => {
-                let second = dictation
-                    .disable_dbus_name(true)
-                    .assume_sni_available(true)
-                    .spawn()
-                    .inspect_err(|error| tracing::warn!(%error,"Sin icono de dictado"))
-                    .ok();
-                while let Ok(view) = rx.recv() {
-                    if let Some(second) = &second {
-                        second.update(|d| d.active = view.dictating);
-                    }
-                    handle.update(|tray| tray.view = view);
-                }
-                // ksni mantiene el servicio D-Bus aunque se suelte el handle.
-                // Al pasar a Shell Bridge hay que retirar ambos iconos SNI.
-                let main_shutdown = handle.shutdown();
-                if let Some(second) = second {
-                    second.shutdown().wait();
-                }
-                main_shutdown.wait();
-            }
-            Err(error) => {
-                tracing::warn!(%error,"Sin bandeja: instala la extensión AppIndicator")
-            }
-        })
-        .inspect_err(|error| tracing::warn!(%error,"No se pudo iniciar la bandeja"))
-        .ok()?;
-    Some((Backend::Sni(updates), upgrade))
-}
-pub(crate) fn menu_action(id: &str) -> Option<Action> {
+fn menu_action(id: &str) -> Option<Action> {
     Some(match id {
         "leer" => Action::Leer,
         "dictar" | "fin" => Action::Dictate,

@@ -99,24 +99,30 @@ fn close(window: &mut Window, cx: &mut App) {
 }
 
 pub fn toggle(cx: &mut App) {
-    toggle_card(false, None, cx);
-}
-/// Closes the reading widget if it is open (GnomeKit saw a click outside it).
-pub fn hide(cx: &mut App) {
-    let popup = cx.global::<Popup>();
-    if !popup.dictation && popup.visibility.visible {
-        toggle_card(false, None, cx);
-    }
+    toggle_card(false, None, None, cx);
 }
 pub fn hide_dictation(cx: &mut App) {
     let popup = cx.global::<Popup>();
     if popup.dictation && popup.visibility.visible {
-        toggle_card(true, None, cx);
+        toggle_card(true, None, None, cx);
     }
 }
 
 pub fn toggle_dictation(cx: &mut App) {
-    toggle_card(true, None, cx);
+    toggle_card(true, None, None, cx);
+}
+pub fn dismiss_panel(generation: u64, cx: &mut App) {
+    let popup = cx.global_mut::<Popup>();
+    if popup.generation == generation && popup.visibility.visible {
+        popup.visibility.hide(Instant::now());
+        if let Some(handle) = popup.handle.take() {
+            let _ = handle.update(cx, |_, window, _| window.remove_window());
+        }
+    }
+}
+
+pub fn panel_click(dictation: bool, request: crate::kitt::gnomekit::Open, cx: &mut App) {
+    toggle_card(dictation, Some(request), None, cx);
 }
 pub fn copy_last(directory: std::path::PathBuf, cx: &App) {
     let popup = cx.global::<Popup>();
@@ -132,7 +138,12 @@ pub fn copy_last(directory: std::path::PathBuf, cx: &App) {
         }
     });
 }
-pub fn toggle_card(dictation: bool, point: Option<(i32, i32)>, cx: &mut App) {
+pub fn toggle_card(
+    dictation: bool,
+    request: Option<crate::kitt::gnomekit::Open>,
+    point: Option<(i32, i32)>,
+    cx: &mut App,
+) {
     if cx.global::<Popup>().dictation != dictation {
         let popup = cx.global_mut::<Popup>();
         popup.dictation = dictation;
@@ -144,7 +155,6 @@ pub fn toggle_card(dictation: bool, point: Option<(i32, i32)>, cx: &mut App) {
     }
     let popup = cx.global_mut::<Popup>();
     if !popup.visibility.toggle(Instant::now()) {
-        crate::kitt::gnomekit::cancel_popup(&popup.runtime);
         if let Some(handle) = popup.handle.take() {
             let _ = handle.update(cx, |_, window, _| window.remove_window());
         }
@@ -152,9 +162,30 @@ pub fn toggle_card(dictation: bool, point: Option<(i32, i32)>, cx: &mut App) {
     }
     popup.generation += 1;
     let generation = popup.generation;
+    if let Some(request) = request {
+        let (proceed, reserved) = tokio::sync::oneshot::channel();
+        let _ = request.send(proceed);
+        cx.spawn(async move |cx| {
+            let ack = reserved.await.ok();
+            cx.update(|cx| {
+                let popup = cx.global_mut::<Popup>();
+                if popup.generation != generation || !popup.visibility.visible {
+                    return;
+                }
+                if let Some(ack) = ack.filter(|a| !a.is_closed()) {
+                    open_card(dictation, generation, Some(ack), None, false, cx);
+                } else {
+                    popup.visibility.hide(Instant::now());
+                }
+            });
+        })
+        .detach();
+        return;
+    }
     open_card(
         dictation,
         generation,
+        None,
         point,
         crate::kitt::data_control::layer_shell(),
         cx,
@@ -163,6 +194,7 @@ pub fn toggle_card(dictation: bool, point: Option<(i32, i32)>, cx: &mut App) {
 fn open_card(
     dictation: bool,
     generation: u64,
+    ack: Option<crate::kitt::gnomekit::WindowCreated>,
     click: Option<(i32, i32)>,
     layer: bool,
     cx: &mut App,
@@ -170,29 +202,16 @@ fn open_card(
     let popup = cx.global::<Popup>();
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
-    // Abierto desde el menú de GnomeKit: GnomeKit ya reservó el lugar bajo su ícono y
-    // ubica la ventana siguiente. Si no, Shell Bridge la busca por título o, fuera de
-    // GNOME, se ancla con layer-shell.
-    let reserved = crate::kitt::gnomekit::take_popup(dictation);
-    let layer = layer && reserved.is_none();
-    let (ready, placement) = match reserved {
-        Some(reserved) => {
-            let task = popup.runtime.spawn(async move {
-                crate::kitt::gnomekit::popup_placed(reserved, dictation).await;
-                anyhow::Ok(())
-            });
-            (None, Some(task))
-        }
-        None if !layer => {
-            let (ready, mapped) = tokio::sync::oneshot::channel();
-            let task = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
-                title.clone(),
-                if dictation { "kitt-dictation" } else { "kitt" },
-                mapped,
-            ));
-            (Some(ready), Some(task))
-        }
-        None => (None, None),
+    let (ready, placement) = if ack.is_none() && !layer {
+        let (ready, mapped) = tokio::sync::oneshot::channel();
+        let task = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
+            title.clone(),
+            if dictation { "kitt-dictation" } else { "kitt" },
+            mapped,
+        ));
+        (Some(ready), Some(task))
+    } else {
+        (None, None)
     };
     let size = size(scaled(WIDTH), scaled(HEIGHT));
     let mut options = WindowOptions {
@@ -290,10 +309,13 @@ fn open_card(
             cx.update(|cx| {
                 let p = cx.global::<Popup>();
                 if p.generation == generation && p.visibility.visible {
-                    open_card(dictation, generation, None, false, cx);
+                    open_card(dictation, generation, None, None, false, cx);
                 }
             });
             return;
+        }
+        if let Some(ack) = ack {
+            let _ = ack.send(result.is_ok().then_some(generation));
         }
         cx.update(|cx| {
             let popup = cx.global_mut::<Popup>();

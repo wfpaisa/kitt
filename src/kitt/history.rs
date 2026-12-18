@@ -681,9 +681,10 @@ pub fn open_folder(directory: PathBuf) {
     tokio::spawn(async move {
         let outcome: Result<()> = async {
             fs::create_dir_all(&directory)?;
-            let mut command = tokio::process::Command::new("xdg-open");
-            super::gpu::scrub(command.as_std_mut());
-            let status = command.arg(directory).status().await?;
+            let status = tokio::process::Command::new("xdg-open")
+                .arg(directory)
+                .status()
+                .await?;
             anyhow::ensure!(status.success(), "xdg-open terminó con {status}");
             Ok(())
         }

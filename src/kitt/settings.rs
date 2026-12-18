@@ -191,13 +191,6 @@ pub struct Settings {
     pub extra: std::collections::BTreeMap<String, serde_json::Value>,
     #[serde(default = "vulkan_icd")]
     pub vulkan_icd: String,
-    /// Use GnomeKit (the shared GNOME Shell extension) for the top bar icons, window
-    /// placement, focus checks and notices. When `true`, the first Kitt command after
-    /// GnomeKit starts shows its consent dialog for what is still undecided. `false`
-    /// never asks on its own (the settings page still can); what was already allowed
-    /// keeps working.
-    #[serde(default = "enabled")]
-    pub gnomekit: bool,
     #[serde(default)]
     pub indicator_position: IndicatorPosition,
     #[serde(default)]
@@ -327,7 +320,6 @@ impl Default for Settings {
             language: Default::default(),
             extra: Default::default(),
             vulkan_icd: vulkan_icd(),
-            gnomekit: true,
             indicator_position: IndicatorPosition::Bottom,
             indicator_monitor: Default::default(),
             indicator_click_through: false,
@@ -795,6 +787,7 @@ pub struct Preview {
 
 #[derive(Clone)]
 pub struct Shared {
+    pub focus: super::gnomekit::FocusGate,
     pub preview: std::sync::Arc<std::sync::Mutex<Preview>>,
     pub translator: std::sync::Arc<crate::kitt::translate::Translator>,
     pub indicator_preview: std::sync::Arc<std::sync::atomic::AtomicBool>,
@@ -857,6 +850,7 @@ impl Shared {
             )),
             preview: Default::default(),
             indicator_preview: Default::default(),
+            focus: Default::default(),
             voices: std::sync::Arc::new(std::sync::Mutex::new(voices)),
             history: Default::default(),
             history_active: Default::default(),

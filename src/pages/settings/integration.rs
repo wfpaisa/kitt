@@ -1,7 +1,6 @@
 //! Integración con el lanzador de escritorio y GNOME Shell.
 use super::SettingsAnchor;
 use crate::app::extension::{self, State};
-use crate::kitt::gnomekit::{self, Access};
 
 use super::{SettingsPage, description, path_text, row};
 use crate::theme::u;
@@ -66,55 +65,6 @@ impl SettingsPage {
                 }
                 cx.notify();
             });
-        })
-        .detach();
-    }
-
-    /// GnomeKit's state, with a button to show its consent dialog while something is
-    /// still undecided. Hidden while GnomeKit does not run (KDE and other desktops).
-    fn gnomekit_row(&self, cx: &Context<Self>) -> Option<Div> {
-        let access = gnomekit::access();
-        let state = match access {
-            Access::Absent => return None,
-            Access::Undecided => "gnomekit.undecided",
-            Access::Partial => "gnomekit.partial",
-            Access::Limited => "gnomekit.limited",
-            Access::Allowed => "gnomekit.allowed",
-        };
-        let detail = div().child(description("gnomekit-status", state, cx));
-        let buttons = div()
-            .flex()
-            .gap(u(8.))
-            .when(access != Access::Undecided && gnomekit::can_manage(), |d| {
-                d.child(
-                    Button::new("gnomekit-manage", "gnomekit.manage")
-                        .on_click(|_, _, _| gnomekit::open_settings()),
-                )
-            })
-            .when(access.can_ask(), |d| {
-                d.child(
-                    Button::new("gnomekit-allow", "gnomekit.allow")
-                        .primary()
-                        .on_click(cx.listener(|page, _, _, cx| page.ask_gnomekit(cx))),
-                )
-            });
-        Some(row("gnomekit.title", detail, buttons, cx))
-    }
-
-    /// Shows GnomeKit's consent dialog and redraws the page once the answer arrives.
-    fn ask_gnomekit(&mut self, cx: &mut Context<Self>) {
-        let Some(mut changes) = gnomekit::subscribe() else {
-            return;
-        };
-        changes.mark_unchanged();
-        gnomekit::ask();
-        cx.spawn(async move |weak, cx| {
-            // Every permission change redraws the page while it is open.
-            while changes.changed().await.is_ok() {
-                if weak.update(cx, |_, cx| cx.notify()).is_err() {
-                    break;
-                }
-            }
         })
         .detach();
     }
@@ -186,9 +136,6 @@ impl SettingsPage {
                     .min_w_0(),
             );
         let mut rows = vec![(SettingsAnchor::Launcher, launcher)];
-        if let Some(gnomekit) = self.gnomekit_row(cx) {
-            rows.push((SettingsAnchor::GnomeKit, gnomekit));
-        }
         if let Some(state) = self.bridge {
             let detail = div()
                 .flex()

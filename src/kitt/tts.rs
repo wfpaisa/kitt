@@ -463,11 +463,12 @@ impl Engine {
             self.stop();
         }
         let editor = if self.dictating() == super::dictation::Capture::Idle {
-            let (check, editor) = tokio::join!(
-                super::gnomekit::FocusCheck::capture(),
-                super::shell_bridge::EditorTarget::focused()
-            );
-            editor.map(|editor| (editor, check))
+            match self.shared.focus.capture().await {
+                Some(check) => super::shell_bridge::EditorTarget::focused()
+                    .await
+                    .map(|editor| (editor, check)),
+                None => None,
+            }
         } else {
             None
         };

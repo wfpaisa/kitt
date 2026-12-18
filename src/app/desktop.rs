@@ -77,14 +77,18 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
         }
         // kitt: acciones propias de los dos iconos SNI.
         UiEvent::SniPopup(dictation, point) => {
-            crate::widget::toggle_card(dictation, point, cx)
+            crate::widget::toggle_card(dictation, None, point, cx)
         }
         UiEvent::DictationSettings => show_main(cx, Some(crate::pages::Page::Dictation)),
         UiEvent::CopyDictation(directory) => crate::widget::copy_last(directory, cx),
         UiEvent::HideDictationPopup => crate::widget::hide_dictation(cx),
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
-        UiEvent::PopupHide => crate::widget::hide(cx),
+        UiEvent::OverlayProvider(provider) => crate::hud::window::set_provider(provider, cx),
+        UiEvent::PanelDismiss(generation) => crate::widget::dismiss_panel(generation, cx),
+        UiEvent::PanelClick(dictation, request) => {
+            crate::widget::panel_click(dictation, request, cx)
+        }
         UiEvent::PopupView(view) => crate::widget::receive(view, cx),
         UiEvent::OpenWindow => open_main_window(cx),
         UiEvent::OpenVoices => show_main(cx, Some(crate::pages::Page::Voices)),

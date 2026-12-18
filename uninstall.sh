@@ -30,7 +30,7 @@ autostart=$CONFIG/autostart/kitt.desktop
 if [ -f "$autostart" ] && grep -qx 'X-Kitt-Managed=true' "$autostart"; then
     rm -f "$autostart"
 fi
-rm -f "$THEME/scalable/apps/$APP_ID.svg" "$THEME/scalable/apps/kitt-symbolic.svg" "$THEME/scalable/apps/kitt-dictation-symbolic.svg" "$THEME"/scalable/apps/kitt-bar-*.svg
+rm -f "$THEME/scalable/apps/$APP_ID.svg" "$THEME/scalable/apps/kitt-symbolic.svg" "$THEME"/scalable/apps/kitt-bar-*.svg
 for size in 16 24 32 48 64 128 256 512; do
     rm -f "$THEME/${size}x${size}/apps/$APP_ID.png"
 done
