@@ -1,5 +1,8 @@
 extern crate self as kitt;
 #[allow(dead_code)]
+#[path = "../src/kitt/gpu.rs"]
+mod gpu;
+#[allow(dead_code)]
 #[path = "../src/kitt/history.rs"]
 mod history;
 #[path = "../src/kitt/i18n.rs"]
