@@ -140,6 +140,7 @@ struct Hud {
     design: Design,
     position: Position,
     monitor: IndicatorMonitor,
+    click_through: bool,
     animation: Animation,
     actions: Sender<HudAction>,
     runtime: Handle,
@@ -170,6 +171,7 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         design: Design::default(),
         position: Position::default(),
         monitor: IndicatorMonitor::default(),
+        click_through: false,
         animation: Animation::default(),
         actions,
         runtime,
@@ -181,19 +183,44 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         paused: false,
     });
 }
+
 pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>> {
     let (tx, rx) = async_channel::bounded(1);
-    cx.global::<Hud>().runtime.spawn(async move {
-        // GnomeKit's monitor list when it allows overlays, else Shell Bridge's.
-        if crate::kitt::gnomekit::watch_monitors(tx.clone())
-            .await
-            .is_err()
-        {
-            let _ = shell_bridge::watch_monitors(tx).await;
-        }
-    });
+    let hud = cx.global::<Hud>();
+    if crate::kitt::gnomekit::with(&gnomekit::Capability::WindowsOverlay).is_none()
+        && crate::kitt::data_control::layer_shell()
+    {
+        let primary = cx.primary_display().map(|d| d.id());
+        let _ = tx.try_send(
+            cx.displays()
+                .iter()
+                .enumerate()
+                .map(|(index, d)| {
+                    let size = d.bounds().size;
+                    shell_bridge::Monitor {
+                        index: index as u32,
+                        width: f32::from(size.width) as u32,
+                        height: f32::from(size.height) as u32,
+                        primary: Some(d.id()) == primary,
+                    }
+                })
+                .collect(),
+        );
+    } else {
+        hud.runtime.spawn(async move {
+            // GnomeKit's monitor list when it allows overlays, else Shell Bridge's.
+            if crate::kitt::gnomekit::watch_monitors(tx.clone())
+                .await
+                .is_err()
+            {
+                let _ = shell_bridge::watch_monitors(tx).await;
+            }
+        });
+    }
     rx
 }
+
+pub use super::region::supported as supports_click_through;
 
 pub fn configure(
     style: Style,
@@ -201,16 +228,22 @@ pub fn configure(
     size: IndicatorSize,
     position: Position,
     monitor: IndicatorMonitor,
+    click_through: bool,
     cx: &mut App,
 ) {
     let hud = cx.global_mut::<Hud>();
     let design = Design(style, color, size);
-    if hud.design == design && hud.position == position && hud.monitor == monitor {
+    if hud.design == design
+        && hud.position == position
+        && hud.monitor == monitor
+        && hud.click_through == click_through
+    {
         return;
     }
     hud.design = design;
     hud.position = position;
     hud.monitor = monitor;
+    hud.click_through = click_through;
     let paused = hud.animation.controls.paused;
     hud.animation.controls = Interaction::default();
     hud.animation.controls.paused = paused;
@@ -310,6 +343,9 @@ fn redraw(cx: &mut App) {
     }
 }
 fn reopen(cx: &mut App) {
+    open_overlay(cx, true);
+}
+fn open_overlay(cx: &mut App, allow_layer: bool) {
     let hud = cx.global_mut::<Hud>();
     hud.generation += 1;
     let generation = hud.generation;
@@ -328,13 +364,14 @@ fn reopen(cx: &mut App) {
         return;
     }
     // GnomeKit reserves the HUD's place before the window exists, so it never shows
-    // anywhere else, never takes focus and never animates. Shell Bridge is the fallback.
+    // anywhere else, never takes focus and never animates. Shell Bridge is the fallback,
+    // and layer-shell outside GNOME.
     let kit = crate::kitt::gnomekit::with(&gnomekit::Capability::WindowsOverlay);
+    let bottom = position == Position::Bottom;
     cx.spawn(async move |cx| {
-        let bottom = position == Position::Bottom;
         let reserved = match kit {
             Some(session) => match runtime
-                .spawn(crate::kitt::gnomekit::prepare_hud(session, bottom, monitor))
+                .spawn(crate::kitt::gnomekit::prepare_hud(session, position, monitor))
                 .await
             {
                 Ok(Ok(placement)) => Some(placement),
@@ -365,6 +402,10 @@ fn reopen(cx: &mut App) {
                 .ok()
                 .and_then(Result::ok)
         };
+        let layer = allow_layer
+            && reserved.is_none()
+            && conn.is_none()
+            && crate::kitt::data_control::layer_shell();
         let (ready, mapped) = tokio::sync::oneshot::channel();
         let title = shell_bridge::hud_title(generation);
         let placing = conn.map(|conn| {
@@ -376,12 +417,14 @@ fn reopen(cx: &mut App) {
                 mapped,
             ))
         });
+        // La superficie vive lo que la ventana; nadie más espera su cierre.
+        let (_lifetime, surface) = tokio::sync::oneshot::channel::<()>();
         let pending = cx.update(|cx| {
             if cx.global::<Hud>().generation != generation {
                 return None;
             }
             let size = window_size(design);
-            let options = WindowOptions {
+            let mut options = WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
                 window_min_size: Some(size),
                 window_decorations: Some(WindowDecorations::Client),
@@ -396,10 +439,27 @@ fn reopen(cx: &mut App) {
                 window_background: WindowBackgroundAppearance::Transparent,
                 ..Default::default()
             };
+            if layer {
+                use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
+                if let IndicatorMonitor::Index(index) = monitor {
+                    options.display_id = cx.displays().get(index as usize).map(|d| d.id());
+                }
+                options.kind = WindowKind::LayerShell(LayerShellOptions {
+                    namespace: "kitt-hud".into(),
+                    layer: Layer::Overlay,
+                    anchor: if bottom { Anchor::BOTTOM } else { Anchor::TOP },
+                    keyboard_interactivity: KeyboardInteractivity::None,
+                    ..Default::default()
+                });
+            }
             Some(cx.open_window(options, move |w, cx| {
                 shell_bridge::after_map(w, ready);
                 w.set_input_region(Some(&[]));
-                cx.new(|_| Overlay::default())
+                cx.new(|_| Overlay {
+                    _surface: Some(surface),
+                    wayland: region::supported(w),
+                    ..Overlay::default()
+                })
             }))
         });
         let Some(pending) = pending else {
@@ -409,6 +469,14 @@ fn reopen(cx: &mut App) {
         let handle = match pending.await {
             Ok(handle) => handle,
             Err(error) => {
+                if layer {
+                    cx.update(|cx| {
+                        if cx.global::<Hud>().generation == generation {
+                            open_overlay(cx, false);
+                        }
+                    });
+                    return;
+                }
                 cancel_reservation();
                 tracing::warn!(%error,"No se pudo abrir el indicador");
                 return;
@@ -465,6 +533,8 @@ fn reopen(cx: &mut App) {
 
 #[derive(Default)]
 struct Overlay {
+    _surface: Option<tokio::sync::oneshot::Receiver<()>>,
+    wayland: bool,
     ready: bool,
     press: Option<(XY, bool)>,
     region: Option<(i32, bool)>,
@@ -524,6 +594,7 @@ impl Render for Overlay {
         let reduce = cx.reduce_motion();
         let hud = cx.global_mut::<Hud>();
         let design = hud.design;
+        let passive = self.wayland && hud.click_through;
         let a = &mut hud.animation;
         a.controls.direction = if hud.position == Position::Bottom {
             1.
@@ -544,7 +615,8 @@ impl Render for Overlay {
             a.controls.offset.round() as i32,
             a.controls.hover_amount > 0.05,
         );
-        if self.region != Some(region) {
+        // Each new surface starts with an empty Wayland input region.
+        if !passive && self.region != Some(region) {
             region::apply(w, design, region.0, region.1);
             self.region = Some(region);
         }
@@ -553,8 +625,11 @@ impl Render for Overlay {
             action(send, cx)
         }
         w.request_animation_frame();
-        root.child(drawing)
-            .cursor_pointer()
+        let root = root.child(drawing);
+        if passive {
+            return root;
+        }
+        root.cursor_pointer()
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, w, cx| {
                 this.motion(pointer(e.position, w), cx)
             }))

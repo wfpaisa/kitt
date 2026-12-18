@@ -56,7 +56,17 @@ if sys.argv[1] == "multiline":
     sys.exit()
 gi.require_version("Gtk","3.0")
 from gi.repository import Gtk
+if sys.argv[1] in ("switched", "closed"):
+    other = Gtk.Window(title="Other editor")
+    second = Gtk.Entry()
+    other.add(second)
+    other.show_all()
+    second.connect("changed", lambda e: print("unexpected insertion", flush=True))
 w = Gtk.Window(title="Kitt QA")
+if sys.argv[1] == "closed":
+    import signal
+    from gi.repository import GLib, GLibUnix
+    GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGUSR1, w.destroy)
 if sys.argv[1].startswith("bridge"):
     w.add(Gtk.DrawingArea())
     w.show_all()
@@ -75,7 +85,7 @@ if sys.argv[1] in ("selected-all", "copy"):
 e.connect("changed", lambda e: print(e.get_text(), flush=True))
 Gtk.main()
 PY
-for mode in long multiline selection selected-all bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
+for mode in switched closed long multiline selection selected-all bridge bridge-hidden reposition auto manual shortcut reading early moved copy; do
     /usr/bin/python3 "$tmp/entry.py" "$mode" >"$tmp/result" &
     pid=$!
     sleep .6
@@ -87,7 +97,13 @@ for mode in long multiline selection selected-all bridge bridge-hidden repositio
     exec 3<>"$tmp/input-$mode"
     TEST_MODE="$mode" KITT_EDITOR_BRIDGE=1 KITT_PORT_SIGNAL=1 "$tmp/kitt-dictation" "${args[@]}" <&3 3>&- >"$tmp/events" &
     job=$!
-    if [[ $mode == early ]]; then
+    if [[ $mode == switched || $mode == closed ]]; then
+        sleep .8
+        xdotool search --name 'Other editor' windowfocus
+        if [[ $mode == closed ]]; then kill -USR1 "$pid"; fi
+        sleep .2
+        printf s >&3
+    elif [[ $mode == early ]]; then
         sleep .5
         printf s >&3
         sleep .4
@@ -110,7 +126,8 @@ for mode in long multiline selection selected-all bridge bridge-hidden repositio
         xdotool mousemove --window "$id" 278 32
         sleep .3
         width=$(xdotool getwindowgeometry --shell "$id" | sed -n 's/^WIDTH=//p')
-        ((width == 557))
+        # GTK theme and font metrics vary slightly across desktops.
+        ((width >= 550 && width <= 565))
         offset=38
         if [[ $mode == copy ]]; then offset=73; fi
         xdotool mousemove --window "$id" "$((width-offset))" 32 click 1
@@ -120,9 +137,23 @@ for mode in long multiline selection selected-all bridge bridge-hidden repositio
     fi
     if [[ $mode == auto || $mode == shortcut || $mode == long || $mode == selected-all || $mode == multiline || $mode == bridge* ]]; then sleep .8; printf s >&3; fi
     sleep .8
+    if [[ $mode == closed ]]; then
+        grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
+        test "$(grep -Ec '^(insert|last|copy) ' "$tmp/events")" = 1
+        test ! -s "$tmp/result"
+        if kill -0 "$job" 2>/dev/null; then
+            echo "Dictation bar remained open after focus loss" >&2
+            exit 1
+        fi
+    fi
     if [[ $mode == copy ]]; then
         grep -Fxq 'copy Una prueba. Sí, sí.' "$tmp/events"
         if kill -0 "$job" 2>/dev/null; then exit 1; fi
+    fi
+    if [[ $mode == switched ]]; then
+        test "$(cat "$tmp/result")" = "ABUna prueba. Sí, sí."
+        test "$(grep -Ec '^(insert|last|copy) ' "$tmp/events")" = 1
+        xdotool getwindowfocus getwindowname | grep -Fxq 'Other editor'
     fi
     exec 3>&-
     wait "$job"
@@ -139,7 +170,7 @@ PYTEST
     elif [[ $mode == bridge* ]]; then
         test "$(grep -Ec '^(insert|last|copy) ' "$tmp/events")" = 1
         grep -Fxq 'insert Una prueba. Sí, sí.' "$tmp/events"
-    elif [[ $mode == moved || $mode == copy ]]; then
+    elif [[ $mode == moved || $mode == copy || $mode == closed ]]; then
         test ! -s "$tmp/result"
         if [[ $mode == moved ]]; then
             grep -Fxq 'last Una prueba. Sí, sí.' "$tmp/events"

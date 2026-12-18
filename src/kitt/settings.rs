@@ -7,6 +7,7 @@ pub enum IndicatorPosition {
     #[default]
     Top,
     Bottom,
+    Cursor,
     Hidden,
 }
 
@@ -202,6 +203,8 @@ pub struct Settings {
     #[serde(default)]
     pub indicator_monitor: IndicatorMonitor,
     #[serde(default)]
+    pub indicator_click_through: bool,
+    #[serde(default)]
     pub indicator_style: IndicatorStyle,
     #[serde(default)]
     pub indicator_color: IndicatorColor,
@@ -325,11 +328,12 @@ impl Default for Settings {
             extra: Default::default(),
             vulkan_icd: vulkan_icd(),
             gnomekit: true,
-            indicator_position: IndicatorPosition::Top,
+            indicator_position: IndicatorPosition::Bottom,
             indicator_monitor: Default::default(),
+            indicator_click_through: false,
             indicator_style: Default::default(),
-            indicator_color: Default::default(),
-            indicator_size: Default::default(),
+            indicator_color: IndicatorColor::Red,
+            indicator_size: IndicatorSize::Small,
             model_dir: model_dir(),
             voice_file: voice_file(),
             voice_name: voice_name(),
@@ -424,6 +428,13 @@ impl Settings {
                 );
                 return defaults;
             }
+        };
+        // Los archivos anteriores conservan los valores de serde si faltan campos o son inválidos.
+        let defaults = Self {
+            indicator_position: Default::default(),
+            indicator_color: Default::default(),
+            indicator_size: Default::default(),
+            ..defaults
         };
         let Ok(serde_json::Value::Object(default_values)) = serde_json::to_value(&defaults) else {
             return defaults;
@@ -625,6 +636,16 @@ mod tests {
     }
 
     #[test]
+    fn indicator_input_defaults_to_interactive() {
+        let mut settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!settings.indicator_click_through);
+        settings.indicator_click_through = true;
+        let restored: Settings =
+            serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
+        assert!(restored.indicator_click_through);
+    }
+
+    #[test]
     fn ajustes_del_indicador_y_vulkan() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
@@ -662,7 +683,12 @@ mod tests {
     fn absent() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("nested/settings.json");
-        assert_eq!(Settings::load(&path).voice_name, "Iker");
+        let new = Settings::load(&path);
+        assert_eq!(new.voice_name, "Iker");
+        assert_eq!(new.indicator_style, IndicatorStyle::Kitt);
+        assert_eq!(new.indicator_position, IndicatorPosition::Bottom);
+        assert_eq!(new.indicator_size, IndicatorSize::Small);
+        assert_eq!(new.indicator_color, IndicatorColor::Red);
         let saved: Settings = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
             serde_json::to_value(saved).unwrap(),

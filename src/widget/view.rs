@@ -413,6 +413,12 @@ fn option_icon(
         }))
 }
 
+fn copy_text(text: String, cx: &mut App) {
+    if !crate::kitt::data_control::enabled() || crate::kitt::clipboard::own_text(&text).is_none() {
+        cx.write_to_clipboard(ClipboardItem::new_string(text));
+    }
+}
+
 fn translate_copy(target: &'static str, window: &mut Window, cx: &mut Context<Card>) {
     let Some(text) = cx.global::<Popup>().last_dictation.clone() else {
         return;
@@ -426,7 +432,7 @@ fn translate_copy(target: &'static str, window: &mut Window, cx: &mut Context<Ca
             .await;
         let _ = card.update_in(cx, |card, window, cx| match result {
             Ok(text) => {
-                cx.write_to_clipboard(ClipboardItem::new_string(text));
+                copy_text(text, cx);
                 close(window, cx);
             }
             Err(error) => {
@@ -615,7 +621,7 @@ fn dictation_panel(root: Div, settings: &Settings, card: &Card, cx: &Context<Car
                         &popup.last_dictation
                     };
                     if let Some(text) = value.clone() {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text));
+                        copy_text(text, cx);
                         close(w, cx);
                     }
                 })

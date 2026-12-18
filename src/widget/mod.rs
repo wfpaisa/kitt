@@ -99,26 +99,40 @@ fn close(window: &mut Window, cx: &mut App) {
 }
 
 pub fn toggle(cx: &mut App) {
-    toggle_card(false, cx);
+    toggle_card(false, None, cx);
 }
 /// Closes the reading widget if it is open (GnomeKit saw a click outside it).
 pub fn hide(cx: &mut App) {
     let popup = cx.global::<Popup>();
     if !popup.dictation && popup.visibility.visible {
-        toggle_card(false, cx);
+        toggle_card(false, None, cx);
     }
 }
 pub fn hide_dictation(cx: &mut App) {
     let popup = cx.global::<Popup>();
     if popup.dictation && popup.visibility.visible {
-        toggle_card(true, cx);
+        toggle_card(true, None, cx);
     }
 }
 
 pub fn toggle_dictation(cx: &mut App) {
-    toggle_card(true, cx);
+    toggle_card(true, None, cx);
 }
-fn toggle_card(dictation: bool, cx: &mut App) {
+pub fn copy_last(directory: std::path::PathBuf, cx: &App) {
+    let popup = cx.global::<Popup>();
+    let last = popup.last_dictation.clone();
+    popup.runtime.spawn_blocking(move || {
+        if let Some(text) = last.or_else(|| {
+            crate::kitt::dictations::list(&directory)
+                .into_iter()
+                .next()
+                .map(|entry| entry.text)
+        }) {
+            crate::kitt::clipboard::own_text(&text);
+        }
+    });
+}
+pub fn toggle_card(dictation: bool, point: Option<(i32, i32)>, cx: &mut App) {
     if cx.global::<Popup>().dictation != dictation {
         let popup = cx.global_mut::<Popup>();
         popup.dictation = dictation;
@@ -138,24 +152,50 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     }
     popup.generation += 1;
     let generation = popup.generation;
+    open_card(
+        dictation,
+        generation,
+        point,
+        crate::kitt::data_control::layer_shell(),
+        cx,
+    );
+}
+fn open_card(
+    dictation: bool,
+    generation: u64,
+    click: Option<(i32, i32)>,
+    layer: bool,
+    cx: &mut App,
+) {
+    let popup = cx.global::<Popup>();
     // El título único evita que un reintento mueva el popup de la apertura siguiente.
     let title = format!("kitt-popup-{generation}");
-    let (ready, mapped) = tokio::sync::oneshot::channel();
-    // Opened from GnomeKit's menu: GnomeKit already reserved the place below its icon
-    // and places the next window. Otherwise Shell Bridge finds the window by title.
-    let placement = match crate::kitt::gnomekit::take_popup(dictation) {
-        Some(reserved) => popup.runtime.spawn(async move {
-            crate::kitt::gnomekit::popup_placed(reserved, dictation).await;
-            anyhow::Ok(())
-        }),
-        None => popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
-            title.clone(),
-            if dictation { "kitt-dictation" } else { "kitt" },
-            mapped,
-        )),
+    // Abierto desde el menú de GnomeKit: GnomeKit ya reservó el lugar bajo su ícono y
+    // ubica la ventana siguiente. Si no, Shell Bridge la busca por título o, fuera de
+    // GNOME, se ancla con layer-shell.
+    let reserved = crate::kitt::gnomekit::take_popup(dictation);
+    let layer = layer && reserved.is_none();
+    let (ready, placement) = match reserved {
+        Some(reserved) => {
+            let task = popup.runtime.spawn(async move {
+                crate::kitt::gnomekit::popup_placed(reserved, dictation).await;
+                anyhow::Ok(())
+            });
+            (None, Some(task))
+        }
+        None if !layer => {
+            let (ready, mapped) = tokio::sync::oneshot::channel();
+            let task = popup.runtime.spawn(crate::kitt::shell_bridge::place_widget(
+                title.clone(),
+                if dictation { "kitt-dictation" } else { "kitt" },
+                mapped,
+            ));
+            (Some(ready), Some(task))
+        }
+        None => (None, None),
     };
     let size = size(scaled(WIDTH), scaled(HEIGHT));
-    let options = WindowOptions {
+    let mut options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(Bounds::centered(None, size, cx))),
         window_min_size: Some(size),
         window_decorations: Some(WindowDecorations::Client),
@@ -169,8 +209,37 @@ fn toggle_card(dictation: bool, cx: &mut App) {
         window_background: WindowBackgroundAppearance::Transparent,
         ..Default::default()
     };
+    if layer {
+        use gpui::layer_shell::{Anchor, KeyboardInteractivity, Layer, LayerShellOptions};
+        let mut right = px(8.);
+        if let Some((x, y)) = click {
+            let pos = point(px(x as f32), px(y as f32));
+            if let Some(display) = cx
+                .displays()
+                .into_iter()
+                .find(|d| d.bounds().contains(&pos))
+            {
+                options.display_id = Some(display.id());
+                let bounds = display.bounds();
+                right = (bounds.right() - pos.x - size.width / 2.).clamp(
+                    px(8.),
+                    (bounds.size.width - size.width - px(8.)).max(px(8.)),
+                );
+            }
+        }
+        options.kind = WindowKind::LayerShell(LayerShellOptions {
+            namespace: "kitt-popup".into(),
+            layer: Layer::Top,
+            anchor: Anchor::BOTTOM | Anchor::RIGHT,
+            keyboard_interactivity: KeyboardInteractivity::OnDemand,
+            margin: Some((px(0.), right, px(8.), px(0.))),
+            ..Default::default()
+        });
+    }
     let pending = cx.open_window(options, move |window, cx| {
-        crate::kitt::shell_bridge::after_map(window, ready);
+        if let Some(ready) = ready {
+            crate::kitt::shell_bridge::after_map(window, ready);
+        }
         window.set_window_title(&title);
         // El desenfoque de GNOME cubre la ventana entera: con el radio de la tarjeta
         // queda redondeado como ella y no asoman esquinas rectas.
@@ -217,6 +286,15 @@ fn toggle_card(dictation: bool, cx: &mut App) {
     });
     cx.spawn(async move |cx| {
         let result = pending.await;
+        if layer && result.is_err() {
+            cx.update(|cx| {
+                let p = cx.global::<Popup>();
+                if p.generation == generation && p.visibility.visible {
+                    open_card(dictation, generation, None, false, cx);
+                }
+            });
+            return;
+        }
         cx.update(|cx| {
             let popup = cx.global_mut::<Popup>();
             // Un segundo clic puede llegar mientras el compositor crea la ventana.
@@ -235,7 +313,9 @@ fn toggle_card(dictation: bool, cx: &mut App) {
                 }
             }
         });
-        if let Ok(Err(error)) = placement.await {
+        if let Some(placement) = placement
+            && let Ok(Err(error)) = placement.await
+        {
             tracing::debug!(%error, "No se pudo ubicar el widget bajo el icono");
         }
         cx.update(|cx| {

@@ -34,11 +34,12 @@ use tokio::sync::{
 
 /// Capabilities Kitt asks for, all in one consent dialog. `pointer.select` is not
 /// asked: Kitt has no feature that selects an area yet.
-pub const WANTED: [Capability; 5] = [
+pub const WANTED: [Capability; 6] = [
     Capability::PanelIndicators,
     Capability::WindowsOwn,
     Capability::WindowsOverlay,
     Capability::WindowsFocused,
+    Capability::WindowsPointerAnchor,
     Capability::ShellOsd,
 ];
 /// How long a reserved placement waits for Kitt's window to appear.
@@ -749,9 +750,18 @@ pub async fn popup_placed(placement: Placement, dictation: bool) -> bool {
 /// the provider can, without taking focus and without open or close animations.
 pub async fn prepare_hud(
     session: Session,
-    bottom: bool,
+    position: crate::kitt::settings::IndicatorPosition,
     monitor: crate::kitt::settings::IndicatorMonitor,
 ) -> Result<Placement> {
+    use crate::kitt::settings::IndicatorPosition;
+    let anchor = match position {
+        // Junto al cursor solo si GnomeKit lo permite; si no, arriba como antes.
+        IndicatorPosition::Cursor if session.allowed(&Capability::WindowsPointerAnchor) => {
+            HudAnchor::Pointer
+        }
+        IndicatorPosition::Bottom => HudAnchor::Bottom,
+        _ => HudAnchor::Top,
+    };
     let monitor = match monitor {
         crate::kitt::settings::IndicatorMonitor::Active => None,
         // The monitor may have been unplugged since the setting was saved.
@@ -763,13 +773,30 @@ pub async fn prepare_hud(
             .filter(|monitors| monitors.iter().any(|m| m.index == index))
             .map(|_| index),
     };
-    let options = hud_options(&session.features, bottom, monitor);
+    let options = hud_options(&session.features, anchor, monitor);
     Ok(session.client.prepare_overlay(&options).await?)
 }
-fn hud_options(features: &Features, bottom: bool, monitor: Option<u32>) -> OverlayOptions {
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum HudAnchor {
+    Top,
+    Bottom,
+    Pointer,
+}
+fn hud_options(features: &Features, anchor: HudAnchor, monitor: Option<u32>) -> OverlayOptions {
+    let pointer = anchor == HudAnchor::Pointer;
     OverlayOptions {
-        anchor: Some(if bottom { "bottom" } else { "top" }.into()),
-        monitor,
+        anchor: Some(
+            match anchor {
+                HudAnchor::Top => "top",
+                HudAnchor::Bottom => "bottom",
+                HudAnchor::Pointer => "pointer",
+            }
+            .into(),
+        ),
+        // El ancla al cursor no admite monitor: va donde esté el puntero.
+        monitor: monitor.filter(|_| !pointer),
+        x: if pointer { 16 } else { 0 },
+        y: if pointer { 20 } else { 0 },
         margin: 0,
         above: true,
         all_workspaces: features.has("overlay-all-workspaces"),
@@ -828,53 +855,45 @@ pub async fn watch_monitors(
 // ---------------------------------------------------------------------------
 // Dictation target
 
-/// The window dictation types into. GnomeKit remembers which window had focus,
-/// without reading its title; the Shell Bridge types the text. When GnomeKit is
-/// allowed, both have to agree that the same window still has focus.
-pub struct InsertTarget {
-    focus: Option<(Client, FocusToken)>,
-    language: crate::kitt::i18n::Language,
-    editor: crate::kitt::shell_bridge::EditorTarget,
+/// Comprobación del foco para el dictado. GnomeKit recuerda qué ventana tenía el foco,
+/// sin leer su título; Shell Bridge escribe el texto y hace su propia comprobación.
+pub enum FocusCheck {
+    /// Sin GnomeKit (o sin su permiso): solo comprueba Shell Bridge.
+    Legacy,
+    Snapshot(Client, FocusToken),
 }
-impl InsertTarget {
-    /// Captures the focused window. `None` when Kitt cannot type into it.
-    pub async fn capture(language: crate::kitt::i18n::Language) -> Option<Self> {
-        let focus = async {
+impl FocusCheck {
+    /// Toma el foco actual. Sin permiso, o si GnomeKit tarda, queda en `Legacy`.
+    pub async fn capture() -> Self {
+        async {
             let session = with(&Capability::WindowsFocused)?;
             let token =
                 tokio::time::timeout(Duration::from_millis(250), session.client.capture_focus())
                     .await
                     .ok()?
                     .ok()??;
-            Some((session.client, token))
-        };
-        let (focus, editor) =
-            tokio::join!(focus, crate::kitt::shell_bridge::EditorTarget::focused());
-        Some(Self {
-            focus,
-            language,
-            editor: editor?,
-        })
+            Some(Self::Snapshot(session.client, token))
+        }
+        .await
+        .unwrap_or(Self::Legacy)
     }
-    pub async fn insert(self, text: &str) -> Result<()> {
-        if let Some((client, token)) = self.focus {
-            match client.check_focus(token).await {
-                Ok(true) => {}
-                Ok(false) => {
-                    notice(
-                        "edit-paste-symbolic",
-                        crate::kitt::i18n::tr(
-                            self.language,
-                            "Cambió la ventana: el dictado quedó en el widget",
-                        ),
-                    );
-                    anyhow::bail!("The focused window changed");
-                }
-                // A restart or a revocation: the Shell Bridge still checks the window.
-                Err(error) => tracing::debug!(%error, "GnomeKit focus check unavailable"),
+    /// Si la misma ventana conserva el foco. Un reinicio o una revocación de GnomeKit
+    /// no lo impide: Shell Bridge sigue comprobando la ventana.
+    pub async fn matches(self) -> bool {
+        let Self::Snapshot(client, token) = self else {
+            return true;
+        };
+        match tokio::time::timeout(Duration::from_millis(250), client.check_focus(token)).await {
+            Ok(Ok(same)) => same,
+            Ok(Err(error)) => {
+                tracing::debug!(%error, "GnomeKit focus check unavailable");
+                true
+            }
+            Err(_) => {
+                tracing::debug!("GnomeKit focus check timed out");
+                true
             }
         }
-        self.editor.insert(text).await
     }
 }
 
@@ -960,7 +979,7 @@ mod tests {
 
     #[test]
     fn hud_options_follow_the_provider() {
-        let old = hud_options(&Features::default(), false, None);
+        let old = hud_options(&Features::default(), HudAnchor::Top, None);
         assert_eq!(old.anchor.as_deref(), Some("top"));
         assert!(!old.all_workspaces);
         assert_eq!(old.focus, None);
@@ -974,7 +993,7 @@ mod tests {
                 ]
                 .map(String::from),
             ),
-            true,
+            HudAnchor::Bottom,
             Some(1),
         );
         assert_eq!(new.anchor.as_deref(), Some("bottom"));
@@ -985,5 +1004,8 @@ mod tests {
             (new.effects.open, new.effects.close),
             (Some(false), Some(false))
         );
+        let pointer = hud_options(&Features::default(), HudAnchor::Pointer, Some(1));
+        assert_eq!(pointer.anchor.as_deref(), Some("pointer"));
+        assert_eq!((pointer.monitor, pointer.x, pointer.y), (None, 16, 20));
     }
 }

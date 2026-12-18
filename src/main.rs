@@ -89,6 +89,8 @@ enum Command {
     /// Abre o cierra el widget de la barra.
     #[command(hide = true)]
     Widget,
+    #[command(hide = true)]
+    Indicador,
     /// Cierra Kitt.
     #[command(help_template = "{about-with-newline}\nUso: {usage}\n\nOpciones:\n{options}")]
     Salir,
@@ -199,6 +201,7 @@ fn run() -> Result<()> {
                     service::Command::Reproducir(id)
                 }
                 Command::SiguienteVoz => service::Command::SiguienteVoz,
+                Command::Indicador => service::Command::Indicador,
                 Command::Widget => service::Command::Widget,
                 Command::Estado => service::Command::Estado,
                 Command::Salir => service::Command::Salir,

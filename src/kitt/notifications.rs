@@ -11,6 +11,12 @@ pub fn voice(name: String, language: crate::kitt::i18n::Language) {
         );
         return;
     }
+    show(format!(
+        "{}: {name}",
+        crate::kitt::i18n::tr(language, "Voz")
+    ));
+}
+pub fn show(message: String) {
     let sequence = SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
     tokio::spawn(async move {
         let _serial = SERIAL.lock().await;
@@ -33,7 +39,7 @@ pub fn voice(name: String, language: crate::kitt::i18n::Language) {
                         "Kitt",
                         ID.load(Ordering::Relaxed),
                         "",
-                        format!("{}: {name}", crate::kitt::i18n::tr(language, "Voz")),
+                        message,
                         "",
                         Vec::<String>::new(),
                         std::collections::HashMap::<String, zbus::zvariant::Value<'_>>::new(),
@@ -46,7 +52,7 @@ pub fn voice(name: String, language: crate::kitt::i18n::Language) {
         }
         .await;
         if let Err(error) = result {
-            tracing::warn!(%error, "No se pudo mostrar el nombre de la voz");
+            tracing::warn!(%error, "No se pudo mostrar la notificación");
         }
     });
 }

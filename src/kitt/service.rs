@@ -39,6 +39,7 @@ pub enum Command {
     SiguienteVoz,
     /// Abre o cierra el widget de la barra (también sin Shell Bridge).
     Widget,
+    Indicador,
     Salir,
 }
 impl Command {
@@ -55,6 +56,7 @@ impl Command {
             "ultima" => Some(Self::Ultima),
             "estado" => Some(Self::Estado),
             "siguiente-voz" => Some(Self::SiguienteVoz),
+            "indicador" => Some(Self::Indicador),
             "widget" => Some(Self::Widget),
             "salir" => Some(Self::Salir),
             _ => None,
@@ -71,6 +73,7 @@ impl Command {
             Self::Ultima => "ultima",
             Self::Estado => "estado",
             Self::SiguienteVoz => "siguiente-voz",
+            Self::Indicador => "indicador",
             Self::Widget => "widget",
             Self::Salir => "salir",
         }
@@ -83,6 +86,11 @@ trait AudioOutput {
     fn broken(&self) -> bool;
     fn reopen(&self) -> Result<Self::Stream>;
     fn grow_buffer(&self) -> bool;
+    /// Cortes (xrun) desde la última apertura; cpal ya los recupera.
+    fn xruns(&self) -> u32 {
+        0
+    }
+    fn reset_xruns(&self) {}
 }
 impl AudioOutput for Player {
     type Stream = cpal::Stream;
@@ -94,6 +102,12 @@ impl AudioOutput for Player {
     }
     fn grow_buffer(&self) -> bool {
         Player::grow_buffer(self)
+    }
+    fn xruns(&self) -> u32 {
+        Player::xruns(self)
+    }
+    fn reset_xruns(&self) {
+        Player::reset_xruns(self)
     }
 }
 /// Reopens the audio output when the device fails, waiting longer between attempts so
@@ -109,6 +123,8 @@ struct AudioRecovery<S> {
     opened: Option<Instant>,
     failures: u32,
     parked: bool,
+    /// Inicio de la ventana en que se cuentan los cortes.
+    xrun_window: Option<Instant>,
 }
 impl<S> AudioRecovery<S> {
     const STABLE: Duration = Duration::from_secs(10);
@@ -120,9 +136,11 @@ impl<S> AudioRecovery<S> {
             opened: None,
             failures: 0,
             parked: false,
+            xrun_window: None,
         }
     }
     fn check(&mut self, output: &impl AudioOutput<Stream = S>, now: Instant) {
+        self.check_xruns(output, now);
         if !output.broken() {
             if self
                 .opened
@@ -188,6 +206,39 @@ fn plays_audio(command: &Command) -> bool {
         command,
         Command::Leer | Command::Ultima | Command::Reproducir(_)
     )
+}
+impl<S> AudioRecovery<S> {
+    /// Más de `XRUN_LIMIT` cortes en `XRUN_WINDOW` agrandan el búfer.
+    const XRUN_LIMIT: u32 = 3;
+    const XRUN_WINDOW: Duration = Duration::from_secs(10);
+    fn check_xruns(&mut self, output: &impl AudioOutput<Stream = S>, now: Instant) {
+        if output.xruns() == 0 || self.stream.is_none() {
+            self.xrun_window = None;
+            return;
+        }
+        let started = *self.xrun_window.get_or_insert(now);
+        if output.xruns() <= Self::XRUN_LIMIT {
+            if now.duration_since(started) > Self::XRUN_WINDOW {
+                // Cortes aislados: se cuenta de nuevo desde cero.
+                output.reset_xruns();
+                self.xrun_window = None;
+            }
+            return;
+        }
+        self.xrun_window = None;
+        if !output.grow_buffer() {
+            output.reset_xruns();
+            return;
+        }
+        // Se abre el flujo nuevo antes de soltar el viejo: si falla, sigue sonando el actual.
+        match output.reopen() {
+            Ok(stream) => {
+                tracing::info!("Cortes de audio repetidos; se amplía el búfer");
+                self.stream = Some(stream);
+            }
+            Err(error) => tracing::warn!(%error, "No se pudo ampliar el búfer de audio"),
+        }
+    }
 }
 #[derive(Default)]
 struct Backoff {
@@ -329,6 +380,7 @@ async fn execute_selection(
             engine.stop();
             "parado".into()
         }
+        Command::Indicador => "indicador".into(),
         Command::Widget => "widget".into(),
         Command::Salir => "cerrando".into(),
         Command::Leer => {
@@ -429,12 +481,13 @@ pub async fn app(
     let mut popup_view: Option<View> = None;
     let mut popup_progress_at = Instant::now();
     let mut indicator = Indicator::start(
-        tray_tx,
+        tray_tx.clone(),
         View::new(&engine.status(), engine.busy(), false)
             .language(settings.language)
             .voice(&settings.voice_name),
     )
     .await;
+    super::data_control::set_integrated(indicator.as_ref().is_some_and(Indicator::integrated));
     let mut feeder = crate::hud::feeder::Feeder::default();
     let mut meter_refresh = tokio::time::interval(Duration::from_millis(25));
     meter_refresh.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
@@ -499,6 +552,9 @@ pub async fn app(
                 Some((command,started,reply)) = requests_rx.recv() => {
                     crate::kitt::gnomekit::user_action();
                     if command == Command::Abrir { window.send(UiEvent::OpenWindow); }
+                    if command == Command::Indicador {
+                        shared.indicator_preview.store(true, Ordering::Release);
+                    }
                     if command == Command::Widget { window.send(UiEvent::PopupToggle); let _ = reply.send("widget".into()); continue; }
                     if matches!(command, Command::Leer | Command::Ultima | Command::Reproducir(_) | Command::Parar) { window.send(UiEvent::ClearSample); }
                     if plays_audio(&command) { audio.resume(); audio.check(&player, Instant::now()); }
@@ -520,6 +576,16 @@ pub async fn app(
                     let command = match action {
                         tray::Action::PrimaryClick if engine.busy() => Command::Pausa,
                         tray::Action::PrimaryClick => Command::Leer,
+                        tray::Action::StepSentence(step) => {
+                            if engine.busy() {
+                                let reading = engine.reading();
+                                let next = reading.current.saturating_add_signed(step);
+                                if next < reading.ranges.len() && next != reading.current {
+                                    engine.seek(next);
+                                }
+                            }
+                            continue;
+                        }
                         tray::Action::Saltar(index) => {
                             if engine.busy() { engine.seek(index); }
                             else if let Ok(Some(path)) = history::latest(&paths.audios)
@@ -527,6 +593,23 @@ pub async fn app(
                                 if let Err(error) = engine.reread(text, Instant::now()) { tracing::warn!(%error, "No se pudo saltar a la frase"); }
                                 else { engine.seek(index); }
                             }
+                            continue;
+                        }
+                        tray::Action::SniPopup(dictation, x, y) => {
+                            let point = ((x, y) != (0, 0)).then_some((x, y));
+                            window.send(UiEvent::SniPopup(dictation, point));
+                            continue;
+                        }
+                        tray::Action::DictationSettings => {
+                            window.send(UiEvent::DictationSettings);
+                            continue;
+                        }
+                        tray::Action::DictationFolder => {
+                            history::open_folder(super::dictations::directory(&paths.data));
+                            continue;
+                        }
+                        tray::Action::CopyDictation => {
+                            window.send(UiEvent::CopyDictation(super::dictations::directory(&paths.data)));
                             continue;
                         }
                         tray::Action::DictationOptions => { window.send(UiEvent::DictationPopup); continue; }
@@ -653,6 +736,7 @@ pub async fn app(
             let mut view = View::new(&engine.status(), engine.busy(), has_last).language(settings.language).voice(&settings.voice_name);
             view.dictating=engine.dictating();
             if let Some(indicator) = indicator.as_mut() { indicator.update(view.clone()); }
+            super::data_control::set_integrated(indicator.as_ref().is_some_and(Indicator::integrated));
             if popup_progress_at.elapsed() >= Duration::from_millis(100) || popup_view.as_ref().is_none_or(|old| old.busy != view.busy || old.paused != view.paused) {
                 view.reading = engine.reading();
                 popup_progress_at = Instant::now();

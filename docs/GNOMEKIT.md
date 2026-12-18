@@ -9,10 +9,13 @@
 | Top bar icons for reading and dictation, with their menus, middle click and a state colour (speaking, paused, recording, loading) | `panel.indicators` (desktop) | Shell Bridge indicator, or the StatusNotifierItem tray on KDE and other desktops |
 | Widget opened right below the icon that opened it, closed when the user clicks outside | `windows.own` (windows) | Shell Bridge placement |
 | Reading HUD at the top or bottom of the chosen monitor, above other windows, on every workspace, without taking focus and without open or close animations | `windows.overlay` (windows) | Shell Bridge placement |
-| Dictation inserts text only if the window where it started still has focus; otherwise the text stays in the widget | `windows.focused` (windows) | No check (typing still goes through Shell Bridge) |
+| Reading HUD next to the pointer (indicator position **Cursor**) | `windows.pointer-anchor` (windows) | HUD at the top |
+| Dictation inserts text only if the window where it started still has focus; otherwise the text stays in the widget and on the clipboard | `windows.focused` (windows) | Only Shell Bridge's own window check |
 | Short notices (voice changed, focus changed) | `shell.osd` (screen) | Desktop notification |
 
 Typing the dictated text, reading the selection and the clipboard still go through Shell Bridge, AT-SPI and the clipboard tools, because GnomeKit does not offer them.
+
+Outside GNOME (KDE and other wlroots desktops) none of this applies: the widget and the HUD use Wayland layer-shell, the selection goes through ext-data-control and dictation pastes with Shift+Insert after KWin confirms the original window. **Pass clicks through the indicator** in the indicator settings empties the HUD's input region on any Wayland desktop.
 
 Each group is independent. If the user revokes one group (for example `screen`), only the features of that group fall back; the others keep using GnomeKit. If GNOME Shell or GnomeKit restarts, Kitt reconnects, reads the remembered permissions again and re-creates its icons. While GnomeKit is not running, Kitt uses Shell Bridge or the tray, so there is never more than one Kitt icon.
 

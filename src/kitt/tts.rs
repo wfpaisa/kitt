@@ -463,14 +463,26 @@ impl Engine {
             self.stop();
         }
         let editor = if self.dictating() == super::dictation::Capture::Idle {
-            super::gnomekit::InsertTarget::capture(self.language()).await
+            let (check, editor) = tokio::join!(
+                super::gnomekit::FocusCheck::capture(),
+                super::shell_bridge::EditorTarget::focused()
+            );
+            editor.map(|editor| (editor, check))
+        } else {
+            None
+        };
+        let paste = if editor.is_none()
+            && self.dictating() == super::dictation::Capture::Idle
+            && super::data_control::enabled()
+        {
+            Some(super::kwin::active().await)
         } else {
             None
         };
         self.dictation
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .toggle(&self.shared, editor)
+            .toggle(&self.shared, editor, paste)
     }
     pub fn language(&self) -> crate::kitt::i18n::Language {
         self.shared.get().language
@@ -633,6 +645,7 @@ fn ensure_loaded<'a>(
     prepared.as_mut()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run(
     mut prepared: Option<Prepared>,
     rx: Receiver<Command>,

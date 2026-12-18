@@ -16,6 +16,7 @@ static GString *pending, *written;
 static gboolean receiving, model_ready;
 static GtkWidget *spinner;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish, copy_srt;
+static gboolean paste;
 static gboolean editor_bridge, automatic, hidden, destination, delivered, destination_lost;
 static double levels[5], peak, envelope;
 static GtkWidget *overlay;
@@ -143,6 +144,7 @@ static void discard(void) {
   cancel();
 }
 static void clicked(void);
+static void copy_mode(void);
 static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
   char c;
   if ((condition & G_IO_HUP) || read(fd, &c, 1) != 1) {
@@ -162,10 +164,11 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
     clicked();
     // Detener el micrófono antes de consultar el foco por AT-SPI.
     if (c == 's' && !editor_bridge && !automatic && !destination_lost) {
-      if (destination)
-        destination_refresh();
-      else
-        destination = insert_on_finish = destination_capture();
+      // Only refresh the original field. Never retarget a different editor.
+      if (destination && !destination_refresh()) {
+        destination_lost = TRUE;
+        copy_mode();
+      }
     }
   }
   return G_SOURCE_CONTINUE;
@@ -666,17 +669,22 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
     gtk_widget_set_sensitive(copy_button, pending->len > 0);
     if (srt_button)
       gtk_widget_set_sensitive(srt_button, pending->len > 0);
-    if (requested && (hidden || !destination_lost) && !copy_on_finish &&
-        g_getenv("KITT_PORT_SIGNAL") && (written->len || pending->len)) {
-      g_print("%s %s%s%s\n", editor_bridge ? "insert" : "last", written->str,
-              written->len && pending->len ? " " : "", pending->str);
+    gboolean managed = g_getenv("KITT_PORT_SIGNAL") != NULL;
+    g_autofree char *transcript = NULL;
+    if (requested && !copy_on_finish && managed && (written->len || pending->len))
+      transcript = g_strconcat(written->str, written->len && pending->len ? " " : "",
+                               pending->str, NULL);
+    if (insert_on_finish && !paste)
+      deliver();
+    gboolean switched = destination_lost && destination_inactive();
+    if (transcript) {
+      const char *event = editor_bridge ? "insert" : switched ? "copy" : "last";
+      g_print("%s %s\n", event, transcript);
       fflush(stdout);
     }
     if (editor_bridge && requested && !copy_on_finish) {
       gtk_main_quit();
     } else if (hidden) {
-      if (insert_on_finish)
-        deliver();
       if (destination_lost || (!destination && pending->len))
         notify_user(
             "El destino cambió. Puedes recuperar el dictado en Voz a texto.");
@@ -685,8 +693,10 @@ static void event(GObject *source, GAsyncResult *res, gpointer unused) {
       copy_text();
     else if (requested && !destination_lost && !pending->len)
       gtk_main_quit();
-    else if (insert_on_finish)
-      deliver();
+    // The widget now owns the transcript, even if focus changed while
+    // waiting for the last segment. Standalone bars keep their copy button.
+    if (requested && managed && destination_lost && !hidden && !copy_on_finish)
+      gtk_main_quit();
     return;
   }
   g_data_input_stream_read_line_async(in, G_PRIORITY_DEFAULT, NULL, event,
@@ -763,9 +773,10 @@ static gboolean hover(GtkWidget *widget, GdkEventCrossing *event,
   gboolean show = event->type == GDK_ENTER_NOTIFY;
 
   if (show && !editor_bridge && !automatic && (!stopping || finished)) {
-    destination = destination_refresh();
-    gtk_widget_set_sensitive(action, destination && (!finished || pending->len));
-    gtk_widget_set_tooltip_text(action, destination ? "Insertar" :
+    // Hovering must not discard the original target before stop.
+    gboolean available = destination && destination_refresh();
+    gtk_widget_set_sensitive(action, available && (!finished || pending->len));
+    gtk_widget_set_tooltip_text(action, available ? "Insertar" :
                                 "No hay un campo de escritura disponible");
   }
   gtk_revealer_set_reveal_child(GTK_REVEALER(controls), show);
@@ -856,6 +867,10 @@ int main(int argc, char **argv) {
   editor_bridge = g_getenv("KITT_PORT_SIGNAL") &&
                   !g_strcmp0(g_getenv("KITT_EDITOR_BRIDGE"), "1") &&
                   destination_needs_bridge();
+  paste = !destination && g_getenv("KITT_PORT_SIGNAL") &&
+          !g_strcmp0(g_getenv("KITT_PASTE"), "1") && destination_needs_bridge();
+  if (paste)
+    editor_bridge = TRUE;
   destination = editor_bridge || destination;
   hidden = argc > 1 && !strcmp(argv[1], "--auto");
   automatic = hidden && !editor_bridge;

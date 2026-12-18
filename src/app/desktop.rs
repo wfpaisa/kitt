@@ -75,6 +75,12 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             crate::pages::dictations::reload(cx);
             crate::widget::remember_dictation(text, srt, cx);
         }
+        // kitt: acciones propias de los dos iconos SNI.
+        UiEvent::SniPopup(dictation, point) => {
+            crate::widget::toggle_card(dictation, point, cx)
+        }
+        UiEvent::DictationSettings => show_main(cx, Some(crate::pages::Page::Dictation)),
+        UiEvent::CopyDictation(directory) => crate::widget::copy_last(directory, cx),
         UiEvent::HideDictationPopup => crate::widget::hide_dictation(cx),
         UiEvent::DictationPopup => crate::widget::toggle_dictation(cx),
         UiEvent::PopupToggle => crate::widget::toggle(cx),
@@ -105,8 +111,8 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             cx.refresh_windows();
         }
         UiEvent::Hud(event) => crate::hud::window::receive(event, cx),
-        UiEvent::ConfigureHud(style, color, size, position, monitor) => {
-            crate::hud::window::configure(style, color, size, position, monitor, cx)
+        UiEvent::ConfigureHud(style, color, size, position, monitor, click_through) => {
+            crate::hud::window::configure(style, color, size, position, monitor, click_through, cx)
         }
         UiEvent::ShortcutError(detail) => toast::push(cx, Tone::Error, "app.shortcutError", detail),
         UiEvent::SaveError(detail) => toast::push(cx, Tone::Error, "app.saveError", detail),

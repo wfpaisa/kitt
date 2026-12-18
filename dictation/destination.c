@@ -19,13 +19,37 @@ static gboolean state(AtspiAccessible *node, AtspiStateType type) {
   g_object_unref(states);
   return ok;
 }
-static gboolean editable(AtspiAccessible *node) {
+static gboolean writable_field(AtspiAccessible *node) {
   AtspiRole role = atspi_accessible_get_role(node, NULL);
   if (role == ATSPI_ROLE_PASSWORD_TEXT && state(node, ATSPI_STATE_FOCUSED))
     protected_field = TRUE;
   return role != ATSPI_ROLE_PASSWORD_TEXT && role != ATSPI_ROLE_INVALID &&
          !state(node, ATSPI_STATE_READ_ONLY) &&
-         state(node, ATSPI_STATE_EDITABLE) && state(node, ATSPI_STATE_FOCUSED);
+         state(node, ATSPI_STATE_EDITABLE);
+}
+static gboolean editable(AtspiAccessible *node) {
+  return writable_field(node) && state(node, ATSPI_STATE_FOCUSED);
+}
+// Only direct EditableText operations may target an inactive window.
+static gboolean original_field(void) {
+  if (!field || !window || !writable_field(field))
+    return FALSE;
+  if (state(window, ATSPI_STATE_ACTIVE))
+    return state(field, ATSPI_STATE_FOCUSED);
+  if (!state(field, ATSPI_STATE_SHOWING) || !state(window, ATSPI_STATE_VISIBLE))
+    return FALSE;
+  AtspiAccessible *node = g_object_ref(field);
+  for (int depth = 0; node && depth < 64; depth++) {
+    AtspiAccessible *parent = atspi_accessible_get_parent(node, NULL);
+    g_object_unref(node);
+    node = parent;
+    if (node == window) {
+      g_object_unref(node);
+      return TRUE;
+    }
+  }
+  g_clear_object(&node);
+  return FALSE;
 }
 // Preguntar primero por el foco para no recorrer el documento de un navegador.
 static void focused_descendant(AtspiAccessible *root) {
@@ -83,7 +107,7 @@ static gboolean find_field(AtspiAccessible *node, int depth) {
   return field != NULL;
 }
 static gboolean position(gboolean capture) {
-  if (!window || !state(window, ATSPI_STATE_ACTIVE) || !editable(field))
+  if (!original_field())
     return FALSE;
   AtspiText *text = atspi_accessible_get_text_iface(field);
   if (!text)
@@ -117,8 +141,11 @@ static gboolean position(gboolean capture) {
   return pos == caret && size == length && start == selection_start;
 }
 // El usuario puede recolocar el cursor en el mismo campo antes de confirmar.
+gboolean destination_inactive(void) {
+  return window && !state(window, ATSPI_STATE_ACTIVE);
+}
 gboolean destination_refresh(void) {
-  return position(TRUE);
+  return position(!destination_inactive());
 }
 gboolean destination_capture(void) {
   protected_field = FALSE;
@@ -133,7 +160,7 @@ gboolean destination_capture(void) {
   deadline = g_get_monotonic_time() + 1500000;
   find_field(desktop, 0);
   g_object_unref(desktop);
-  return position(TRUE);
+  return window && !destination_inactive() && position(TRUE);
 }
 // Con selección, exigir que AT-SPI pueda colocar y verificar el cursor.
 gboolean destination_needs_bridge(void) {
@@ -157,7 +184,7 @@ static gboolean type_focused(const char *value) {
       return FALSE;
   g_autoptr(GDBusConnection) bus =
       g_bus_get_sync(G_BUS_TYPE_SESSION, NULL, NULL);
-  if (!bus || !position(FALSE))
+  if (!bus || !position(FALSE) || destination_inactive() || !editable(field))
     return FALSE;
   g_autoptr(GVariant) reply = g_dbus_connection_call_sync(
       bus, "com.wfelipe.ShellBridge", "/com/wfelipe/ShellBridge",
@@ -205,7 +232,7 @@ gboolean destination_insert(const char *value) {
     return FALSE;
   if (atspi_text_get_caret_offset(text, NULL) == caret &&
       atspi_text_get_character_count(text, NULL) == length + n &&
-      state(window, ATSPI_STATE_ACTIVE) && editable(field)) {
+      original_field()) {
     g_autofree char *inserted =
         atspi_text_get_text(text, caret, caret + n, NULL);
     if (!g_strcmp0(inserted, value))

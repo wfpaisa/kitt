@@ -1,4 +1,7 @@
-use crate::kitt::clipboard::{self, Clip};
+use super::{
+    clipboard::{self, Clip},
+    data_control,
+};
 use std::{
     process::Stdio,
     time::{Duration, Instant},
@@ -27,12 +30,17 @@ pub async fn read(copy: bool) -> Option<String> {
     primary().await
 }
 
-/// Selección primaria: primero por X11 (no roba el foco), si no hay Xwayland con wl-paste.
+/// Selección primaria nativa, con respaldo por X11 y wl-paste.
 pub async fn primary() -> Option<String> {
     if let Ok(Some(found)) = tokio::task::spawn_blocking(|| {
+        if data_control::enabled()
+            && let Some(clip) = data_control::Clip::connect(true)
+        {
+            return plain_text(&|kind| clip.get(kind), &clip.targets());
+        }
         let clip = Clip::connect("PRIMARY")?;
         let offered = clip.targets();
-        plain_text(&clip, &offered)
+        plain_text(&|kind| clip.get(kind, Duration::from_secs(1)), &offered)
     })
     .await
     {
@@ -46,11 +54,12 @@ fn clean(text: String) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-fn plain_text(clip: &Clip, offered: &[String]) -> Option<String> {
+type ReadType<'a> = dyn Fn(&str) -> Option<Vec<u8>> + 'a;
+fn plain_text(read: &ReadType<'_>, offered: &[String]) -> Option<String> {
     let kind = TEXT_TYPES
         .iter()
         .find(|t| offered.iter().any(|o| o == *t))?;
-    let bytes = clip.get(kind, Duration::from_secs(1))?;
+    let bytes = read(kind)?;
     clean(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -58,8 +67,15 @@ fn copied() -> Option<String> {
     let started = Instant::now();
     crate::kitt::keyboard::wait_release(Duration::from_secs(2));
     let t_release = started.elapsed().as_secs_f64();
-    let clip = Clip::connect("CLIPBOARD")?;
-    let saved = clip.snapshot();
+    let x11 = if data_control::enabled() {
+        None
+    } else {
+        Some(Clip::connect("CLIPBOARD")?)
+    };
+    let saved = match &x11 {
+        Some(clip) => clip.snapshot(),
+        None => data_control::Clip::connect(false)?.snapshot(),
+    };
     let t_backup = started.elapsed().as_secs_f64();
     // Kitt se adueña del portapapeles con la copia de lo que había: si la app copia, Kitt lo nota
     // al perderlo; si no copia, el portapapeles ya queda como estaba.
@@ -73,8 +89,18 @@ fn copied() -> Option<String> {
         return None;
     }
     let t_copy = started.elapsed().as_secs_f64();
-    let offered = clip.targets();
-    let text = text_from(&clip, &offered);
+    // Una conexión nueva recibe la oferta posterior a Ctrl+Insert.
+    let (offered, text) = if let Some(clip) = x11 {
+        let offered = clip.targets();
+        let text = text_from(&|kind| clip.get(kind, Duration::from_secs(1)), &offered);
+        (offered, text)
+    } else if let Some(clip) = data_control::Clip::connect(false) {
+        let offered = clip.targets();
+        let text = text_from(&|kind| clip.get(kind), &offered);
+        (offered, text)
+    } else {
+        (vec![], None)
+    };
     let t_read = started.elapsed().as_secs_f64();
     if clipboard::own(saved).is_none() {
         tracing::warn!("No se pudo devolver el portapapeles");
@@ -87,12 +113,9 @@ fn copied() -> Option<String> {
     text
 }
 
-fn text_from(clip: &Clip, offered: &[String]) -> Option<String> {
+fn text_from(read: &ReadType<'_>, offered: &[String]) -> Option<String> {
     let has = |t: &str| offered.iter().any(|o| o == t);
-    let get = |t: &str| {
-        clip.get(t, Duration::from_secs(1))
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
-    };
+    let get = |t: &str| read(t).map(|b| String::from_utf8_lossy(&b).into_owned());
     if let Some(kind) = ["text/markdown", "text/x-markdown"]
         .into_iter()
         .find(|t| has(t))
@@ -108,7 +131,7 @@ fn text_from(clip: &Clip, offered: &[String]) -> Option<String> {
     {
         return Some(text);
     }
-    plain_text(clip, offered)
+    plain_text(read, offered)
 }
 
 async fn wl_primary() -> Option<String> {
@@ -142,4 +165,14 @@ async fn wl_primary() -> Option<String> {
         tracing::warn!("La selección tardó más de un segundo");
     }
     clean(String::from_utf8(result.ok().flatten()?).ok()?)
+}
+
+#[test]
+fn prefiere_utf8() {
+    let offered = ["STRING", "text/plain", "text/plain;charset=utf-8"].map(String::from);
+    assert_eq!(
+        plain_text(&|t| Some(t.as_bytes().to_vec()), &offered).as_deref(),
+        Some("text/plain;charset=utf-8")
+    );
+    assert!(plain_text(&|_| None, &[]).is_none());
 }

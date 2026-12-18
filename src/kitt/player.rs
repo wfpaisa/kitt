@@ -32,8 +32,11 @@ pub struct Player {
     gain: Arc<AtomicU32>,
     playback_rate: Arc<AtomicU32>,
     broken: Arc<AtomicBool>,
-    /// Multiplier for the output buffer; 0 means the device default. Grows after
-    /// each recovery that breaks again right away.
+    /// Cortes (xrun) desde la última apertura. ALSA los recupera solo, pero si se repiten el
+    /// búfer es demasiado pequeño para este equipo (por ejemplo, una máquina virtual).
+    xruns: Arc<AtomicU32>,
+    /// Multiplicador del búfer de 10 ms; 0 es el predeterminado del dispositivo. Crece con
+    /// los cortes repetidos y con cada recuperación que vuelve a fallar enseguida.
     buffer_scale: Arc<AtomicU32>,
 }
 #[derive(Default)]
@@ -84,6 +87,7 @@ impl Player {
             gain: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             playback_rate: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             broken: Arc::default(),
+            xruns: Arc::default(),
             buffer_scale: Arc::new(AtomicU32::new(1)),
         }
     }
@@ -122,6 +126,7 @@ impl Player {
             gain: Arc::new(AtomicU32::new(gain.to_bits())),
             playback_rate: Arc::new(AtomicU32::new(1.0_f32.to_bits())),
             broken: Arc::default(),
+            xruns: Arc::default(),
             buffer_scale: Arc::new(AtomicU32::new(1)),
         }
     }
@@ -138,7 +143,19 @@ impl Player {
     pub fn reopen(&self) -> Result<cpal::Stream> {
         let (device, config) = output_config(Some(self.rate))?;
         self.broken.store(false, Ordering::Release);
+        self.xruns.store(0, Ordering::Release);
         self.start(&device, &config)
+    }
+    /// Cortes acumulados desde la última apertura.
+    pub fn xruns(&self) -> u32 {
+        self.xruns.load(Ordering::Acquire)
+    }
+    pub fn reset_xruns(&self) {
+        self.xruns.store(0, Ordering::Release);
+    }
+    /// Multiplicador actual del búfer de 10 ms (0: predeterminado del dispositivo).
+    pub fn buffer_scale(&self) -> u32 {
+        self.buffer_scale.load(Ordering::Acquire)
     }
     /// Indica si la salida falló y hay que reabrirla.
     pub fn broken(&self) -> bool {
@@ -199,6 +216,7 @@ impl Player {
     {
         let player = self.clone();
         let broken = self.broken.clone();
+        let xruns = self.xruns.clone();
         let channels = config.channels as usize;
         Ok(device.build_output_stream(
             *config,
@@ -211,6 +229,11 @@ impl Player {
             },
             // ALSA repite el error en cada sondeo; solo se registra el primero.
             move |error| {
+                // cpal ya recupera el corte (prepare + start): solo se cuenta.
+                if error.kind() == cpal::ErrorKind::Xrun {
+                    xruns.fetch_add(1, Ordering::AcqRel);
+                    return;
+                }
                 if !broken.swap(true, Ordering::AcqRel) {
                     tracing::error!(%error, "Falló la salida de audio");
                 }

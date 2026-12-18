@@ -1,6 +1,7 @@
 pub mod autostart;
 pub mod bridge;
 pub mod clipboard;
+pub mod data_control;
 pub mod dictation;
 pub mod dictations;
 pub mod gnomekit;
@@ -9,6 +10,7 @@ pub mod history;
 pub mod html;
 pub mod i18n;
 pub mod keyboard;
+mod kwin;
 pub mod media;
 pub mod normalize;
 pub mod notifications;

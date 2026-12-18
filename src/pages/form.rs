@@ -231,16 +231,16 @@ mod tests {
         let shared = Shared::new(Settings::default(), path.clone());
         let mut changes = shared.subscribe();
         shared.update(|s| s.gain = 1.35)?;
-        shared.update(|s| s.indicator_position = IndicatorPosition::Bottom)?;
+        shared.update(|s| s.indicator_position = IndicatorPosition::Top)?;
         assert!(changes.has_changed()?);
         assert_eq!(
             changes.borrow_and_update().indicator_position,
-            IndicatorPosition::Bottom
+            IndicatorPosition::Top
         );
         assert_eq!(shared.get().gain, 1.35);
         let saved = Settings::load(&path);
         assert_eq!(saved.gain, 1.35);
-        assert_eq!(saved.indicator_position, IndicatorPosition::Bottom);
+        assert_eq!(saved.indicator_position, IndicatorPosition::Top);
         Ok(())
     }
 }

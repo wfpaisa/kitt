@@ -30,6 +30,7 @@ destinations! {
         Visible => ("app.showIndicator", None, "app.hidden"),
         Position => ("app.position", None, "app.positions"),
         Monitor => ("app.monitor", None, "app.activeMonitor"),
+        ClickThrough => ("app.clickThrough", None, "app.clickThrough"),
     }
     "app.appearance" => {
         Style => ("app.style", None, "app.styles"),
@@ -38,7 +39,11 @@ destinations! {
     }
 }
 
-const POSITIONS: [IndicatorPosition; 2] = [IndicatorPosition::Top, IndicatorPosition::Bottom];
+const POSITIONS: [IndicatorPosition; 3] = [
+    IndicatorPosition::Top,
+    IndicatorPosition::Bottom,
+    IndicatorPosition::Cursor,
+];
 const STYLES: &[&str] = &[
     "app.nav.section",
     "app.dots",
@@ -187,7 +192,7 @@ impl IndicatorPage {
         let close = cx.processor(|page, (), w, cx| page.close(w, cx));
         let (summary, body) = match position {
             IndicatorPosition::Hidden => ("app.hiddenNotice", "app.unhide"),
-            IndicatorPosition::Top => ("app.pauseHelp", "app.stopTop"),
+            IndicatorPosition::Top | IndicatorPosition::Cursor => ("app.pauseHelp", "app.stopTop"),
             IndicatorPosition::Bottom => ("app.pauseHelp", "app.stopBottom"),
         };
         dialog(
@@ -281,7 +286,7 @@ impl Render for IndicatorPage {
         );
         let position = segmented(
             "position",
-            &["app.top", "app.bottom"],
+            &["app.top", "app.bottom", "app.cursor"],
             self.last_position as usize,
             cx.processor(move |_, i, _, cx| {
                 if hidden {
@@ -364,9 +369,11 @@ impl Render for IndicatorPage {
         let reset = tool("reset-indicator", Icon::Reset, "app.reset", cx).on_click(cx.listener(
             |_, _, _, cx| {
                 app::save(cx, |s| {
-                    s.indicator_color = Default::default();
-                    s.indicator_size = Default::default();
-                    s.indicator_style = Default::default();
+                    let defaults = crate::kitt::settings::Settings::default();
+                    s.indicator_color = defaults.indicator_color;
+                    s.indicator_size = defaults.indicator_size;
+                    s.indicator_style = defaults.indicator_style;
+                    s.indicator_position = defaults.indicator_position;
                 });
                 cx.notify();
             },
@@ -442,8 +449,24 @@ impl Render for IndicatorPage {
             row(&ITEMS[Visible as usize], visible, cx),
             (anchor, position.when(hidden, |d| d.opacity(0.5))),
         ];
-        if self.monitors.len() > 1 {
+        if self.monitors.len() > 1 && self.last_position != IndicatorPosition::Cursor {
             rows.push(self.monitor_row(s.indicator_monitor, hidden, cx));
+        }
+        if crate::hud::window::supports_click_through(w) {
+            let passive = switch(
+                "indicator-click-through",
+                "",
+                s.indicator_click_through,
+                !hidden,
+                cx.listener(|_, _, _, cx| {
+                    app::save(cx, |s| {
+                        s.indicator_click_through = !s.indicator_click_through
+                    });
+                    cx.notify();
+                }),
+                cx,
+            );
+            rows.push(row(&ITEMS[ClickThrough as usize], passive, cx));
         }
         let location = self.form.section("app.location", rows, cx);
         self.form
