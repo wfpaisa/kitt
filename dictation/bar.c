@@ -18,12 +18,13 @@ static GtkWidget *spinner;
 static gboolean stopping, finished, insert_on_finish, copy_on_finish, copy_srt;
 static gboolean paste;
 static gboolean editor_bridge, automatic, hidden, destination, delivered, destination_lost;
-static double levels[5], peak, envelope;
+// Nivel del micrófono, el que se ve (suavizado por cuadro) y el reloj de la onda.
+static double peak, envelope, shown, wave_time;
 static GtkWidget *overlay;
 // La ventana transparente no cambia de geometría. Solo la cápsula centrada
 // recibe eventos, incluso durante la transición.
 static GtkWidget *content;
-static int max_width, text_width = 160, current_width = 160, initial_width;
+static int max_width, text_width = 172, current_width = 172, initial_width;
 static gint64 transition_start;
 static guint animation;
 static void input_region(GtkWidget *widget, GtkAllocation *allocation,
@@ -100,9 +101,19 @@ static gboolean animate_wave(gpointer unused) {
   envelope += (target - envelope) * (target > envelope ? .78 : .36);
   if (envelope < .035)
     envelope = 0;
-  memmove(levels, levels + 1, sizeof(levels) - sizeof(double));
-  levels[4] = envelope;
-  gtk_widget_queue_draw(wave);
+  return G_SOURCE_CONTINUE;
+}
+// Redibuja la onda en cada cuadro; se detiene con la captura.
+static gboolean wave_frame(GtkWidget *widget, GdkFrameClock *clock,
+                           gpointer unused) {
+  if (stopping || finished) {
+    shown = 0;
+    gtk_widget_queue_draw(widget);
+    return G_SOURCE_REMOVE;
+  }
+  wave_time = gdk_frame_clock_get_frame_time(clock) / 1e6;
+  shown += (envelope - shown) * (envelope > shown ? .35 : .12);
+  gtk_widget_queue_draw(widget);
   return G_SOURCE_CONTINUE;
 }
 static GdkRGBA accent;
@@ -118,7 +129,7 @@ static void stop_capture(void) {
     fflush(stdout);
   }
   stopping = TRUE;
-  memset(levels, 0, sizeof levels);
+  envelope = shown = 0;
   gtk_widget_queue_draw(wave);
   if (audio_fd >= 0) {
     close(audio_fd);
@@ -173,22 +184,37 @@ static gboolean control(gint fd, GIOCondition condition, gpointer unused) {
   }
   return G_SOURCE_CONTINUE;
 }
-// Cinco muestras recientes del nivel real de entrada.
+// La onda del indicador de texto a voz en miniatura: nueve líneas finas, más
+// altas al centro, con la misma ondulación. El micrófono decide cuánto suben.
+static void line_rect(cairo_t *cr, double x, double h, double w) {
+  double r = MIN(1., MIN(w, h) / 2.), y = -h / 2.;
+  cairo_new_sub_path(cr);
+  cairo_arc(cr, x + w / 2. - r, y + r, r, -G_PI / 2., 0);
+  cairo_arc(cr, x + w / 2. - r, y + h - r, r, 0, G_PI / 2.);
+  cairo_arc(cr, x - w / 2. + r, y + h - r, r, G_PI / 2., G_PI);
+  cairo_arc(cr, x - w / 2. + r, y + r, r, G_PI, 3. * G_PI / 2.);
+  cairo_close_path(cr);
+}
 static gboolean draw(GtkWidget *widget, cairo_t *cr, gpointer unused) {
-  double r = gtk_widget_get_allocated_width(widget) / 2.;
-  cairo_translate(cr, r, gtk_widget_get_allocated_height(widget) / 2.);
-  cairo_set_line_width(cr, 2.4);
-  cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
-  for (int i = 0; i < 5; i++) {
-    double x = (i - 2) * 5;
-    double h = levels[i] * 14;
-    if (h > .3)
-      gdk_cairo_set_source_rgba(cr, &accent);
-    else
-      cairo_set_source_rgba(cr, 1, 1, 1, .28);
-    cairo_move_to(cr, x, -h);
-    cairo_line_to(cr, x, h);
-    cairo_stroke(cr);
+  cairo_translate(cr, gtk_widget_get_allocated_width(widget) / 2.,
+                  gtk_widget_get_allocated_height(widget) / 2.);
+  double t = wave_time, energy = CLAMP(shown, 0., 1.);
+  for (int i = -4; i <= 4; i++) {
+    double a = fabs(i * 4. / 18.);
+    double env = exp(-1.5 * a * a);
+    double core = 1. + .28 * exp(-7.5 * a * a);
+    double w1 = .5 + .5 * sin(a * 7. - t * 7.4);
+    double w2 = .5 + .5 * sin(a * 12.5 - t * 11.2 + .9);
+    double band = .18 + .82 * pow(.62 * w1 + .38 * w2, 1.45);
+    double rest = (2.6 + 1.1 * sin(a * 3.8 - t * 2.1)) * env;
+    double h = CLAMP((rest + energy * 24. * band * env) * core, 2.4, 28.);
+    double white = .14 * MIN(1., h / 24.);
+    cairo_set_source_rgba(cr, accent.red + (1. - accent.red) * white,
+                          accent.green + (1. - accent.green) * white,
+                          accent.blue + (1. - accent.blue) * white,
+                          .25 + .71 * MIN(1., h / 16.));
+    line_rect(cr, i * 4., h, 2.4);
+    cairo_fill(cr);
   }
   return FALSE;
 }
@@ -468,7 +494,7 @@ static void preview(const char *partial) {
     g_autoptr(PangoLayout) layout = gtk_widget_create_pango_layout(label, line);
     int pixels = 0;
     pango_layout_get_pixel_size(layout, &pixels, NULL);
-    text_width = MAX(text_width, MIN(max_width, pixels + 148));
+    text_width = MAX(text_width, MIN(max_width, pixels + 160));
   }
   fit_bar();
   if (placeholder)
@@ -716,8 +742,10 @@ static void start_mic(void) {
     started = g_get_monotonic_time();
     preview("");
     g_timeout_add(250, tick, NULL);
-    if (!hidden && gtk_widget_get_visible(wave))
+    if (!hidden && gtk_widget_get_visible(wave)) {
       g_timeout_add(90, animate_wave, NULL);
+      gtk_widget_add_tick_callback(wave, wave_frame, NULL, NULL);
+    }
   }
 }
 static gboolean start(gpointer unused) {
@@ -925,7 +953,7 @@ int main(int argc, char **argv) {
       g_strescape(font && *font ? font : "Inter 18pt", NULL);
   g_autofree char *rules = g_strdup_printf(
       "window {background:transparent; color:#f7f7fa;}"
-      "box#bar {background:#17191e;padding:7px 12px;border:1px solid "
+      "box#bar {background:#141414;padding:7px 12px;border:1px solid "
       "rgba(255,255,255,.13);border-radius:24px;}"
       "label {font-family:\"%s\",\"Inter "
       "18pt\",sans-serif;font-size:14px;color:#f7f7fa;}"
@@ -966,7 +994,7 @@ int main(int argc, char **argv) {
   gtk_widget_set_margin_end(box, 14);
   gtk_container_add(GTK_CONTAINER(overlay), box);
   wave = gtk_drawing_area_new();
-  gtk_widget_set_size_request(wave, 26, 32);
+  gtk_widget_set_size_request(wave, 38, 32);
   g_signal_connect(wave, "draw", G_CALLBACK(draw), NULL);
   gtk_container_add(GTK_CONTAINER(content), wave);
   timer = gtk_label_new("0:00");
