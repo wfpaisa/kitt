@@ -30,6 +30,13 @@ case ${XDG_CURRENT_DESKTOP:-} in
             warn 'Extensión de Kitt copiada. Cierra sesión, vuelve a entrar y actívala en Ajustes de Kitt.'
         fi ;;
 esac
+# Sin COHERE_MODEL ni modelo en target/, usa el que dejó la instalación anterior.
+# build-dictation.sh lo enlaza en target/release/cohere y así queda para las siguientes.
+model=cohere/cohere-transcribe-2.0-nano-Q8_0.gguf
+if [ -z "${COHERE_MODEL:-}" ] && [ ! -f "$ROOT/target/release/$model" ] && [ -f "$LIBEXEC/$model" ]; then
+    COHERE_MODEL=$LIBEXEC/cohere
+    export COHERE_MODEL
+fi
 if [ "$profile" = dev ]; then
     (cd "$ROOT" && cargo build --offline)
     built="$ROOT/target/debug/kitt"
