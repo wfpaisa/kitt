@@ -142,7 +142,6 @@ struct Hud {
     design: Design,
     position: Position,
     monitor: IndicatorMonitor,
-    click_through: bool,
     animation: Animation,
     actions: Sender<HudAction>,
     runtime: Handle,
@@ -174,7 +173,6 @@ pub fn init(actions: Sender<HudAction>, runtime: Handle, cx: &mut App) {
         design: Design::default(),
         position: Position::default(),
         monitor: IndicatorMonitor::default(),
-        click_through: false,
         animation: Animation::default(),
         actions,
         runtime,
@@ -223,30 +221,22 @@ pub fn monitors(cx: &App) -> async_channel::Receiver<Vec<shell_bridge::Monitor>>
     rx
 }
 
-pub use super::region::supported as supports_click_through;
-
 pub fn configure(
     style: Style,
     color: IndicatorColor,
     size: IndicatorSize,
     position: Position,
     monitor: IndicatorMonitor,
-    click_through: bool,
     cx: &mut App,
 ) {
     let hud = cx.global_mut::<Hud>();
     let design = Design(style, color, size);
-    if hud.design == design
-        && hud.position == position
-        && hud.monitor == monitor
-        && hud.click_through == click_through
-    {
+    if hud.design == design && hud.position == position && hud.monitor == monitor {
         return;
     }
     hud.design = design;
     hud.position = position;
     hud.monitor = monitor;
-    hud.click_through = click_through;
     let paused = hud.animation.controls.paused;
     hud.animation.controls = Interaction::default();
     hud.animation.controls.paused = paused;
@@ -437,7 +427,6 @@ fn open_overlay(cx: &mut App, allow_layer: bool) {
                 w.set_input_region(Some(&[]));
                 cx.new(|_| Overlay {
                     _surface: Some(surface),
-                    wayland: region::supported(w),
                     ..Overlay::default()
                 })
             }))
@@ -505,14 +494,13 @@ fn open_overlay(cx: &mut App, allow_layer: bool) {
 #[derive(Default)]
 struct Overlay {
     _surface: Option<tokio::sync::oneshot::Receiver<()>>,
-    wayland: bool,
     ready: bool,
     press: Option<(XY, bool)>,
     region: Option<(i32, bool)>,
 }
 fn hit(design: Design, (x, y): XY) -> (bool, bool) {
-    let (a, b) = draw::close_center(design.0);
-    (x.hypot(y) <= 22., (x - a).hypot(y - b) <= 8.)
+    let ((a, b), r) = draw::close_button(design);
+    (x.hypot(y) <= 22., (x - a).hypot(y - b) <= r)
 }
 fn pointer(p: Point<Pixels>, w: &Window) -> XY {
     let size = w.viewport_size();
@@ -565,7 +553,6 @@ impl Render for Overlay {
         let reduce = cx.reduce_motion();
         let hud = cx.global_mut::<Hud>();
         let design = hud.design;
-        let passive = self.wayland && hud.click_through;
         let a = &mut hud.animation;
         a.controls.direction = if hud.position == Position::Bottom {
             1.
@@ -586,8 +573,8 @@ impl Render for Overlay {
             a.controls.offset.round() as i32,
             a.controls.hover_amount > 0.05,
         );
-        // Each new surface starts with an empty Wayland input region.
-        if !passive && self.region != Some(region) {
+        // Cada superficie nueva nace con la región de entrada vacía.
+        if self.region != Some(region) {
             region::apply(w, design, region.0, region.1);
             self.region = Some(region);
         }
@@ -596,11 +583,8 @@ impl Render for Overlay {
             action(send, cx)
         }
         w.request_animation_frame();
-        let root = root.child(drawing);
-        if passive {
-            return root;
-        }
-        root.cursor_pointer()
+        root.child(drawing)
+            .cursor_pointer()
             .on_mouse_move(cx.listener(|this, e: &MouseMoveEvent, w, cx| {
                 this.motion(pointer(e.position, w), cx)
             }))
@@ -640,7 +624,7 @@ mod tests {
             let design = Design(style, IndicatorColor::Mono, IndicatorSize::Medium);
             for (point, expected) in [
                 ((0., 0.), HudAction::TogglePause),
-                (draw::close_center(style), HudAction::Stop),
+                (draw::close_button(design).0, HudAction::Stop),
             ] {
                 let mut i = Interaction::default();
                 (i.button_hover, i.close_hover) = hit(design, point);
@@ -660,8 +644,8 @@ mod tests {
         let sender = crate::hud::HudSender::new(ui);
         let mut settings = Settings::default();
         for (style, scale, w, h) in [
-            (Style::Ring, IndicatorSize::Large, 250., 250.),
-            (Style::Kitt, IndicatorSize::Medium, 320., 128.),
+            (Style::Ring, IndicatorSize::Large, 224., 224.),
+            (Style::Kitt, IndicatorSize::Medium, 307., 123.),
         ] {
             settings.indicator_style = style;
             settings.indicator_size = scale;

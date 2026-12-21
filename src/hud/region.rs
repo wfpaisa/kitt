@@ -1,4 +1,5 @@
-use super::draw::{Design, close_center};
+use super::draw::{Design, close_button};
+use crate::kitt::settings::IndicatorStyle as Style;
 use gpui::{Bounds, Window, point, px, size};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
@@ -10,35 +11,51 @@ pub fn supported(window: &Window) -> bool {
     matches!(handle.as_raw(), RawWindowHandle::Wayland(_))
 }
 
+/// Toda la píldora recibe el ratón, para que el hover muestre los controles
+/// desde cualquier punto; con los controles a la vista, también la X y la
+/// esquina que la une a la píldora, como en la barra de dictado.
 pub fn apply(window: &Window, design: Design, offset: i32, controls: bool) {
     if !supported(window) {
         return;
     }
+    let scale = design.2.scale();
     let (width, height) = design.dimensions();
     let center = window.viewport_size().map(|n| f32::from(n) * 0.5);
     let x0 = (center.width - width / 2.).round();
     let y0 = (center.height - height / 2.).round() + offset as f32;
     let mut rects = Vec::new();
-    let mut add = |left: f32, top: f32, w: i32, h: i32| {
-        for (x, y, rw, rh) in rounded_region(w, h, h / 2) {
+    let mut add = |left: f32, top: f32, w: i32, h: i32, radius: i32| {
+        for (x, y, rw, rh) in rounded_region(w, h, radius) {
             rects.push(Bounds::new(
                 point(px(left + x as f32), px(top + y as f32)),
                 size(px(rw as f32), px(rh as f32)),
             ));
         }
     };
-    add(x0, y0, width.round() as i32, height.round() as i32);
+    let (w, h) = (width.round() as i32, height.round() as i32);
+    add(x0, y0, w, h, h / 2);
     // La X sobresale del borde. Solo recibe clics cuando se ve.
     if controls {
-        let scale = design.2.scale();
-        let (x, y) = close_center(design.0);
-        let diameter = (16. * scale).round() as i32;
-        add(
-            (center.width + (x - 8.) * scale).round(),
-            (center.height + (y - 8.) * scale).round() + offset as f32,
-            diameter,
-            diameter,
-        );
+        let ((x, y), r) = close_button(design);
+        let r = r * scale;
+        let left = (center.width + x * scale - r).round();
+        let top = (center.height + y * scale - r).round() + offset as f32;
+        let d = (2. * r).round() as i32;
+        add(left, top, d, d, d / 2);
+        // En el anillo la X ya toca el borde del círculo.
+        if design.0 != Style::Ring {
+            // Puente entre la X y la píldora, para no perder el hover al pasar
+            // de una a otra por el hueco de la esquina redondeada.
+            let right = (left + d as f32).max(x0 + w as f32);
+            let bridge_left = (x0 + w as f32 - h as f32 / 2.).min(left);
+            add(
+                bridge_left,
+                top,
+                (right - bridge_left) as i32,
+                (y0 + h as f32 / 2. - top).max(0.) as i32,
+                0,
+            );
+        }
     }
     window.set_input_region(Some(&rects));
 }

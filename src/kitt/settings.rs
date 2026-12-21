@@ -119,9 +119,10 @@ impl IndicatorSize {
     }
     pub fn scale(self) -> f32 {
         match self {
+            // 20 % menos que 1,0 / 1,2 / 1,4; Pequeño queda en 38 px de alto.
             Self::Small => 0.8,
-            Self::Medium => 1.0,
-            Self::Large => 1.25,
+            Self::Medium => 0.96,
+            Self::Large => 1.12,
         }
     }
 }
@@ -195,8 +196,6 @@ pub struct Settings {
     pub indicator_position: IndicatorPosition,
     #[serde(default)]
     pub indicator_monitor: IndicatorMonitor,
-    #[serde(default)]
-    pub indicator_click_through: bool,
     #[serde(default)]
     pub indicator_style: IndicatorStyle,
     #[serde(default)]
@@ -322,7 +321,6 @@ impl Default for Settings {
             vulkan_icd: vulkan_icd(),
             indicator_position: IndicatorPosition::Bottom,
             indicator_monitor: Default::default(),
-            indicator_click_through: false,
             indicator_style: Default::default(),
             indicator_color: IndicatorColor::Red,
             indicator_size: IndicatorSize::Small,
@@ -625,16 +623,6 @@ mod tests {
                     .unwrap_or(serde_json::json!("active"))
             );
         }
-    }
-
-    #[test]
-    fn indicator_input_defaults_to_interactive() {
-        let mut settings: Settings = serde_json::from_str("{}").unwrap();
-        assert!(!settings.indicator_click_through);
-        settings.indicator_click_through = true;
-        let restored: Settings =
-            serde_json::from_value(serde_json::to_value(settings).unwrap()).unwrap();
-        assert!(restored.indicator_click_through);
     }
 
     #[test]

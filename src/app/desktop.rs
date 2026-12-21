@@ -115,8 +115,8 @@ pub(super) fn dispatch(event: UiEvent, cx: &mut App) {
             cx.refresh_windows();
         }
         UiEvent::Hud(event) => crate::hud::window::receive(event, cx),
-        UiEvent::ConfigureHud(style, color, size, position, monitor, click_through) => {
-            crate::hud::window::configure(style, color, size, position, monitor, click_through, cx)
+        UiEvent::ConfigureHud(style, color, size, position, monitor) => {
+            crate::hud::window::configure(style, color, size, position, monitor, cx)
         }
         UiEvent::ShortcutError(detail) => toast::push(cx, Tone::Error, "app.shortcutError", detail),
         UiEvent::SaveError(detail) => toast::push(cx, Tone::Error, "app.saveError", detail),

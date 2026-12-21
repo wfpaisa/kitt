@@ -36,7 +36,6 @@ pub enum UiEvent {
         IndicatorSize,
         IndicatorPosition,
         IndicatorMonitor,
-        bool,
     ),
     Quit,
 }

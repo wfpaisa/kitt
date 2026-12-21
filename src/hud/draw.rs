@@ -158,7 +158,8 @@ fn draw(design: Design, f: &Frame) -> Drawing {
             (0., 0.),
             (240., 48.),
             24.,
-            alpha(rgb(0x0a0a0f), 0.78),
+            // Fondo casi negro y borde iguales a la barra de dictado (`dictation/bar.c`).
+            rgb(0x141414),
             0.,
             true,
         );
@@ -166,7 +167,7 @@ fn draw(design: Design, f: &Frame) -> Drawing {
             (0., 0.),
             (240., 48.),
             24.,
-            alpha(rgb(0xffffff), 0.1),
+            alpha(rgb(0xffffff), 0.13),
             1.,
             false,
         );
@@ -178,7 +179,7 @@ fn draw(design: Design, f: &Frame) -> Drawing {
         Style::Ribbon => waves::ribbon(&mut d, f),
         Style::Mirror => waves::mirror(&mut d, f),
     }
-    controls(&mut d, design.0, f);
+    controls(&mut d, design, f);
     d
 }
 fn kitt(d: &mut Drawing, f: &Frame) {
@@ -187,8 +188,13 @@ fn kitt(d: &mut Drawing, f: &Frame) {
         d.glow(96., 0.08 * energy)
     }
     let t = f.time;
-    for i in -11..=11 {
-        let x = i as f32 / 11.;
+    // Líneas verticales finas, una cada `PITCH`, con la misma onda de antes.
+    const PITCH: f32 = 5.;
+    const WIDTH: f32 = 3.;
+    const SPAN: i32 = 18;
+    for i in -SPAN..=SPAN {
+        let px = i as f32 * PITCH;
+        let x = px / 92.;
         let a = x.abs();
         let env = (-1.5 * a * a).exp();
         let core_boost = 1. + 0.28 * (-7.5 * a * a).exp();
@@ -197,16 +203,15 @@ fn kitt(d: &mut Drawing, f: &Frame) {
         let band = 0.18 + 0.82 * (0.62 * w1 + 0.38 * w2).powf(1.45);
         let rest = (3.6 + 1.6 * (a * 3.8 - t * 2.1).sin()) * env;
         let h = ((rest + energy * 32. * band * env) * core_boost).clamp(3.2, 36.);
-        let w = 4. + (-6. * a * a).exp();
         let c = mix(
-            d.gradient(x * 92. / 240. + 0.5),
+            d.gradient(px / 240. + 0.5),
             rgb(0xffffff),
             0.14 * (h / 32.).min(1.),
         );
         d.rect(
-            (x * 92., 0.),
-            (w, h),
-            w.min(h) / 2.,
+            (px, 0.),
+            (WIDTH, h),
+            1.,
             alpha(c, 0.25 + 0.71 * (h / 22.).min(1.)),
             0.,
             false,
@@ -252,16 +257,23 @@ fn dots(d: &mut Drawing, f: &DotFrame) {
         );
     }
 }
-pub fn close_center(style: Style) -> XY {
-    if style == Style::Ring {
+/// Radio de la X en píxeles: el botón de 18 px de la barra de dictado, igual
+/// en todos los tamaños del indicador.
+pub const CLOSE_RADIUS: f32 = 9.;
+/// Centro y radio de la X en coordenadas lógicas. Como el dibujo se escala con
+/// el tamaño del indicador, se dividen por la escala para que la X mida siempre
+/// 18 px y, en la píldora, quede 5 px a la derecha y 5 px arriba de la esquina.
+pub fn close_button(design: Design) -> (XY, f32) {
+    let scale = design.2.scale();
+    let center = if design.0 == Style::Ring {
         (42.4, -42.4)
     } else {
-        // Sobre el borde de la esquina: sobresale, pero toca la píldora para
-        // que el puntero llegue a la X sin salir de la región de entrada.
-        (117., -21.)
-    }
+        (120. + 5. / scale, -24. - 5. / scale)
+    };
+    (center, CLOSE_RADIUS / scale)
 }
-fn controls(d: &mut Drawing, style: Style, f: &Frame) {
+fn controls(d: &mut Drawing, design: Design, f: &Frame) {
+    let style = design.0;
     let i = f.controls;
     let phase = (i.hover_amount / 0.8).min(1.);
     if phase < 0.005 {
@@ -275,7 +287,7 @@ fn controls(d: &mut Drawing, style: Style, f: &Frame) {
     };
     let white = |a| alpha(rgb(0xffffff), a * phase);
     if style != Style::Ring {
-        d.pill((240., 48.), alpha(rgb(0x06060a), 0.5 * i.hover_amount))
+        d.pill((240., 48.), alpha(rgb(0x06060a), 0.3 * i.hover_amount))
     }
     let b = f32::from(i.button_hover);
     let r = 22. * (0.55 + 0.45 * s) * (1. + 0.06 * b);
@@ -300,8 +312,10 @@ fn controls(d: &mut Drawing, style: Style, f: &Frame) {
         0.,
         white(m),
     );
-    let (x, y) = close_center(style);
-    let r = 8. * (0.6 + 0.4 * s);
+    let ((x, y), radius) = close_button(design);
+    let r = radius * (0.6 + 0.4 * s);
+    // Borde y trazos también en píxeles fijos.
+    let unit = 1. / design.2.scale();
     // Misma apariencia que la X de la barra de dictado.
     d.circle(
         (x, y),
@@ -309,10 +323,10 @@ fn controls(d: &mut Drawing, style: Style, f: &Frame) {
         alpha(mix(rgb(0x35383f), rgb(0x50545e), i.close_amount), phase),
         0.,
     );
-    d.circle((x, y), r, white(0.18), 1.);
-    let a = r * 0.375;
+    d.circle((x, y), r, white(0.18), unit);
+    let a = r / 3.;
     for b in [-a, a] {
-        d.path(vec![(x - a, y - b), (x + a, y + b)], 1.5, white(1.))
+        d.path(vec![(x - a, y - b), (x + a, y + b)], 1.5 * unit, white(1.))
     }
 }
 fn build_path(
@@ -404,7 +418,8 @@ mod tests {
                         }
                     }
                     match style {
-                        Style::Kitt if level == 0. => assert_eq!(d.items.len(), 25),
+                        // Fondo, borde y 37 líneas.
+                        Style::Kitt if level == 0. => assert_eq!(d.items.len(), 39),
                         Style::Dots => {
                             let circles = d.items.iter().filter(|Primitive(shape, _)| {
                                 matches!(shape, Shape::Rect { size: (a,b), .. } if a == b && *a < 4.)
